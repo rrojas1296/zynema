@@ -65,6 +65,10 @@ temp/
 media/
 uploads/
 storage/
+!apps/server/src/modules/storage/
+!apps/server/src/modules/uploads/
+!apps/web/src/features/storage/
+!apps/web/src/features/uploads/
 
 # Database backups
 *.dump

@@ -3,15 +3,15 @@ FROM node:24-slim
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && apt-get install -y --no-install-recommends openssl ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g pnpm@latest
+RUN npm install -g pnpm@12.26.0
 
-COPY package.json pnpm-lock.yaml ./
-
-RUN pnpm install --frozen-lockfile --prod=false
-
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/server/package.json apps/server/package.json
+COPY apps/web/package.json apps/web/package.json
+RUN pnpm --filter server... install --frozen-lockfile
+WORKDIR /app/apps/server
 
 EXPOSE 8000

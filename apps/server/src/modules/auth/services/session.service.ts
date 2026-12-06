@@ -1,0 +1,114 @@
+import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { z } from "zod";
+import type { Prisma } from "../../../generated/prisma/client.js";
+import { PrismaService } from "../../../prisma/services/prisma.service.js";
+import type { DeviceInput } from "../schemas/auth.schemas.js";
+import { accountSelect, activeAccount, activeSession } from "../utils/session-account.js";
+import {
+  digestRefresh,
+  refreshSecret,
+  sessionExpiryMs,
+  SessionTokensService,
+} from "./session-tokens.service.js";
+
+@Injectable()
+export class SessionService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly tokens: SessionTokensService,
+  ) {}
+
+  async create(userId: string, deviceInput: DeviceInput, expectedPasswordHash: string) {
+    const secret = refreshSecret();
+    const { account, sessionId } = await this.db.$transaction(async (tx) => {
+      await this.lockAccount(tx, userId);
+      const user = await tx.user.findFirst({
+        where: { id: userId, passwordHash: expectedPasswordHash, ...activeAccount(new Date()) },
+        select: { ...accountSelect, maxDevices: true },
+      });
+      if (!user) throw new UnauthorizedException("INVALID_CREDENTIALS");
+      const { maxDevices, ...account } = user;
+      const device = await this.registerDevice(tx, userId, maxDevices, deviceInput);
+      const session = await tx.session.create({
+        data: {
+          userId,
+          deviceId: device.id,
+          refreshHash: digestRefresh(secret),
+          expiresAt: new Date(Date.now() + sessionExpiryMs),
+        },
+        select: { id: true },
+      });
+      return { account, sessionId: session.id };
+    });
+    return this.tokens.issue(account, sessionId, secret);
+  }
+
+  async refresh(token: string) {
+    const [sessionId, secret, extra] = token.split(".");
+    if (
+      !z.uuid().safeParse(sessionId).success ||
+      !/^[\w-]{43}$/.test(secret ?? "") ||
+      extra !== undefined
+    ) {
+      throw new UnauthorizedException("UNAUTHORIZED");
+    }
+    const next = refreshSecret();
+    const now = new Date();
+    const account = await this.db.$transaction(async (tx) => {
+      const session = await tx.session.findFirst({
+        where: { id: sessionId, ...activeSession(now) },
+        select: { user: { select: accountSelect }, deviceId: true },
+      });
+      if (!session) throw new UnauthorizedException("UNAUTHORIZED");
+      const updated = await tx.session.updateMany({
+        where: { id: sessionId, refreshHash: digestRefresh(secret), ...activeSession(now) },
+        data: { refreshHash: digestRefresh(next) },
+      });
+      if (updated.count !== 1) throw new UnauthorizedException("UNAUTHORIZED");
+      await tx.device.update({ where: { id: session.deviceId }, data: { lastSeenAt: now } });
+      return session.user;
+    });
+    return this.tokens.issue(account, sessionId, next);
+  }
+
+  async authenticate(token: string) {
+    const { sub, sid } = await this.tokens.claims(token);
+    const session = await this.db.session.findFirst({
+      where: { id: sid, userId: sub, ...activeSession(new Date()) },
+      select: { id: true, deviceId: true, user: { select: accountSelect } },
+    });
+    if (!session) throw new UnauthorizedException("UNAUTHORIZED");
+    return { account: session.user, sessionId: session.id, deviceId: session.deviceId };
+  }
+
+  async revoke(sessionId: string) {
+    await this.db.session.updateMany({
+      where: { id: sessionId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  private async registerDevice(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    limit: number,
+    input: DeviceInput,
+  ) {
+    const where = { userId_installationId: { userId, installationId: input.installationId } };
+    const current = await tx.device.findUnique({ where });
+    if (!current || current.revokedAt || current.deleted) {
+      const count = await tx.device.count({ where: { userId, revokedAt: null, deleted: false } });
+      if (count >= limit) throw new ForbiddenException("DEVICE_LIMIT");
+    }
+    const active = { revokedAt: null, deleted: false, deletedAt: null, lastSeenAt: new Date() };
+    return tx.device.upsert({
+      where,
+      update: { ...input, ...active },
+      create: { ...input, userId, ...active },
+    });
+  }
+
+  private async lockAccount(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+  }
+}

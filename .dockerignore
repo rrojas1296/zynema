@@ -1,0 +1,9 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/
+!apps/server/
+!apps/server/package.json
+!apps/web/
+!apps/web/package.json
