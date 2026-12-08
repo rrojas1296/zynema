@@ -7,11 +7,11 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Feedback } from "@/components/shared/feedback";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/shared/select-field";
 import { SelectItem } from "@/components/ui/select";
 import type { MediaType } from "@/features/catalog/types/catalog.types";
 import { ImportTargetFields } from "@/features/imports/components/import-target-fields";
+import { EpisodeMetadataFields } from "@/features/imports/components/episode-metadata-fields";
 import type { ImportTarget } from "@/features/imports/components/import-target-fields";
 import { MediaTargetPicker } from "@/features/admin/components/media-target-picker";
 import { useImportMedia } from "@/features/imports/hooks/use-imports";
@@ -23,6 +23,7 @@ interface Selected extends ImportTarget {
   key: string;
   season?: number;
   episode?: number;
+  episodeValid?: boolean;
 }
 
 export function ImportFormPage({ type, children }: { type: MediaType; children?: ReactNode }) {
@@ -46,7 +47,8 @@ export function ImportFormPage({ type, children }: { type: MediaType; children?:
         : files.every((file) => file.tmdbId || file.title?.trim())) &&
     (type === "MOVIE" ||
       files.every(
-        ({ season, episode }) =>
+        ({ season, episode, episodeValid }) =>
+          episodeValid !== false &&
           season !== undefined &&
           episode !== undefined &&
           Number.isInteger(season) &&
@@ -215,35 +217,28 @@ export function ImportFormPage({ type, children }: { type: MediaType; children?:
                       </Button>
                     </div>
                     {type === "SERIES" ? (
-                      <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-                        {(["season", "episode"] as const).map((name) => (
-                          <FormField
-                            key={name}
-                            id={`${index}-${name}`}
-                            label={t(`imports.${name}`)}
-                          >
-                            <Input
-                              id={`${index}-${name}`}
-                              className="w-full"
-                              type="number"
-                              required
-                              min={name === "season" ? 0 : 1}
-                              max={name === "season" ? 999 : 9999}
-                              value={file[name] ?? ""}
-                              onChange={(event) => {
-                                const number = event.target.value
-                                  ? Number(event.target.value)
-                                  : undefined;
-                                setFiles(
-                                  files.map((item) =>
-                                    item.key === file.key ? { ...item, [name]: number } : item,
-                                  ),
-                                );
-                              }}
-                            />
-                          </FormField>
-                        ))}
-                      </div>
+                      <EpisodeMetadataFields
+                        id={`import-${index}`}
+                        tmdbId={mode === "new" ? series.tmdbId : undefined}
+                        mediaId={mode === "existing" ? mediaId : undefined}
+                        season={file.season}
+                        episode={file.episode}
+                        disabled={run.isPending}
+                        onValidityChange={(episodeValid) =>
+                          setFiles((current) =>
+                            current.map((item) =>
+                              item.key === file.key ? { ...item, episodeValid } : item,
+                            ),
+                          )
+                        }
+                        change={(numbers) =>
+                          setFiles((current) =>
+                            current.map((item) =>
+                              item.key === file.key ? { ...item, ...numbers } : item,
+                            ),
+                          )
+                        }
+                      />
                     ) : null}
                     {mode === "new" && type === "MOVIE" ? (
                       <ImportTargetFields

@@ -240,6 +240,15 @@
     "cancel": "Cancelar",
     "replay": "Reproducir de nuevo"
   },
+  "episodeMetadata": {
+    "seriesHelp": "Selecciona una serie de TMDB para elegir la metadata de sus episodios. Las series manuales usan solo la numeración.",
+    "seasonHelp": "Indica la temporada para consultar sus episodios en TMDB (0 para especiales).",
+    "choose": "Metadata del episodio en TMDB",
+    "placeholder": "Elegir episodio",
+    "empty": "TMDB no tiene episodios para esta temporada. Revisa el número de temporada.",
+    "notFound": "Este episodio no aparece en la temporada. Revisa el número o elige uno de la lista.",
+    "applied": "Vista previa de la metadata seleccionada. Al guardar se consultará TMDB para obtener el título, la sinopsis y la imagen más recientes de esta temporada y episodio."
+  },
   "imports": {
     "movies": "Importar película",
     "series": "Importar serie",

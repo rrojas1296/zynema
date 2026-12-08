@@ -8,6 +8,22 @@ export interface TmdbMatch {
   year: number | null;
   poster: string | null;
 }
+export interface TmdbSeason {
+  episodes: {
+    number: number;
+    still: string | null;
+    translations: { locale: Locale; title: string; overview: string }[];
+  }[];
+}
+
+export async function fetchTmdbSeasonService(tmdbId: number, season: number, signal?: AbortSignal) {
+  const { data } = await api.get<HttpResponse<TmdbSeason>>("/admin/tmdb/season", {
+    params: { tmdbId, season },
+    signal,
+  });
+  return data;
+}
+
 export interface ImportSummary {
   id: string;
   type: MediaType;

@@ -14,6 +14,7 @@ import { SelectField } from "@/components/shared/select-field";
 import { FormField } from "@/components/shared/form-field";
 import { Feedback } from "@/components/shared/feedback";
 import { ImportTargetFields } from "@/features/imports/components/import-target-fields";
+import { EpisodeMetadataFields } from "@/features/imports/components/episode-metadata-fields";
 import type { ImportTarget } from "@/features/imports/components/import-target-fields";
 import { MediaTargetPicker } from "@/features/admin/components/media-target-picker";
 import { addEpisodeService } from "@/features/admin/services/operations-services";
@@ -32,6 +33,7 @@ type Job = {
   metadata: ImportTarget;
   season?: number;
   episode?: number;
+  episodeValid?: boolean;
   bytes: number;
   status: "PENDING" | "UPLOADING" | "PROCESSING" | "READY" | "ERROR";
   error?: unknown;
@@ -81,6 +83,7 @@ export function MediaUploadPage() {
     (type === "MOVIE" ||
       jobs.every(
         (job) =>
+          job.episodeValid !== false &&
           Number.isInteger(job.season) &&
           job.season! >= 0 &&
           job.season! <= 999 &&
@@ -473,38 +476,15 @@ export function MediaUploadPage() {
                 ) : null}
                 {type === "SERIES" ? (
                   stage === "configure" ? (
-                    <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-                      <FormField id={`${job.id}-season`} label={t("imports.season")}>
-                        <Input
-                          id={`${job.id}-season`}
-                          type="number"
-                          min={0}
-                          max={999}
-                          value={job.season ?? ""}
-                          onChange={(event) =>
-                            patch(job.id, {
-                              season:
-                                event.target.value === "" ? undefined : Number(event.target.value),
-                            })
-                          }
-                        />
-                      </FormField>
-                      <FormField id={`${job.id}-episode`} label={t("imports.episode")}>
-                        <Input
-                          id={`${job.id}-episode`}
-                          type="number"
-                          min={1}
-                          max={9999}
-                          value={job.episode ?? ""}
-                          onChange={(event) =>
-                            patch(job.id, {
-                              episode:
-                                event.target.value === "" ? undefined : Number(event.target.value),
-                            })
-                          }
-                        />
-                      </FormField>
-                    </div>
+                    <EpisodeMetadataFields
+                      id={job.id}
+                      tmdbId={mode === "new" ? series.tmdbId : undefined}
+                      mediaId={mode === "existing" ? mediaId : undefined}
+                      season={job.season}
+                      episode={job.episode}
+                      change={(numbers) => patch(job.id, numbers)}
+                      onValidityChange={(episodeValid) => patch(job.id, { episodeValid })}
+                    />
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       {t("catalog.season", { number: job.season })} ·{" "}

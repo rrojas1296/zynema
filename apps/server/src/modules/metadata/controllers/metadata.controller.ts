@@ -13,6 +13,11 @@ const input = z.object({
   page: z.coerce.number().int().min(1).max(500).default(1),
 });
 
+const seasonInput = z.object({
+  tmdbId: z.coerce.number().int().positive(),
+  season: z.coerce.number().int().min(0).max(999),
+});
+
 @ApiTags("metadata")
 @ApiBearerAuth()
 @UseGuards(AuthGuard)
@@ -20,6 +25,13 @@ const input = z.object({
 @Controller("admin/tmdb")
 export class MetadataController {
   constructor(private readonly tmdb: TmdbService) {}
+
+  @DocumentedQuery(seasonInput)
+  @Get("season")
+  season(@Query() query: unknown) {
+    const { tmdbId, season } = parse(seasonInput, query);
+    return this.tmdb.season(tmdbId, season);
+  }
 
   @DocumentedQuery(input)
   @Get("search")

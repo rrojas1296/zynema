@@ -220,6 +220,15 @@
     "cancel": "Cancel",
     "replay": "Play again"
   },
+  "episodeMetadata": {
+    "seriesHelp": "Select a TMDB series to choose episode metadata. Manual series use episode numbers only.",
+    "seasonHelp": "Enter a season to browse its TMDB episodes (0 for specials).",
+    "choose": "TMDB episode metadata",
+    "placeholder": "Choose an episode",
+    "empty": "TMDB has no episodes for this season. Check the season number.",
+    "notFound": "This episode is not in this season. Check the number or choose one from the list.",
+    "applied": "Preview of the selected metadata. Saving will fetch the latest TMDB title, synopsis and image for this season and episode."
+  },
   "imports": {
     "movies": "Import movie",
     "series": "Import series",
