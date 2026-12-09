@@ -7,6 +7,7 @@ import { MediaShelf } from "@/features/catalog/components/media-shelf";
 import { useFetchHome } from "@/features/catalog/hooks/use-catalog";
 import { useMetadataLocale } from "@/features/catalog/hooks/use-metadata-locale";
 import { useAuthStore } from "@/stores/auth-store";
+import { cn } from "@/lib/utils";
 
 export function HomePage() {
   const { t } = useTranslation();
@@ -18,14 +19,16 @@ export function HomePage() {
     data?.featured.length || data?.sections.some((section) => section.items.length > 0);
 
   return (
-    <div className="min-w-0 pb-12">
+    <div
+      className={cn("min-w-0 pb-12", !home.isPending && !data?.featured.length && "pt-32 lg:pt-20")}
+    >
       <h1 className="sr-only">{t("nav.home")}</h1>
       {home.isPending ? (
         <div role="status" className="bg-secondary motion-safe:animate-pulse">
           <span className="sr-only">{t("common.loading")}</span>
           <div
             aria-hidden="true"
-            className="mx-auto flex min-h-[32rem] max-w-[100rem] items-end px-5 py-10 sm:min-h-[35rem] sm:px-9 sm:py-14 lg:min-h-[37rem] lg:px-14"
+            className="mx-auto flex min-h-[42rem] max-w-[100rem] items-end px-5 pt-44 pb-10 sm:min-h-[46rem] sm:px-9 sm:pb-12 lg:min-h-[min(54rem,92svh)] lg:px-14 lg:pb-14"
           >
             <div className="w-full max-w-xl space-y-5">
               <div className="h-16 w-3/4 rounded bg-muted" />
@@ -44,8 +47,8 @@ export function HomePage() {
           locale={locale}
         />
       ) : null}
-      <div className="mx-auto max-w-[100rem] space-y-8 px-5 pt-6 sm:space-y-10 sm:px-9 sm:pt-8 lg:px-14">
-        <header className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+      <div className="relative mx-auto max-w-[100rem] space-y-10 px-5 pt-2 sm:space-y-12 sm:px-9 sm:pt-4 lg:px-14">
+        <header className="flex flex-col gap-4 border-b border-white/10 pb-6 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0 space-y-2">
             <p className="max-w-xl text-sm leading-6 text-muted-foreground">
               {t("browseUi.homeIntro", {
@@ -57,13 +60,21 @@ export function HomePage() {
             aria-label={t("browseUi.exploreCatalog", { defaultValue: "Explore your catalog" })}
             className="flex flex-wrap gap-2"
           >
-            <Button asChild variant="outline">
+            <Button
+              asChild
+              variant="outline"
+              className="rounded-full border-white/20 bg-transparent hover:bg-white/10"
+            >
               <Link to="/movies">{t("nav.movies")}</Link>
             </Button>
-            <Button asChild variant="outline">
+            <Button
+              asChild
+              variant="outline"
+              className="rounded-full border-white/20 bg-transparent hover:bg-white/10"
+            >
               <Link to="/series">{t("nav.series")}</Link>
             </Button>
-            <Button asChild variant="ghost">
+            <Button asChild variant="ghost" className="rounded-full">
               <Link to="/my-list">{t("nav.favorites")}</Link>
             </Button>
           </nav>

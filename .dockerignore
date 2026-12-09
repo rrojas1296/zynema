@@ -13,4 +13,10 @@ apps/server/.env.*
 apps/server/*.tsbuildinfo
 apps/server/test/
 !apps/web/
-!apps/web/package.json
+!apps/web/**
+apps/web/node_modules/
+apps/web/dist/
+apps/web/.env
+apps/web/.env.*
+apps/web/*.tsbuildinfo
+apps/web/__visual-preview*

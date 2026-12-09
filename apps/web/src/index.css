@@ -8,6 +8,14 @@
   html {
     color-scheme: dark;
   }
+  html:has([data-catalog-header]) {
+    scroll-padding-top: 8rem;
+  }
+  @media (min-width: 64rem) {
+    html:has([data-catalog-header]) {
+      scroll-padding-top: 6rem;
+    }
+  }
   body {
     @apply m-0 bg-background font-sans text-foreground antialiased;
   }

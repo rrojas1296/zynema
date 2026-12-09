@@ -24,6 +24,8 @@ export function FavoritesPage() {
   };
   return (
     <BrowseFrame
+      cinematic
+      media={favorites.data?.data.items[0]}
       title={t("nav.favorites")}
       description={t("browseUi.listDescription", {
         defaultValue: "The movies and series you saved, together in one place.",

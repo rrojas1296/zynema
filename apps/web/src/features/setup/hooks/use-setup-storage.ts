@@ -12,7 +12,6 @@ import type {
 export interface SetupStorageSource {
   id: string;
   credentials: StorageCredentials;
-  token: string;
 }
 
 export function useTestSetupStorage() {
@@ -30,7 +29,7 @@ export function useListSetupStorage(
     queryKey: ["setup-storage", source?.id, input],
     queryFn: ({ signal }) => {
       if (!source) throw new Error("VALIDATION_FAILED");
-      return listSetupStorageService(input, source.credentials, source.token, signal);
+      return listSetupStorageService(input, source.credentials, signal);
     },
     enabled: Boolean(source),
     gcTime: 0,
@@ -42,7 +41,7 @@ export function useCreateSetupDirectory(source: SetupStorageSource | null) {
   return useMutation({
     mutationFn: (input: { path: string; name: string }) => {
       if (!source) throw new Error("VALIDATION_FAILED");
-      return createSetupDirectoryService(input, source.credentials, source.token);
+      return createSetupDirectoryService(input, source.credentials);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["setup-storage", source?.id] }),
   });

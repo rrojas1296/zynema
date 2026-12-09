@@ -45,7 +45,7 @@ export function MediaDetailsPage({ type }: { type: MediaType }) {
   const detail = result.data?.data;
   if (!detail)
     return (
-      <div className="mx-auto max-w-[100rem] px-5 py-12 sm:px-9 lg:px-14">
+      <div className="mx-auto max-w-[100rem] px-5 pt-40 pb-12 sm:px-9 lg:px-14 lg:pt-28">
         <Feedback error={result.error} />
         {result.isError ? (
           <Button variant="outline" className="mt-4" onClick={() => void result.refetch()}>

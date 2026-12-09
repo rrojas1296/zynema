@@ -51,6 +51,8 @@ export function CatalogPage({ type }: { type?: MediaType }) {
   };
   return (
     <BrowseFrame
+      cinematic={Boolean(type)}
+      media={type ? result.data?.data.items[0] : undefined}
       title={t(type === "MOVIE" ? "nav.movies" : type === "SERIES" ? "nav.series" : "nav.search")}
       description={t("browseUi.catalogDescription", {
         defaultValue: "Find your next watch. Search titles or narrow the selection below.",

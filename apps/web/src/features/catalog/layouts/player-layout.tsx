@@ -1,4 +1,5 @@
-import { Link, NavLink, Navigate, Outlet } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   Search,
@@ -33,6 +34,16 @@ const utilities = [
 
 export function PlayerLayout() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  const [scrolled, setScrolled] = useState(() => window.scrollY > 32);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 32);
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
   const profile = useAuthStore((state) => state.profileId);
   const account = useAuthStore((state) => state.session?.account);
   if (!profile) return <Navigate to="/profiles" replace />;
@@ -45,18 +56,26 @@ export function PlayerLayout() {
       >
         {t("nav.skipToContent")}
       </a>
-      <header className="sticky top-0 z-20 border-b border-border bg-background">
-        <div className="mx-auto flex max-w-[100rem] flex-wrap items-center gap-x-6 px-5 sm:px-9 lg:gap-x-10 lg:px-14">
+      <header
+        data-catalog-header
+        className={cn(
+          "fixed inset-x-0 top-0 z-40 text-white transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none",
+          scrolled
+            ? "bg-background/95 shadow-lg shadow-black/20 backdrop-blur-md"
+            : "bg-linear-to-b from-black/80 via-black/35 to-transparent",
+        )}
+      >
+        <div className="mx-auto flex min-h-16 max-w-[100rem] flex-wrap items-center gap-x-6 px-5 sm:px-9 lg:min-h-20 lg:gap-x-10 lg:px-14">
           <Link
             to="/home"
             aria-label="Zynema"
-            className="my-3 inline-flex shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="my-3 inline-flex shrink-0 rounded-md text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Brand />
           </Link>
           <nav
             aria-label={t("nav.catalogNavigation")}
-            className="order-3 flex w-full min-w-0 gap-1 overflow-x-auto pb-2 lg:order-0 lg:w-auto lg:flex-1 lg:py-3"
+            className="order-3 flex w-full min-w-0 gap-6 overflow-x-auto pb-2 [scrollbar-width:none] lg:order-0 lg:w-auto lg:flex-1 lg:gap-7 lg:py-3"
           >
             {main.map(([path, label]) => (
               <NavLink
@@ -64,22 +83,14 @@ export function PlayerLayout() {
                 to={path}
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
-                    isActive ? "bg-accent font-medium text-foreground" : "text-muted-foreground",
+                    "inline-flex h-10 shrink-0 items-center border-b-2 text-sm outline-none transition-colors hover:text-white/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+                    isActive
+                      ? "border-white font-semibold text-white"
+                      : "border-transparent text-white/75",
                   )
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    {isActive ? (
-                      <span
-                        className="size-1.5 shrink-0 rounded-full bg-primary"
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    {t(`nav.${label}`)}
-                  </>
-                )}
+                {t(`nav.${label}`)}
               </NavLink>
             ))}
           </nav>
@@ -92,12 +103,12 @@ export function PlayerLayout() {
                 title={t(`nav.${label}`)}
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex size-10 items-center justify-center rounded-md outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    isActive ? "bg-accent text-foreground" : "text-muted-foreground",
+                    "inline-flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+                    isActive ? "bg-white/15 text-white" : "text-white/80",
                   )
                 }
               >
-                <Icon aria-hidden="true" className="size-4" />
+                <Icon aria-hidden="true" className="size-5" />
               </NavLink>
             ))}
             {canAdminister ? (
@@ -105,7 +116,7 @@ export function PlayerLayout() {
                 asChild
                 variant="outline"
                 size="icon"
-                className="hidden sm:inline-flex"
+                className="hidden size-10 rounded-full border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white sm:inline-flex"
                 title={t("nav.admin")}
               >
                 <Link to="/admin" aria-label={t("nav.admin")}>
@@ -113,22 +124,24 @@ export function PlayerLayout() {
                 </Link>
               </Button>
             ) : null}
-            <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
+            <span className="mx-1 hidden h-5 w-px bg-white/20 sm:block" aria-hidden="true" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="size-10 gap-2 px-0 md:w-auto md:px-2"
+                  className="size-11 gap-2 px-0 text-white hover:bg-white/10 hover:text-white md:w-auto md:px-2"
                   aria-label={t("nav.account")}
                   title={t("nav.account")}
                 >
-                  <UserRound aria-hidden="true" />
+                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/80 ring-1 ring-white/20">
+                    <UserRound aria-hidden="true" className="size-4" />
+                  </span>
                   <span className="hidden max-w-36 truncate text-sm md:block">
                     {account?.name ?? t("nav.account")}
                   </span>
                   <ChevronDown
                     aria-hidden="true"
-                    className="hidden size-3.5 text-muted-foreground md:block"
+                    className="hidden size-3.5 text-white/70 md:block"
                   />
                 </Button>
               </DropdownMenuTrigger>
@@ -170,7 +183,7 @@ export function PlayerLayout() {
       <main
         id="catalog-content"
         tabIndex={-1}
-        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="min-w-0 scroll-mt-32 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:scroll-mt-24"
       >
         <Outlet />
       </main>

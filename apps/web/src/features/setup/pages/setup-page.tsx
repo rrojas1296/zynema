@@ -61,24 +61,21 @@ export function SetupPage() {
         return;
       }
       const result = await complete.mutateAsync(() =>
-        completeSetupService(
-          {
-            server: {
-              name: values.serverName,
-              description: values.description || undefined,
-              logo: values.logo || undefined,
-            },
-            admin: {
-              name: values.adminName,
-              email: values.email,
-              password: values.password,
-              confirmation: values.confirmation,
-            },
-            storage: { name: values.storageName, credentials: buildCredentials(values) },
-            device: getDevice(),
+        completeSetupService({
+          server: {
+            name: values.serverName,
+            description: values.description || undefined,
+            logo: values.logo || undefined,
           },
-          values.token,
-        ),
+          admin: {
+            name: values.adminName,
+            email: values.email,
+            password: values.password,
+            confirmation: values.confirmation,
+          },
+          storage: { name: values.storageName, credentials: buildCredentials(values) },
+          device: getDevice(),
+        }),
       );
       const url = useConnectionStore.getState().url;
       if (url) {

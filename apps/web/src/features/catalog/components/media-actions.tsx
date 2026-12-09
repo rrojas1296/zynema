@@ -1,4 +1,4 @@
-import { Bookmark, Check, Play } from "lucide-react";
+import { Bookmark, Check, Info, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Feedback } from "@/components/shared/feedback";
@@ -41,9 +41,12 @@ export function MediaActions({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         {target ? (
-          <Button asChild className="px-5">
+          <Button
+            asChild
+            className="h-12 rounded-md bg-white px-7 text-base font-semibold text-black hover:bg-white/80 sm:h-13 sm:px-8"
+          >
             <Link to={target}>
               <Play aria-hidden="true" className="fill-current" />
               {t(resuming ? "catalog.resume" : "player.play")}
@@ -55,7 +58,7 @@ export function MediaActions({
         <Button
           type="button"
           variant="outline"
-          className="border-foreground/20 bg-background/60 hover:bg-secondary"
+          className="h-12 rounded-md border-white/30 bg-white/10 px-5 text-white backdrop-blur-sm hover:bg-white/20 hover:text-white sm:h-13"
           aria-pressed={detail.favorite}
           disabled={favorite.isPending || !profileId}
           onClick={() => {
@@ -67,8 +70,15 @@ export function MediaActions({
           {t(detail.favorite ? "catalog.removeFavorite" : "catalog.addFavorite")}
         </Button>
         {showDetails ? (
-          <Button asChild variant="ghost">
-            <Link to={mediaPath(detail.type, detail.id)}>{t("catalog.details")}</Link>
+          <Button
+            asChild
+            variant="outline"
+            className="h-12 rounded-md bg-white/20 px-5 text-base font-semibold text-white backdrop-blur-sm hover:bg-white/30 sm:h-13"
+          >
+            <Link to={mediaPath(detail.type, detail.id)}>
+              <Info aria-hidden="true" />
+              {t("catalog.details")}
+            </Link>
           </Button>
         ) : detail.type === "MOVIE" ? (
           <WatchStatusButton

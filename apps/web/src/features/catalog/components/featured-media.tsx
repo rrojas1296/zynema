@@ -29,7 +29,11 @@ export function FeaturedMedia({
       ) : null}
       <Feedback error={result.error} />
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline">
+        <Button
+          asChild
+          variant="outline"
+          className="h-12 rounded-md border-white/30 bg-white/15 px-6 text-base text-white hover:bg-white/25 hover:text-white"
+        >
           <Link to={mediaPath(media.type, media.id)}>{t("catalog.details")}</Link>
         </Button>
         {result.isError ? (

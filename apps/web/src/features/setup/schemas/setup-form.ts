@@ -8,7 +8,6 @@ export const serverFields = z.object({
   serverName: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500),
   logo: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2048)]),
-  token: z.string().min(32).max(256),
 });
 export const adminFields = z.object({
   adminName: z.string().trim().min(1).max(100),
@@ -35,7 +34,6 @@ export const setupDefaults: SetupForm = {
   serverName: "",
   description: "",
   logo: "",
-  token: "",
   adminName: "",
   email: "",
   password: "",

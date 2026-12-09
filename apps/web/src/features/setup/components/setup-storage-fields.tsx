@@ -46,11 +46,10 @@ export function SetupStorageFields() {
     setError(null);
     try {
       const credentials = buildCredentials(getValues());
-      const token = getValues("token");
-      if (mode === "test") test.mutate(() => testSetupStorageService(credentials, token));
+      if (mode === "test") test.mutate(() => testSetupStorageService(credentials));
       else {
         update({ path: "", q: "" });
-        setSource({ id: v4(), credentials, token });
+        setSource({ id: v4(), credentials });
       }
     } catch (error) {
       setError(error);
