@@ -16,7 +16,7 @@ export function usePlayerInteractions(
   function wake() {
     setVisible(true);
     window.clearTimeout(timeout.current);
-    timeout.current = window.setTimeout(() => setVisible(false), 2600);
+    timeout.current = window.setTimeout(() => setVisible(false), 5_000);
   }
   function toggle() {
     const element = video.current;
@@ -55,29 +55,40 @@ export function usePlayerInteractions(
       event.metaKey ||
       (event.target instanceof Element &&
         event.target.closest(
-          'input, select, button, a, textarea, [contenteditable], [role="slider"], [role="listbox"], [role="option"], [role^="menuitem"], [role="dialog"]',
+          'input, select, textarea, [contenteditable], [role="slider"], [role="listbox"], [role="option"], [role^="menuitem"], [role="dialog"]',
         ))
+    )
+      return;
+    if (
+      event.key === " " &&
+      event.target instanceof Element &&
+      event.target.closest('button, a, [role="button"]')
     )
       return;
     const keys: Record<string, () => void> = {
       " ": toggle,
       k: toggle,
-      ArrowLeft: () => seek(-10),
-      ArrowRight: () => seek(10),
+      ArrowLeft: () => seek(-5),
+      ArrowRight: () => seek(5),
       m: mute,
       f: toggleFullscreen,
     };
     const action = keys[event.key];
     if (action) {
       event.preventDefault();
-      action();
+      if (!event.repeat || (event.key !== " " && event.key !== "k")) action();
     }
+  });
+  const playbackChanged = useEffectEvent(() => {
+    if (video.current) setPaused(video.current.paused);
+    wake();
   });
   useEffect(() => {
     const element = video.current;
     if (!element) return;
     const mode = () => setFullscreen(document.fullscreenElement === container.current);
-    const playback = () => setPaused(element.paused);
+    const playback = () => playbackChanged();
+    playback();
     const sound = () => {
       setVolume(element.volume);
       setMuted(element.muted);

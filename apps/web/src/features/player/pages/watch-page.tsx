@@ -160,6 +160,9 @@ export function WatchPage() {
         !show && controls.fullscreen && "cursor-none",
       )}
       onPointerMove={controls.wake}
+      onPointerDown={controls.wake}
+      onFocusCapture={controls.wake}
+      onKeyDownCapture={controls.wake}
       onTouchStart={controls.wake}
     >
       <video
@@ -240,8 +243,7 @@ export function WatchPage() {
       <header
         className={cn(
           "absolute inset-x-0 top-0 z-10 flex items-start gap-3 bg-linear-to-b from-black/90 to-transparent p-4 transition-opacity motion-reduce:transition-none",
-          !show &&
-            "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+          !show && "pointer-events-none opacity-0",
         )}
       >
         <Button
@@ -351,8 +353,7 @@ export function WatchPage() {
       <div
         className={cn(
           "absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black via-black/85 to-transparent px-4 pt-8 pb-3 transition-opacity motion-reduce:transition-none",
-          !show &&
-            "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+          !show && "pointer-events-none opacity-0",
         )}
       >
         {session.source ? <Feedback error={browserError ?? session.error} /> : null}
