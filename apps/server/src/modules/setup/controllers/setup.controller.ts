@@ -1,6 +1,6 @@
 import { DocumentedBody } from "../../../common/decorators/openapi.js";
 import { Body, Controller, Post, UseGuards } from "@nestjs/common";
-import { ApiHeader, ApiTags } from "@nestjs/swagger";
+import { ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { parse } from "../../../common/utils/validation.js";
 import { StorageService } from "../../storage/services/storage.service.js";
@@ -14,7 +14,6 @@ import {
 import { SetupService } from "../services/setup.service.js";
 
 @ApiTags("setup")
-@ApiHeader({ name: "X-Installation-Token", required: true })
 @Throttle({ default: { ttl: 60_000, limit: 16 } })
 @UseGuards(InstallationGuard)
 @Controller("setup")

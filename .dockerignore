@@ -4,6 +4,13 @@
 !pnpm-workspace.yaml
 !apps/
 !apps/server/
-!apps/server/package.json
+!apps/server/**
+apps/server/node_modules/
+apps/server/dist/
+apps/server/src/generated/
+apps/server/.env
+apps/server/.env.*
+apps/server/*.tsbuildinfo
+apps/server/test/
 !apps/web/
 !apps/web/package.json
