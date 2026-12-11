@@ -1,13 +1,20 @@
-import { ArrowLeft, Captions, LoaderCircle, Play, Settings } from "lucide-react";
+import { ArrowLeft, Captions, Gauge, Languages, Play } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod";
 import { Feedback } from "@/components/shared/feedback";
+import { LoadingState } from "@/components/shared/loading-state";
 import { Button } from "@/components/ui/button";
-import { EMPTY_SELECT_VALUE, SelectField } from "@/components/shared/select-field";
-import { SelectItem } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useFetchMedia } from "@/features/catalog/hooks/use-catalog";
 import { useMetadataLocale } from "@/features/catalog/hooks/use-metadata-locale";
 import type { Episode } from "@/features/catalog/types/catalog.types";
@@ -57,13 +64,14 @@ export function WatchPage() {
   const controls = usePlayerInteractions(container, video);
   const [buffering, setBuffering] = useState(false);
   const [panel, setPanel] = useState(false);
-  const [settings, setSettings] = useState(false);
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [ended, setEnded] = useState(false);
   const [browserError, setBrowserError] = useState<unknown>(null);
   const [hasCaptions, setHasCaptions] = useState(false);
   const [captions, setCaptions] = useState(false);
   const [audioOptions, setAudioOptions] = useState<{ value: number; name: string }[]>([]);
-  const [subtitleOptions, setSubtitleOptions] = useState<{ value: number; name: string }[]>([]);
   const [audioIndex, setAudioIndex] = useState(0);
   const [subtitleIndex, setSubtitleIndex] = useState(-1);
   const media = detail.data?.data;
@@ -114,7 +122,14 @@ export function WatchPage() {
     },
   );
   const back = mediaPath(type, mediaId);
-  const show = controls.paused || controls.visible || panel || settings || ended || !session.source;
+  const show =
+    controls.paused ||
+    controls.visible ||
+    panel ||
+    speedMenuOpen ||
+    audioMenuOpen ||
+    ended ||
+    !session.source;
 
   async function changeEpisode(episode: Episode) {
     countdown.cancel();
@@ -176,6 +191,7 @@ export function WatchPage() {
         onClick={controls.toggle}
         onLoadedMetadata={(event) => {
           const element = event.currentTarget;
+          element.playbackRate = playbackRate;
           if (session.source && Number.isFinite(element.duration))
             element.currentTime = Math.min(
               session.source.position,
@@ -187,13 +203,7 @@ export function WatchPage() {
             matchesLanguage(track.language, preferred),
           );
           subtitles.forEach((track, index) => setCaptionMode(track, index === selected));
-          setSubtitleOptions(
-            subtitles.map((track, value) => ({
-              value,
-              name: track.label || track.language || String(value + 1),
-            })),
-          );
-          setSubtitleIndex(selected);
+          setSubtitleIndex(Math.max(0, selected));
           setHasCaptions(subtitles.length > 0);
           setCaptions(selected >= 0);
           const audio = audioTracks(element);
@@ -215,6 +225,7 @@ export function WatchPage() {
           );
           if (session.source?.autoPlay) void element.play().catch(() => undefined);
         }}
+        onRateChange={(event) => setPlaybackRate(event.currentTarget.playbackRate)}
         onPlay={() => void session.renew()}
         onPause={() => {
           if (!video.current?.ended) void session.save();
@@ -281,27 +292,26 @@ export function WatchPage() {
         <div className="absolute inset-0 grid place-items-center px-5">
           <div className="grid justify-items-center gap-3">
             <Feedback error={versions.error ?? detail.error ?? browserError ?? session.error} />
-            <Button
-              type="button"
-              disabled={
-                versions.isPending || session.isPending || Boolean(kind === "episode" && !current)
-              }
-              onClick={start}
-            >
-              <Play aria-hidden="true" />
-              {t(versions.isPending || session.isPending ? "common.loading" : "player.play")}
-            </Button>
+            {versions.isPending ||
+            detail.isPending ||
+            preferences.isPending ||
+            session.isPending ? (
+              <LoadingState className="min-h-0" />
+            ) : (
+              <Button
+                type="button"
+                disabled={Boolean(kind === "episode" && !current)}
+                onClick={start}
+              >
+                <Play aria-hidden="true" />
+                {t("player.play")}
+              </Button>
+            )}
           </div>
         </div>
       ) : null}
       {buffering && session.source && !ended ? (
-        <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center">
-          <LoaderCircle
-            className="size-8 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <span className="sr-only">{t("common.loading")}</span>
-        </div>
+        <LoadingState className="pointer-events-none absolute inset-0 min-h-0" />
       ) : null}
       {ended ? (
         <div className="absolute inset-0 z-10 grid place-items-center bg-black/75 px-5">
@@ -357,67 +367,6 @@ export function WatchPage() {
         )}
       >
         {session.source ? <Feedback error={browserError ?? session.error} /> : null}
-        {settings ? (
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            {audioOptions.length > 1 ? (
-              <SelectField
-                className="w-auto"
-                value={audioIndex}
-                aria-label={t("account.audio")}
-                onValueChange={(value) => {
-                  const index = Number(value);
-                  if (video.current) selectAudioTrack(video.current, index);
-                  setAudioIndex(index);
-                }}
-              >
-                {audioOptions.map(({ value, name }) => (
-                  <SelectItem key={value} value={String(value)}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectField>
-            ) : null}
-            {subtitleOptions.length ? (
-              <SelectField
-                className="w-auto"
-                value={subtitleIndex}
-                aria-label={t("player.subtitles")}
-                onValueChange={(value) => {
-                  const index = Number(value);
-                  if (video.current)
-                    Array.from(video.current.textTracks).forEach((track, i) =>
-                      setCaptionMode(track, i === index),
-                    );
-                  setSubtitleIndex(index);
-                  setCaptions(index >= 0);
-                }}
-              >
-                <SelectItem value="-1">{t("account.off")}</SelectItem>
-                {subtitleOptions.map(({ value, name }) => (
-                  <SelectItem key={value} value={String(value)}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectField>
-            ) : null}
-            <SelectField
-              className="w-auto"
-              aria-label={t("player.quality")}
-              value={session.source?.fileId ?? ""}
-              onValueChange={(fileId) => {
-                if (fileId) void session.start(target, fileId, Boolean(session.source));
-              }}
-            >
-              <SelectItem value={EMPTY_SELECT_VALUE}>{t("player.quality")}</SelectItem>
-              {candidates.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.height ? `${item.height}p` : item.mimeType}
-                  {item.codec ? ` · ${item.codec}` : ""}
-                </SelectItem>
-              ))}
-            </SelectField>
-          </div>
-        ) : null}
         <PlayerProgress video={video} />
         <div className="flex flex-wrap items-center gap-1">
           <div className="min-w-0 flex-1">
@@ -431,38 +380,94 @@ export function WatchPage() {
               toggleEpisodes={() => setPanel(!panel)}
             />
           </div>
+          {audioOptions.length > 1 ? (
+            <DropdownMenu open={audioMenuOpen} onOpenChange={setAudioMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("account.audio")}
+                  title={t("account.audio")}
+                >
+                  <Languages aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" sideOffset={8} collisionPadding={8}>
+                <DropdownMenuLabel>{t("account.audio")}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={String(audioIndex)}
+                  onValueChange={(value) => {
+                    const index = Number(value);
+                    if (video.current) selectAudioTrack(video.current, index);
+                    setAudioIndex(index);
+                  }}
+                >
+                  {audioOptions.map(({ value, name }) => (
+                    <DropdownMenuRadioItem key={value} value={String(value)}>
+                      {name}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
           {hasCaptions ? (
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              aria-label={t("player.subtitles")}
-              title={t("player.subtitles")}
+              aria-label={t(captions ? "player.disableSubtitles" : "player.enableSubtitles")}
+              title={t(captions ? "player.disableSubtitles" : "player.enableSubtitles")}
               aria-pressed={captions}
+              className={cn(captions && "bg-white/20 text-white")}
               onClick={() => {
-                const index = captions ? -1 : 0;
+                const index = captions ? -1 : subtitleIndex;
                 if (video.current)
                   Array.from(video.current.textTracks).forEach((track, i) =>
                     setCaptionMode(track, index === i),
                   );
-                setSubtitleIndex(index);
                 setCaptions(!captions);
               }}
             >
               <Captions aria-hidden="true" />
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={t("nav.settings")}
-            title={t("nav.settings")}
-            aria-expanded={settings}
-            onClick={() => setSettings(!settings)}
-          >
-            <Settings aria-hidden="true" />
-          </Button>
+          <DropdownMenu open={speedMenuOpen} onOpenChange={setSpeedMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={!session.source}
+                aria-label={`${t("player.playbackSpeed")}: ${playbackRate}×`}
+                title={`${t("player.playbackSpeed")}: ${playbackRate}×`}
+                className={cn(playbackRate !== 1 && "bg-white/20 text-white")}
+              >
+                <Gauge aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" sideOffset={8} collisionPadding={8}>
+              <DropdownMenuLabel>{t("player.playbackSpeed")}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={String(playbackRate)}
+                onValueChange={(value) => {
+                  const rate = Number(value);
+                  if (video.current) {
+                    video.current.defaultPlaybackRate = rate;
+                    video.current.playbackRate = rate;
+                  }
+                  setPlaybackRate(rate);
+                }}
+              >
+                {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                  <DropdownMenuRadioItem key={rate} value={String(rate)}>
+                    {rate === 1 ? t("player.normalSpeed") : `${rate}×`}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       <AnimatePresence>

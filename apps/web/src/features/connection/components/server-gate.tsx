@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { Feedback } from "@/components/shared/feedback";
+import { LoadingState } from "@/components/shared/loading-state";
 import { Button } from "@/components/ui/button";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
 import { useConnectionStore } from "@/stores/connection-store";
@@ -12,12 +13,7 @@ export function ServerGate() {
   const discover = useDiscoverServer();
   const location = useLocation();
   if (!url) return <Navigate to="/connect" replace />;
-  if (discover.isPending)
-    return (
-      <p role="status" className="p-6 text-sm text-muted-foreground">
-        {t("common.loading")}
-      </p>
-    );
+  if (discover.isPending) return <LoadingState />;
   const changed = identity !== null && Boolean(discover.data) && identity !== discover.data?.id;
   if (discover.isError || changed)
     return (
