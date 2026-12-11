@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { setVideoMuted, setVideoTime, setVideoVolume } from "@/features/player/utils/video-dom";
+import {
+  KEYBOARD_SEEK_SECONDS,
+  seekVideoBy,
+  setVideoMuted,
+  setVideoVolume,
+} from "@/features/player/utils/video-dom";
 
 export function usePlayerInteractions(
   container: RefObject<HTMLDivElement | null>,
@@ -27,8 +32,7 @@ export function usePlayerInteractions(
   }
   function seek(offset: number) {
     const element = video.current;
-    if (element && Number.isFinite(element.duration))
-      setVideoTime(element, Math.max(0, Math.min(element.duration, element.currentTime + offset)));
+    if (element) seekVideoBy(element, offset);
     wake();
   }
   function mute() {
@@ -55,8 +59,15 @@ export function usePlayerInteractions(
       event.metaKey ||
       (event.target instanceof Element &&
         event.target.closest(
-          'input, select, textarea, [contenteditable], [role="slider"], [role="listbox"], [role="option"], [role^="menuitem"], [role="dialog"]',
+          'input, select, textarea, [contenteditable], [role="listbox"], [role="option"], [role^="menuitem"], [role="dialog"]',
         ))
+    )
+      return;
+    // Sliders keep their navigation keys, but must not trap player shortcuts.
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[role="slider"]') &&
+      ![" ", "k", "m", "f"].includes(event.key)
     )
       return;
     if (
@@ -68,8 +79,8 @@ export function usePlayerInteractions(
     const keys: Record<string, () => void> = {
       " ": toggle,
       k: toggle,
-      ArrowLeft: () => seek(-5),
-      ArrowRight: () => seek(5),
+      ArrowLeft: () => seek(-KEYBOARD_SEEK_SECONDS),
+      ArrowRight: () => seek(KEYBOARD_SEEK_SECONDS),
       m: mute,
       f: toggleFullscreen,
     };

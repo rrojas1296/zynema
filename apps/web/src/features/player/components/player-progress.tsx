@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { setVideoTime } from "@/features/player/utils/video-dom";
+import {
+  KEYBOARD_SEEK_SECONDS,
+  seekVideoBy,
+  setVideoTime,
+} from "@/features/player/utils/video-dom";
 import { Slider } from "@/components/ui/slider";
 
 const events = [
@@ -79,6 +83,17 @@ export function PlayerProgress({ video }: { video: RefObject<HTMLVideoElement | 
             setHover(
               Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * state.duration,
             );
+          }}
+          onKeyDown={(event) => {
+            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            // Keep pointer precision without inheriting the slider's 0.1-second keyboard step.
+            event.preventDefault();
+            if (video.current)
+              seekVideoBy(
+                video.current,
+                event.key === "ArrowLeft" ? -KEYBOARD_SEEK_SECONDS : KEYBOARD_SEEK_SECONDS,
+              );
           }}
           onValueChange={([position]) => {
             if (video.current && position !== undefined) setVideoTime(video.current, position);
