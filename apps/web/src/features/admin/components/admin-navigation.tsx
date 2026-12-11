@@ -71,7 +71,7 @@ export function AdminNavigation() {
           aria-label="Zynema"
           className="inline-flex min-w-0 flex-1 overflow-hidden rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Brand />
+          <Brand compact={collapsed} />
         </Link>
       </div>
       <nav

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   Search,
@@ -7,19 +7,22 @@ import {
   Bookmark,
   UsersRound,
   LayoutDashboard,
+  LogOut,
+  LoaderCircle,
   ChevronDown,
 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Brand } from "@/components/shared/brand";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
+import { useLogoutUser } from "@/features/auth/hooks/use-logout-user";
+import { queryClient } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
 
 const main = [
@@ -33,7 +36,9 @@ const utilities = [
 ] as const;
 
 export function PlayerLayout() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const logout = useLogoutUser();
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -129,29 +134,19 @@ export function PlayerLayout() {
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="size-11 gap-2 px-0 text-white hover:bg-white/10 hover:text-white md:w-auto md:px-2"
-                  aria-label={t("nav.account")}
-                  title={t("nav.account")}
+                  className="group h-11 min-w-0 gap-2 px-2 text-white hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10"
+                  title={account?.name ?? t("nav.account")}
                 >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/80 ring-1 ring-white/20">
-                    <UserRound aria-hidden="true" className="size-4" />
-                  </span>
-                  <span className="hidden max-w-36 truncate text-sm md:block">
+                  <span className="max-w-24 truncate text-sm md:max-w-36">
                     {account?.name ?? t("nav.account")}
                   </span>
                   <ChevronDown
                     aria-hidden="true"
-                    className="hidden size-3.5 text-white/70 md:block"
+                    className="size-3.5 shrink-0 text-white/70 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
                   />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 max-w-[calc(100vw-2rem)]">
-                {account ? (
-                  <>
-                    <DropdownMenuLabel className="truncate">{account.name}</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
                 <DropdownMenuItem asChild>
                   <Link to="/account">
                     <UserRound aria-hidden="true" />
@@ -165,16 +160,34 @@ export function PlayerLayout() {
                   </Link>
                 </DropdownMenuItem>
                 {canAdminister ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link to="/admin">
-                        <LayoutDashboard aria-hidden="true" />
-                        {t("nav.admin")}
-                      </Link>
-                    </DropdownMenuItem>
-                  </>
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin">
+                      <LayoutDashboard aria-hidden="true" />
+                      {t("nav.admin")}
+                    </Link>
+                  </DropdownMenuItem>
                 ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={logout.isPending}
+                  onSelect={async () => {
+                    await logout.mutateAsync().catch(() => undefined);
+                    useAuthStore.getState().clear();
+                    queryClient.clear();
+                    void i18n.changeLanguage("es");
+                    await navigate("/login", { replace: true });
+                  }}
+                >
+                  {logout.isPending ? (
+                    <LoaderCircle
+                      className="animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <LogOut aria-hidden="true" />
+                  )}
+                  {t("auth.logout")}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

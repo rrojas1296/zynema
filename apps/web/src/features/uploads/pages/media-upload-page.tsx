@@ -55,13 +55,12 @@ export function MediaUploadPage() {
   const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
   const [type, setType] = useState<MediaType>(params.get("type") === "SERIES" ? "SERIES" : "MOVIE");
-  const [mode, setMode] = useState(params.get("media") ? "existing" : "new");
+  const [mode] = useState(params.get("media") ? "existing" : "new");
   const [mediaId, setMediaId] = useState(params.get("media") ?? "");
   const [series, setSeries] = useState<ImportTarget>({});
   const [jobs, setJobs] = useState<Job[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [storageId, setStorageId] = useState("");
-  const [folder, setFolder] = useState("");
   const [stage, setStage] = useState<"configure" | "review" | "result">("configure");
   const [running, setRunning] = useState(false);
   const [cleaning, setCleaning] = useState(false);
@@ -189,7 +188,12 @@ export function MediaUploadPage() {
           if (active.signal.aborted) throw new DOMException("Aborted", "AbortError");
           await upload.mutateAsync({
             file: job.file,
-            target: { kind: type === "MOVIE" ? "movie" : "episode", targetId, storageId, folder },
+            target: {
+              kind: type === "MOVIE" ? "movie" : "episode",
+              targetId,
+              storageId,
+              folder: "",
+            },
             signal: active.signal,
             cleanupId: sessionId,
             session: (id) => {
@@ -254,6 +258,17 @@ export function MediaUploadPage() {
     setStage("configure");
     setSeries({});
   }
+  const storageField = (
+    <FormField id="upload-target-storage" label={t("nav.storage")}>
+      <StorageTargetPicker
+        id="upload-target-storage"
+        searchable={false}
+        disabled={running || jobs.some((job) => Boolean(job.cleanupId))}
+        value={storageId}
+        onValueChange={setStorageId}
+      />
+    </FormField>
+  );
   return (
     <section className="min-w-0 max-w-5xl space-y-6">
       <Button asChild variant="link" className="px-0">
@@ -338,62 +353,33 @@ export function MediaUploadPage() {
               })}
             </p>
           </AdminSection>
-          {jobs.length ? (
-            <AdminSection
-              title={t("adminUi.ingestUploadTarget", { defaultValue: "Choose the media target" })}
-              description={t("adminUi.ingestUploadTargetHelp", {
-                defaultValue:
-                  "For new movies, set metadata on each file below. For a series, select shared metadata here and assign episodes below.",
-              })}
-            >
-              <div className="grid gap-5 sm:grid-cols-2">
-                <FormField id="upload-media-type" label={t("catalog.type")}>
-                  <SelectField
-                    id="upload-media-type"
-                    value={type}
-                    onValueChange={(value) => {
-                      setType(value === "SERIES" ? "SERIES" : "MOVIE");
-                      setMediaId("");
-                      setSeries({});
-                      setJobs((previous) => previous.map((job) => ({ ...job, metadata: {} })));
-                    }}
-                  >
-                    <SelectItem value="MOVIE">{t("nav.movies")}</SelectItem>
-                    <SelectItem value="SERIES">{t("nav.series")}</SelectItem>
-                  </SelectField>
-                </FormField>
-                <FormField id="upload-target-mode" label={t("imports.metadata")}>
-                  <SelectField
-                    id="upload-target-mode"
-                    value={mode}
-                    onValueChange={(value) => {
-                      setMode(value);
-                      setMediaId("");
-                    }}
-                  >
-                    <SelectItem value="new">{t("mediaAdmin.newTarget")}</SelectItem>
-                    <SelectItem value="existing">{t("mediaAdmin.existing")}</SelectItem>
-                  </SelectField>
-                </FormField>
-                {mode === "existing" ? (
-                  <div className="sm:col-span-2">
-                    <MediaTargetPicker type={type} value={mediaId} onValueChange={setMediaId} />
-                  </div>
-                ) : type === "SERIES" ? (
-                  <div className="sm:col-span-2">
-                    <ImportTargetFields
-                      key={`series-${jobs[0].id}`}
-                      fileKey={jobs[0].file.name}
-                      id="upload-series-metadata"
-                      initial={series}
-                      type="SERIES"
-                      change={setSeries}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            </AdminSection>
-          ) : null}
+          <AdminSection
+            title={t("adminUi.ingestUploadConfiguration", { defaultValue: "Upload settings" })}
+          >
+            <div className="grid items-start gap-5 sm:grid-cols-2">
+              <FormField id="upload-media-type" label={t("catalog.type")}>
+                <SelectField
+                  id="upload-media-type"
+                  value={type}
+                  onValueChange={(value) => {
+                    setType(value === "SERIES" ? "SERIES" : "MOVIE");
+                    setMediaId("");
+                    setSeries({});
+                    setJobs((previous) => previous.map((job) => ({ ...job, metadata: {} })));
+                  }}
+                >
+                  <SelectItem value="MOVIE">{t("nav.movies")}</SelectItem>
+                  <SelectItem value="SERIES">{t("nav.series")}</SelectItem>
+                </SelectField>
+              </FormField>
+              {storageField}
+            </div>
+            <Button asChild variant="link" className="h-auto p-0 text-sm">
+              <Link to="/admin/storage/new">
+                {t("adminUi.ingestConfigureStorage", { defaultValue: "Add storage" })}
+              </Link>
+            </Button>
+          </AdminSection>
         </>
       ) : (
         <AdminSection title={t("mediaAdmin.review")}>
@@ -401,9 +387,7 @@ export function MediaUploadPage() {
             {t(type === "MOVIE" ? "nav.movies" : "nav.series")} ·{" "}
             {t("mediaAdmin.total", { count: jobs.length })} · {size(total)}
           </p>
-          <p className="mt-1 break-all text-sm text-muted-foreground">
-            {storage.data?.data.name} {folder ? ` / ${folder}` : ""}
-          </p>
+          <p className="mt-1 break-all text-sm text-muted-foreground">{storage.data?.data.name}</p>
           <p className="mt-2 text-sm text-muted-foreground">
             {t("mediaAdmin.targetLabel")}:{" "}
             {mode === "existing"
@@ -418,21 +402,39 @@ export function MediaUploadPage() {
         <AdminSection
           title={
             stage === "configure"
-              ? t("adminUi.ingestUploadAssignments", { defaultValue: "File assignments" })
+              ? type === "MOVIE" && mode === "new"
+                ? t("imports.metadata")
+                : t("adminUi.ingestUploadAssignments", { defaultValue: "Metadata and episodes" })
               : t("adminUi.ingestUploadProgress", { defaultValue: "File progress" })
           }
           description={
             stage === "configure"
-              ? t("adminUi.ingestUploadAssignmentsHelp", {
-                  defaultValue:
-                    "Review the identity and episode numbers for every file before continuing.",
-                })
+              ? mode === "existing"
+                ? undefined
+                : t("adminUi.ingestUploadAssignmentsHelp", {
+                    defaultValue:
+                      "Choose TMDB or enter metadata manually. For series, also assign a season and episode to each file.",
+                  })
               : t("adminUi.ingestUploadProgressHelp", {
                   defaultValue:
                     "Track transfer and processing for each file. Resolve pending cleanup before starting a new batch.",
                 })
           }
         >
+          {stage === "configure" ? (
+            mode === "existing" ? (
+              <MediaTargetPicker type={type} value={mediaId} onValueChange={setMediaId} />
+            ) : type === "SERIES" ? (
+              <ImportTargetFields
+                key={`series-${jobs[0].id}`}
+                fileKey={jobs[0].file.name}
+                id="upload-series-metadata"
+                initial={series}
+                type="SERIES"
+                change={setSeries}
+              />
+            ) : null
+          ) : null}
           <ul className="divide-y divide-border">
             {jobs.map((job) => (
               <li key={job.id} className="min-w-0 space-y-4 py-5 first:pt-0">
@@ -530,40 +532,18 @@ export function MediaUploadPage() {
           </ul>
         </AdminSection>
       ) : null}
-      {jobs.length &&
-      (stage === "configure" ||
-        (stage === "result" && jobs.some((job) => job.status !== "READY"))) ? (
+      {stage === "result" && jobs.some((job) => job.status !== "READY") ? (
         <AdminSection
           title={t("adminUi.ingestUploadDestination", { defaultValue: "Storage destination" })}
           description={t("adminUi.ingestUploadDestinationHelp", {
-            defaultValue: "Choose enabled storage and an optional folder for this batch.",
+            defaultValue: "Choose enabled storage for this batch.",
           })}
         >
           <fieldset
             disabled={running || jobs.some((job) => job.cleanupId)}
-            className="grid min-w-0 gap-4 sm:grid-cols-2"
+            className="min-w-0 sm:max-w-md"
           >
-            <FormField id="upload-target-storage" label={t("nav.storage")}>
-              <StorageTargetPicker
-                id="upload-target-storage"
-                disabled={running || jobs.some((job) => Boolean(job.cleanupId))}
-                value={storageId}
-                onValueChange={setStorageId}
-              />
-            </FormField>
-            <FormField id="upload-target-folder" label={t("storage.prefix")}>
-              <Input
-                id="upload-target-folder"
-                value={folder}
-                onChange={(event) => setFolder(event.target.value)}
-              />
-            </FormField>
-            <p className="text-sm text-muted-foreground sm:col-span-2">
-              {t("mediaAdmin.noStorage")}{" "}
-              <Link to="/admin/storage/new" className="underline">
-                {t("nav.storage")}
-              </Link>
-            </p>
+            {storageField}
           </fieldset>
         </AdminSection>
       ) : null}

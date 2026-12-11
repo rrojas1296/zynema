@@ -29,6 +29,10 @@
     "DEVICE_REVOKED": "Dispositivo revogado"
   },
   "profiles": {
+    "add": "Adicionar perfil",
+    "manage": "Gerenciar perfis",
+    "createDescription": "Um espaço seu para o histórico, a sua lista e os favoritos. Basta um nome para começar.",
+    "namePlaceholder": "Por exemplo, Alex",
     "title": "Quem vai assistir?",
     "switch": "Trocar perfil",
     "first": "Crie seu primeiro perfil para explorar o catálogo.",
@@ -44,6 +48,8 @@
     "homeError": "Não foi possível carregar o início.",
     "previousFeature": "Título em destaque anterior",
     "nextFeature": "Próximo título em destaque",
+    "pauseFeatures": "Pausar rotação de destaques",
+    "resumeFeatures": "Retomar rotação de destaques",
     "chooseFeature": "Escolha um título em destaque",
     "catalogDescription": "Encontre o que assistir. Busque um título ou refine a seleção com os filtros.",
     "listDescription": "Os filmes e séries que você salvou, reunidos em um só lugar.",
@@ -75,6 +81,8 @@
     "collapseSidebar": "Recolher menu lateral"
   },
   "profilePhoto": {
+    "optionalLabel": "Foto de perfil · opcional",
+    "defaultHint": "Não precisa de foto: usaremos a sua inicial e um gradiente.",
     "label": "Foto de perfil",
     "preview": "Prévia da foto de perfil",
     "uploadTab": "Enviar foto",
@@ -98,7 +106,9 @@
     "preferencesHint": "Escolha seus idiomas preferidos e como deseja reproduzir o conteúdo.",
     "securityHint": "Altere sua senha e confira as sessões da sua conta.",
     "devicesHint": "Confira quais dispositivos iniciaram sessão e remova o acesso quando necessário.",
-    "profilesHint": "Escolha ou gerencie perfis para manter o histórico e os favoritos separados.",
+    "profilesHint": "Gerencie os perfis para manter o histórico e os favoritos separados.",
+    "profilesDescription": "Crie perfis, altere o nome ou a foto e exclua os que não usa mais sem sair da sua conta.",
+    "activeProfile": "Perfil em uso",
     "languages": "Idiomas",
     "languagesHint": "Personalize a interface e o idioma das informações dos títulos.",
     "playback": "Reprodução",
@@ -289,7 +299,17 @@
     "allActions": "Todas as ações",
     "filter": "Filtrar por tipo"
   },
+  "authFlow": {
+    "steps": "Passos para entrar",
+    "serverStep": "Servidor",
+    "accountStep": "Conta",
+    "loginHelp": "Use o e-mail e a senha da sua conta neste servidor.",
+    "changeServer": "Alterar",
+    "emailPlaceholder": "voce@exemplo.com",
+    "continue": "Conectar e continuar"
+  },
   "connect": {
+    "urlHelp": "Pode omitir http:// ou https://. Usaremos HTTPS, ou HTTP para endereços locais.",
     "title": "Conecte-se ao seu servidor",
     "description": "Informe o endereço do servidor Zynema que hospeda seu catálogo.",
     "url": "URL do servidor",
@@ -547,10 +567,12 @@
     "ingestRecentImports": "Execuções de importação",
     "ingestSelectedMedia": "Selecionado: {{name}}",
     "ingestSelectedStorage": "Armazenamento selecionado: {{name}}",
-    "ingestUploadAssignments": "Atribuições de arquivos",
-    "ingestUploadAssignmentsHelp": "Revise a identificação e os números de episódio de cada arquivo antes de continuar.",
+    "ingestUploadConfiguration": "Configuração de envio",
+    "ingestConfigureStorage": "Adicionar armazenamento",
+    "ingestUploadAssignments": "Metadados e episódios",
+    "ingestUploadAssignmentsHelp": "Escolha TMDB ou insira os metadados manualmente. Para séries, atribua também uma temporada e um episódio a cada arquivo.",
     "ingestUploadDestination": "Armazenamento de destino",
-    "ingestUploadDestinationHelp": "Escolha um armazenamento ativado e, se desejar, uma pasta para este lote.",
+    "ingestUploadDestinationHelp": "Escolha um armazenamento ativado para este lote.",
     "ingestUploadFiles": "Escolher arquivos locais",
     "ingestUploadFilesHelp": "Adicione até 20 arquivos de vídeo. Atribua cada filme separadamente ou agrupe episódios em uma mesma série.",
     "ingestUploadIncomplete": "Complete todas as atribuições de conteúdo e selecione um armazenamento ativado para revisar este envio.",

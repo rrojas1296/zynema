@@ -49,6 +49,10 @@
     "DEVICE_REVOKED": "Dispositivo revocado"
   },
   "profiles": {
+    "add": "Añadir perfil",
+    "manage": "Gestionar perfiles",
+    "createDescription": "Un espacio propio para tu historial, tu lista y tus favoritos. Solo necesitas un nombre para empezar.",
+    "namePlaceholder": "Por ejemplo, Alex",
     "title": "¿Quién va a ver?",
     "switch": "Cambiar perfil",
     "first": "Crea tu primer perfil para explorar el catálogo.",
@@ -64,6 +68,8 @@
     "homeError": "No se pudo cargar el inicio.",
     "previousFeature": "Título destacado anterior",
     "nextFeature": "Título destacado siguiente",
+    "pauseFeatures": "Pausar rotación de destacados",
+    "resumeFeatures": "Reanudar rotación de destacados",
     "chooseFeature": "Elige un título destacado",
     "catalogDescription": "Encuentra qué ver. Busca un título o afina la selección con los filtros.",
     "listDescription": "Las películas y series que guardaste, reunidas en un mismo lugar.",
@@ -95,6 +101,8 @@
     "collapseSidebar": "Contraer menú lateral"
   },
   "profilePhoto": {
+    "optionalLabel": "Foto de perfil · opcional",
+    "defaultHint": "Sin foto, usaremos tu inicial y un gradiente.",
     "label": "Foto de perfil",
     "preview": "Vista previa de la foto de perfil",
     "uploadTab": "Subir foto",
@@ -118,7 +126,9 @@
     "preferencesHint": "Elige tus idiomas preferidos y cómo quieres reproducir el contenido.",
     "securityHint": "Cambia tu contraseña y revisa las sesiones de tu cuenta.",
     "devicesHint": "Revisa qué dispositivos han iniciado sesión y retira su acceso cuando lo necesites.",
-    "profilesHint": "Elige o gestiona perfiles para mantener separados el historial y los favoritos.",
+    "profilesHint": "Gestiona los perfiles para mantener separados el historial y los favoritos.",
+    "profilesDescription": "Crea perfiles, cambia su nombre o foto y elimina los que ya no uses sin salir de tu cuenta.",
+    "activeProfile": "Perfil en uso",
     "languages": "Idiomas",
     "languagesHint": "Personaliza la interfaz y el idioma de la información de los títulos.",
     "playback": "Reproducción",
@@ -289,7 +299,17 @@
     "ENABLED": "Habilitado",
     "DISABLED": "Deshabilitado"
   },
+  "authFlow": {
+    "steps": "Pasos para acceder",
+    "serverStep": "Servidor",
+    "accountStep": "Cuenta",
+    "loginHelp": "Usa el correo y la contraseña de tu cuenta en este servidor.",
+    "changeServer": "Cambiar",
+    "emailPlaceholder": "tu@correo.com",
+    "continue": "Conectar y continuar"
+  },
   "connect": {
+    "urlHelp": "Puedes omitir http:// o https://. Usaremos HTTPS, o HTTP para direcciones locales.",
     "title": "Conecta con tu servidor",
     "description": "Introduce la dirección del servidor Zynema que aloja tu catálogo.",
     "url": "URL del servidor",
@@ -547,10 +567,12 @@
     "ingestRecentImports": "Ejecuciones de importación",
     "ingestSelectedMedia": "Seleccionado: {{name}}",
     "ingestSelectedStorage": "Almacenamiento seleccionado: {{name}}",
-    "ingestUploadAssignments": "Asignaciones de archivos",
-    "ingestUploadAssignmentsHelp": "Revisa la identificación y los números de episodio de cada archivo antes de continuar.",
+    "ingestUploadConfiguration": "Configuración de subida",
+    "ingestConfigureStorage": "Añadir almacenamiento",
+    "ingestUploadAssignments": "Metadata y episodios",
+    "ingestUploadAssignmentsHelp": "Elige TMDB o introduce la metadata manualmente. Para series, completa también la temporada y el episodio de cada archivo.",
     "ingestUploadDestination": "Almacenamiento de destino",
-    "ingestUploadDestinationHelp": "Elige un almacenamiento habilitado y, si lo deseas, una carpeta para este lote.",
+    "ingestUploadDestinationHelp": "Elige un almacenamiento habilitado para este lote.",
     "ingestUploadFiles": "Elegir archivos locales",
     "ingestUploadFilesHelp": "Añade hasta 20 archivos de vídeo. Asigna cada película por separado o agrupa los episodios en una misma serie.",
     "ingestUploadIncomplete": "Completa todas las asignaciones de contenido y selecciona un almacenamiento habilitado para revisar esta carga.",

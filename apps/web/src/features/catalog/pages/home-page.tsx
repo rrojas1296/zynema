@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { Feedback } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { HomeFeature } from "@/features/catalog/components/home-feature";
@@ -56,28 +55,6 @@ export function HomePage() {
               })}
             </p>
           </div>
-          <nav
-            aria-label={t("browseUi.exploreCatalog", { defaultValue: "Explore your catalog" })}
-            className="flex flex-wrap gap-2"
-          >
-            <Button
-              asChild
-              variant="outline"
-              className="rounded-full border-white/20 bg-transparent hover:bg-white/10"
-            >
-              <Link to="/movies">{t("nav.movies")}</Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              className="rounded-full border-white/20 bg-transparent hover:bg-white/10"
-            >
-              <Link to="/series">{t("nav.series")}</Link>
-            </Button>
-            <Button asChild variant="ghost" className="rounded-full">
-              <Link to="/my-list">{t("nav.favorites")}</Link>
-            </Button>
-          </nav>
         </header>
         {home.isError ? (
           <section role="alert" className="space-y-3 rounded-2xl border border-border p-5 sm:p-8">

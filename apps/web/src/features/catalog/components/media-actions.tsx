@@ -72,8 +72,8 @@ export function MediaActions({
         {showDetails ? (
           <Button
             asChild
-            variant="outline"
-            className="h-12 rounded-md bg-white/20 px-5 text-base font-semibold text-white backdrop-blur-sm hover:bg-white/30 sm:h-13"
+            variant="ghost"
+            className="h-12 rounded-md px-5 text-base font-semibold text-white hover:bg-white/10 hover:text-white sm:h-13"
           >
             <Link to={mediaPath(detail.type, detail.id)}>
               <Info aria-hidden="true" />

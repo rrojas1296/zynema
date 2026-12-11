@@ -39,10 +39,13 @@ export function BrowseFrame({
           )}
         >
           <div className="max-w-2xl space-y-5">
-            <p className="flex items-center gap-3 text-[10px] font-semibold tracking-[0.3em] uppercase text-white/65">
-              <span aria-hidden="true" className="h-px w-8 bg-primary" />
-              Zynema
-            </p>
+            <img
+              src="/logo.webp"
+              alt="Zynema"
+              width={648}
+              height={216}
+              className="h-8 w-24 object-contain"
+            />
             <h1 className="text-5xl leading-none font-black tracking-tighter text-balance break-words sm:text-6xl lg:text-7xl">
               {title}
             </h1>

@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Server } from "lucide-react";
+import { ArrowRight, LoaderCircle, Server } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -47,11 +47,15 @@ export function ConnectPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("connect.title")}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">{t("connect.title")}</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         {t("connect.description")}
       </p>
-      <form className="mt-7 grid gap-4" onSubmit={form.handleSubmit(connect)}>
+      <form
+        className="mt-7 grid gap-5"
+        aria-busy={form.formState.isSubmitting}
+        onSubmit={form.handleSubmit(connect)}
+      >
         <FormField
           id="server-url"
           label={t("connect.url")}
@@ -60,20 +64,26 @@ export function ConnectPage() {
           <div className="relative">
             <Server
               aria-hidden="true"
-              className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+              className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground"
             />
             <Input
               id="server-url"
-              className="pl-9"
-              placeholder="http://localhost:8000"
+              className="h-11 pl-9"
+              disabled={form.formState.isSubmitting}
+              required
+              autoCapitalize="none"
+              placeholder="https://zynema.example.com"
               inputMode="url"
               autoComplete="url"
               spellCheck={false}
               aria-invalid={Boolean(form.formState.errors.url)}
-              aria-describedby={form.formState.errors.url ? "server-url-error" : undefined}
+              aria-describedby={`server-url-help${form.formState.errors.url ? " server-url-error" : ""}`}
               {...form.register("url")}
             />
           </div>
+          <p id="server-url-help" className="text-xs leading-5 text-muted-foreground">
+            {t("connect.urlHelp")}
+          </p>
         </FormField>
         <Feedback
           error={
@@ -83,9 +93,12 @@ export function ConnectPage() {
               : null)
           }
         />
-        <Button type="submit" disabled={form.formState.isSubmitting}>
-          {t(form.formState.isSubmitting ? "connect.busy" : "connect.submit")}{" "}
-          <ArrowRight aria-hidden="true" />
+        <Button type="submit" className="mt-1 h-11 w-full" disabled={form.formState.isSubmitting}>
+          {form.formState.isSubmitting ? (
+            <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+          ) : null}
+          {t(form.formState.isSubmitting ? "connect.busy" : "authFlow.continue")}{" "}
+          {!form.formState.isSubmitting ? <ArrowRight aria-hidden="true" /> : null}
         </Button>
       </form>
     </>

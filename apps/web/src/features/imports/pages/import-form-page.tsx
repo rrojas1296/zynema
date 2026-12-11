@@ -7,8 +7,6 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { Feedback } from "@/components/shared/feedback";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
-import { SelectField } from "@/components/shared/select-field";
-import { SelectItem } from "@/components/ui/select";
 import type { MediaType } from "@/features/catalog/types/catalog.types";
 import { ImportTargetFields } from "@/features/imports/components/import-target-fields";
 import { EpisodeMetadataFields } from "@/features/imports/components/episode-metadata-fields";
@@ -30,7 +28,7 @@ export function ImportFormPage({ type, children }: { type: MediaType; children?:
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [mode, setMode] = useState(params.get("media") ? "existing" : "new");
+  const [mode] = useState(params.get("media") ? "existing" : "new");
   const [mediaId, setMediaId] = useState(params.get("media") ?? "");
   const [series, setSeries] = useState<ImportTarget>({});
   const run = useImportMedia();
@@ -100,23 +98,7 @@ export function ImportFormPage({ type, children }: { type: MediaType; children?:
                 "Create new media or attach files to an existing title. Series share one target; each episode is assigned below.",
             })}
           >
-            <div className="grid gap-4 sm:grid-cols-2">
-              {children}
-              <FormField id="import-target-mode" label={t("imports.metadata")}>
-                <SelectField
-                  id="import-target-mode"
-                  disabled={run.isPending}
-                  value={mode}
-                  onValueChange={(value) => {
-                    setMode(value);
-                    setMediaId("");
-                  }}
-                >
-                  <SelectItem value="new">{t("mediaAdmin.newTarget")}</SelectItem>
-                  <SelectItem value="existing">{t("mediaAdmin.existing")}</SelectItem>
-                </SelectField>
-              </FormField>
-            </div>
+            {children ? <div className="grid gap-4 sm:grid-cols-2">{children}</div> : null}
             {mode === "existing" ? (
               <MediaTargetPicker
                 type={type}

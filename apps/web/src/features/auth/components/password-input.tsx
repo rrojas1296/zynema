@@ -18,7 +18,9 @@ export function PasswordInput({ className, ...props }: ComponentProps<"input">) 
         type="button"
         variant="ghost"
         size="icon"
-        className="absolute top-0.5 right-0.5"
+        className="absolute top-1/2 right-0.5 -translate-y-1/2"
+        disabled={props.disabled}
+        aria-pressed={visible}
         aria-label={description}
         title={description}
         onClick={() => setVisible(!visible)}

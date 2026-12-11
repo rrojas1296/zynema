@@ -13,28 +13,32 @@ export function StorageTargetPicker({
   value,
   onValueChange,
   disabled,
+  searchable = true,
 }: {
   id: string;
   value: string;
   onValueChange: (id: string) => void;
   disabled?: boolean;
+  searchable?: boolean;
 }) {
   const { t } = useTranslation();
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const records = useFetchStorage(useDebounce(q), page);
+  const records = useFetchStorage(useDebounce(searchable ? q : ""), page);
   const selected = useFetchStorageDetail(value);
   const items = records.data?.data.items ?? [];
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-3">
-      <AdminSearchField
-        label={t("storage.search")}
-        value={q}
-        onValueChange={(value) => {
-          setQ(value);
-          setPage(1);
-        }}
-      />
+      {searchable ? (
+        <AdminSearchField
+          label={t("storage.search")}
+          value={q}
+          onValueChange={(value) => {
+            setQ(value);
+            setPage(1);
+          }}
+        />
+      ) : null}
       <SelectField id={id} disabled={disabled} value={value} onValueChange={onValueChange}>
         <SelectItem value={EMPTY_SELECT_VALUE}>{t("imports.selectStorage")}</SelectItem>
         {value && selected.data && !items.some((item) => item.id === value) ? (

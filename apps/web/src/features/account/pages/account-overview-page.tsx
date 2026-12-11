@@ -8,7 +8,7 @@ const shortcuts = [
   ["/account/preferences", "account.preferences", "accountUi.preferencesHint", SlidersHorizontal],
   ["/account/security", "account.security", "accountUi.securityHint", ShieldCheck],
   ["/account/devices", "nav.devices", "accountUi.devicesHint", Monitor],
-  ["/profiles", "nav.profiles", "accountUi.profilesHint", UsersRound],
+  ["/account/profiles", "nav.profiles", "accountUi.profilesHint", UsersRound],
 ] as const;
 
 export function AccountOverviewPage() {

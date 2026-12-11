@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { z } from "zod";
 import { Feedback } from "@/components/shared/feedback";
 import { FormField } from "@/components/shared/form-field";
@@ -27,16 +27,37 @@ const fields = [
   ["confirmation", "confirm"],
 ] as const;
 
-export function ChangePasswordPage() {
+export function ChangePasswordPage({ withinAccount = false }: { withinAccount?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const change = useChangePassword();
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { currentPassword: "", password: "", confirmation: "" },
+  });
   const errors = form.formState.errors;
+  const Heading = withinAccount ? "h2" : "h1";
 
   return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("auth.change")}</h1>
+    <section
+      aria-labelledby="change-password-title"
+      className={withinAccount ? "max-w-lg" : undefined}
+    >
+      {withinAccount ? (
+        <Button asChild variant="link" className="mb-4 px-0">
+          <Link to="/account/security">{t("common.back")}</Link>
+        </Button>
+      ) : null}
+      <Heading
+        id="change-password-title"
+        className={
+          withinAccount
+            ? "text-xl font-semibold tracking-tight"
+            : "text-2xl font-semibold tracking-tight"
+        }
+      >
+        {t("auth.change")}
+      </Heading>
       <p className="mt-2 text-sm text-muted-foreground">{t("auth.policy")}</p>
       <form
         className="mt-6 grid gap-4"
@@ -44,7 +65,8 @@ export function ChangePasswordPage() {
           const result = await change.mutateAsync(values).catch(() => null);
           if (!result) return;
           useAuthStore.getState().updateAccount(result.data);
-          await navigate(accountLanding(result.data), { replace: true });
+          form.reset();
+          if (!withinAccount) await navigate(accountLanding(result.data), { replace: true });
         })}
       >
         {fields.map(([name, label]) => (
@@ -73,10 +95,15 @@ export function ChangePasswordPage() {
           </FormField>
         ))}
         <Feedback error={change.error} />
-        <Button type="submit" disabled={change.isPending}>
+        {withinAccount && change.isSuccess && !form.formState.isDirty ? (
+          <p role="status" className="text-sm">
+            {t("accountUi.saved")}
+          </p>
+        ) : null}
+        <Button type="submit" disabled={form.formState.isSubmitting}>
           {t("common.save")}
         </Button>
       </form>
-    </>
+    </section>
   );
 }

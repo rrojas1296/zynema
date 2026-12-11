@@ -317,6 +317,14 @@ export const router = createBrowserRouter([
                     }),
                   },
                   {
+                    path: "security/password",
+                    lazy: async () => {
+                      const { ChangePasswordPage } =
+                        await import("@/features/auth/pages/change-password-page");
+                      return { Component: () => <ChangePasswordPage withinAccount /> };
+                    },
+                  },
+                  {
                     path: "preferences",
                     lazy: async () => ({
                       Component: (await import("@/features/account/pages/preferences-page"))
@@ -330,7 +338,21 @@ export const router = createBrowserRouter([
                         .AccountDevicesPage,
                     }),
                   },
-                  { path: "profiles", element: <Navigate to="/profiles" replace /> },
+                  {
+                    path: "profiles",
+                    lazy: async () => ({
+                      Component: (await import("@/features/account/pages/account-profiles-page"))
+                        .AccountProfilesPage,
+                    }),
+                  },
+                  ...["profiles/new", "profiles/:id/edit"].map((path) => ({
+                    path,
+                    lazy: async () => {
+                      const { ProfileFormPage } =
+                        await import("@/features/profiles/pages/profile-form-page");
+                      return { Component: () => <ProfileFormPage withinAccount /> };
+                    },
+                  })),
                   {
                     path: "server",
                     lazy: async () => ({

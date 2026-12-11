@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, LoaderCircle, Server } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate } from "react-router";
@@ -13,6 +14,7 @@ import { accountLanding } from "@/features/auth/utils/account-landing";
 import { getDevice } from "@/features/auth/utils/device";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
 import { useAuthStore } from "@/stores/auth-store";
+import { useConnectionStore } from "@/stores/connection-store";
 
 const schema = z.object({ email: z.email().max(254), password: z.string().min(1).max(128) });
 
@@ -22,6 +24,7 @@ export function LoginPage() {
   const login = useLoginUser();
   const navigate = useNavigate();
   const account = useAuthStore((state) => state.session?.account);
+  const serverUrl = useConnectionStore((state) => state.url);
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
@@ -31,13 +34,24 @@ export function LoginPage() {
   return (
     <>
       <h1 className="text-3xl font-semibold tracking-tight">{t("auth.title")}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{t("auth.description")}</p>
-      {discover.data ? (
-        <p className="mt-5 inline-flex max-w-full items-center gap-2 text-xs text-muted-foreground">
-          <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
-          <span className="truncate">{t("auth.connected", { name: discover.data.name })}</span>
-        </p>
-      ) : null}
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">{t("authFlow.loginHelp")}</p>
+      <div className="mt-6 flex min-w-0 items-center gap-3 rounded-lg border border-border p-3">
+        <Server className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            {discover.data ? (
+              <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
+            ) : null}
+            <span className="truncate">{discover.data?.name ?? t("authFlow.serverStep")}</span>
+          </p>
+          <p className="mt-0.5 break-all text-xs leading-5 text-muted-foreground">{serverUrl}</p>
+        </div>
+        <Button asChild variant="ghost" size="sm" className="shrink-0">
+          <Link to="/connect" aria-label={t("connect.switch")}>
+            {t("authFlow.changeServer")}
+          </Link>
+        </Button>
+      </div>
       <form
         className="mt-7 grid gap-5"
         aria-busy={login.isPending}
@@ -58,6 +72,9 @@ export function LoginPage() {
           <Input
             id="login-email"
             type="email"
+            className="h-11"
+            placeholder={t("authFlow.emailPlaceholder")}
+            disabled={login.isPending}
             inputMode="email"
             spellCheck={false}
             autoCapitalize="none"
@@ -75,6 +92,8 @@ export function LoginPage() {
         >
           <PasswordInput
             id="login-password"
+            className="h-11"
+            disabled={login.isPending}
             aria-invalid={!!form.formState.errors.password}
             aria-describedby={form.formState.errors.password ? "login-password-error" : undefined}
             autoComplete="current-password"
@@ -83,13 +102,18 @@ export function LoginPage() {
           />
         </FormField>
         <Feedback error={login.error ?? discover.error} />
-        <Button type="submit" disabled={login.isPending || discover.isError}>
+        <Button
+          type="submit"
+          className="mt-1 h-11 w-full"
+          disabled={login.isPending || discover.isError}
+        >
+          {login.isPending ? (
+            <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+          ) : null}
           {t(login.isPending ? "auth.busy" : "auth.submit")}
+          {!login.isPending ? <ArrowRight aria-hidden="true" /> : null}
         </Button>
       </form>
-      <Button asChild variant="link" className="mt-5 text-muted-foreground">
-        <Link to="/connect">{t("connect.switch")}</Link>
-      </Button>
     </>
   );
 }

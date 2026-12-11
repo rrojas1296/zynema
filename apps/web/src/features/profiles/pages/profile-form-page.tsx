@@ -5,7 +5,7 @@ import {
   type ProfilePhotoError,
 } from "@/features/profiles/components/profile-avatar-field";
 import { uploadProfileAvatarService } from "@/features/profiles/services/upload-profile-avatar.service";
-import { LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { AdminPageHeader } from "@/features/admin/components/admin-page-header";
 import { AdminSection } from "@/features/admin/components/admin-section";
 import { AdminQueryState } from "@/features/admin/components/admin-query-state";
@@ -31,10 +31,14 @@ const schema = z.object({
   avatar: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2048)]),
 });
 
-export function ProfileFormPage() {
+export function ProfileFormPage({ withinAccount = false }: { withinAccount?: boolean }) {
   const { t } = useTranslation();
   const { id, userId } = useParams();
-  const base = userId ? `/admin/users/${userId}/profiles` : "/profiles";
+  const base = userId
+    ? `/admin/users/${userId}/profiles`
+    : withinAccount
+      ? "/account/profiles"
+      : "/profiles";
   const navigate = useNavigate();
   const query = useFetchProfiles(userId);
   const current = query.data?.data.find((profile) => profile.id === id);
@@ -57,25 +61,39 @@ export function ProfileFormPage() {
   const { dirtyFields, isSubmitting } = form.formState;
   void dirtyFields;
   const avatar = useWatch({ control: form.control, name: "avatar" });
+  const name = useWatch({ control: form.control, name: "name" });
   const busy = isSubmitting || uploading || remove.isPending;
-  const Container = userId ? "section" : "main";
+  const embedded = Boolean(userId) || withinAccount;
+  const Container = embedded ? "section" : "main";
   return (
     <Container
       className={
-        userId
+        embedded
           ? "min-w-0 max-w-3xl space-y-8"
-          : "mx-auto min-w-0 max-w-2xl space-y-8 px-5 py-10 sm:px-8"
+          : "mx-auto min-w-0 max-w-3xl space-y-8 px-5 py-8 sm:px-8 sm:py-12"
       }
     >
       <Button asChild variant="link" className="px-0">
-        <Link to={base}>{t("common.back")}</Link>
+        <Link to={base}>
+          <ArrowLeft aria-hidden="true" />
+          {t("nav.profiles")}
+        </Link>
       </Button>
-      <AdminPageHeader
-        title={t(id ? "profiles.edit" : "profiles.create")}
-        description={t("adminUi.userProfileFormDescription", {
-          defaultValue: "Personalize the profile name and optional avatar.",
-        })}
-      />
+      {withinAccount ? (
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">
+            {t(id ? "profiles.edit" : "profiles.create")}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            {t(id ? "adminUi.userProfileFormDescription" : "profiles.createDescription")}
+          </p>
+        </div>
+      ) : (
+        <AdminPageHeader
+          title={t(id ? "profiles.edit" : "profiles.create")}
+          description={t(id ? "adminUi.userProfileFormDescription" : "profiles.createDescription")}
+        />
+      )}
       {id || query.isError ? <AdminQueryState query={query} /> : null}
       <Feedback error={uploadError ?? create.error ?? edit.error ?? remove.error} />
       {uploadError ? (
@@ -130,41 +148,46 @@ export function ProfileFormPage() {
           }
         >
           <fieldset disabled={busy} className="min-w-0 space-y-8" aria-busy={busy}>
-            <AdminSection
-              title={t("adminUi.userProfileDetails", { defaultValue: "Profile details" })}
+            <ProfileAvatarField
+              profileId={id ?? "new-profile"}
+              name={name}
+              avatar={avatar}
+              file={file}
+              fileError={fileError}
+              urlError={form.formState.errors.avatar ? t("errors.INVALID_URL") : undefined}
+              disabled={busy}
+              registration={form.register("avatar")}
+              onFileChange={(selected, error) => {
+                setFile(selected);
+                setFileError(error);
+                setUploadError(undefined);
+                if (selected)
+                  form.setValue("avatar", "", { shouldDirty: true, shouldValidate: true });
+              }}
+              onClear={() => {
+                setFile(null);
+                setFileError(undefined);
+                setUploadError(undefined);
+                form.setValue("avatar", "", { shouldDirty: true, shouldValidate: true });
+              }}
             >
-              <div className="grid max-w-lg gap-4">
-                <FormField
+              <FormField
+                id="profile-name"
+                label={t("common.name")}
+                error={form.formState.errors.name ? t("errors.VALIDATION_FAILED") : undefined}
+              >
+                <Input
                   id="profile-name"
-                  label={t("common.name")}
-                  error={form.formState.errors.name ? t("errors.VALIDATION_FAILED") : undefined}
-                >
-                  <Input id="profile-name" required maxLength={50} {...form.register("name")} />
-                </FormField>
-                <ProfileAvatarField
-                  avatar={avatar}
-                  file={file}
-                  fileError={fileError}
-                  urlError={form.formState.errors.avatar ? t("errors.INVALID_URL") : undefined}
-                  disabled={busy}
-                  registration={form.register("avatar")}
-                  onFileChange={(selected, error) => {
-                    setFile(selected);
-                    setFileError(error);
-                    setUploadError(undefined);
-                    if (selected)
-                      form.setValue("avatar", "", { shouldDirty: true, shouldValidate: true });
-                  }}
-                  onClear={() => {
-                    setFile(null);
-                    setFileError(undefined);
-                    setUploadError(undefined);
-                    form.setValue("avatar", "", { shouldDirty: true, shouldValidate: true });
-                  }}
+                  required
+                  maxLength={50}
+                  autoComplete="off"
+                  placeholder={t("profiles.namePlaceholder")}
+                  className="h-11"
+                  {...form.register("name")}
                 />
-              </div>
-            </AdminSection>
-            <div className="flex flex-wrap gap-2 border-t border-border pt-6">
+              </FormField>
+            </ProfileAvatarField>
+            <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:justify-end">
               <Button type="submit" disabled={busy || Boolean(fileError)}>
                 {form.formState.isSubmitting ? (
                   <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -173,10 +196,10 @@ export function ProfileFormPage() {
                   ? t("profilePhoto.uploading", { defaultValue: "Uploading photo…" })
                   : isSubmitting
                     ? t("common.loading")
-                    : t("common.save")}
+                    : t(id ? "common.save" : "profiles.create")}
               </Button>
-              <Button asChild variant="outline">
-                <Link to={base}>{t("common.back")}</Link>
+              <Button asChild variant="ghost" className="sm:order-first">
+                <Link to={base}>{t("common.cancel")}</Link>
               </Button>
             </div>
             {id ? (

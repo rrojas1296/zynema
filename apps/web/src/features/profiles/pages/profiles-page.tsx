@@ -1,4 +1,5 @@
-import { CircleUserRound, Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { Brand } from "@/components/shared/brand";
@@ -28,49 +29,40 @@ export function ProfilesPage() {
       <ul className="flex flex-wrap justify-center gap-4 sm:gap-6">
         {profiles.data?.data.map((profile) => (
           <li key={profile.id} className="w-28 space-y-2">
-            <div className="grid aspect-square place-items-center overflow-hidden rounded-lg border bg-card">
-              {profile.avatar ? (
-                <img
-                  src={profile.avatar}
-                  alt=""
-                  className="size-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <CircleUserRound className="size-10 text-muted-foreground" aria-hidden="true" />
-              )}
-            </div>
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              className="w-full"
+              className="group grid w-full cursor-pointer gap-3 rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground motion-reduce:transition-none"
               onClick={() => {
                 select(profile.id);
                 void navigate("/home");
               }}
             >
-              <span className="truncate">{profile.name}</span>
-            </Button>
-            <Button asChild variant="ghost" size="icon" title={t("profiles.edit")}>
-              <Link
-                to={`/profiles/${profile.id}/edit`}
-                aria-label={`${t("profiles.edit")}: ${profile.name}`}
-              >
-                <Pencil aria-hidden="true" />
-              </Link>
-            </Button>
+              <ProfileAvatar
+                profileId={profile.id}
+                name={profile.name}
+                avatar={profile.avatar}
+                className="size-28 text-4xl ring-2 ring-transparent ring-offset-4 ring-offset-background transition-[box-shadow] group-hover:ring-foreground group-focus-visible:ring-foreground motion-reduce:transition-none"
+              />
+              <span className="w-full truncate text-sm font-medium" title={profile.name}>
+                {profile.name}
+              </span>
+            </button>
           </li>
         ))}
+        <li className="w-28">
+          <Link
+            to="/profiles/new"
+            className="group grid w-full gap-3 rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground motion-reduce:transition-none"
+          >
+            <span className="grid size-28 place-items-center rounded-lg border border-dashed border-border bg-secondary/30 ring-2 ring-transparent ring-offset-4 ring-offset-background transition-[background-color,box-shadow] group-hover:bg-secondary group-hover:ring-foreground group-focus-visible:ring-foreground motion-reduce:transition-none">
+              <Plus className="size-10" aria-hidden="true" />
+            </span>
+            <span className="text-sm font-medium">{t("profiles.add")}</span>
+          </Link>
+        </li>
       </ul>
-      <Button asChild variant="outline">
-        <Link to="/profiles/new">
-          <Plus aria-hidden="true" />
-          {t("profiles.create")}
-        </Link>
-      </Button>
-      <Button asChild size="sm" variant="link">
-        <Link to="/account">{t("nav.account")}</Link>
+      <Button asChild size="sm" variant="link" className="mt-2 text-muted-foreground">
+        <Link to="/account/profiles">{t("profiles.manage")}</Link>
       </Button>
     </main>
   );

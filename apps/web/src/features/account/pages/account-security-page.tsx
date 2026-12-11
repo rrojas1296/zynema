@@ -33,7 +33,7 @@ export function AccountSecurityPage() {
           </p>
         </div>
         <Button asChild variant="outline" className="self-start">
-          <Link to="/auth/change-password">
+          <Link to="/account/security/password">
             <KeyRound aria-hidden="true" />
             {t("auth.change")}
           </Link>

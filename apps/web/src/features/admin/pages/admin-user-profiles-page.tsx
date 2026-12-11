@@ -4,6 +4,7 @@ import { AdminPageHeader } from "@/features/admin/components/admin-page-header";
 import { AdminSection } from "@/features/admin/components/admin-section";
 import { AdminQueryState } from "@/features/admin/components/admin-query-state";
 import { Button } from "@/components/ui/button";
+import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { useFetchProfiles } from "@/features/profiles/hooks/use-profiles";
 import { useFetchUser } from "@/features/admin/hooks/use-admin-data";
 export function AdminUserProfilesPage() {
@@ -45,12 +46,12 @@ export function AdminUserProfilesPage() {
                 className="flex flex-wrap items-center justify-between gap-3 py-4"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-sm font-medium"
-                  >
-                    {Array.from(profile.name.trim())[0]}
-                  </span>
+                  <ProfileAvatar
+                    profileId={profile.id}
+                    name={profile.name}
+                    avatar={profile.avatar}
+                    className="size-10 text-sm"
+                  />
                   <span className="min-w-0 break-words text-sm font-medium">{profile.name}</span>
                 </div>
                 <Button asChild variant="outline" size="sm">

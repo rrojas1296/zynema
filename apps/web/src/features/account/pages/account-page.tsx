@@ -23,7 +23,7 @@ const sections = [
   ["/account/preferences", "account.preferences", SlidersHorizontal],
   ["/account/security", "account.security", ShieldCheck],
   ["/account/devices", "nav.devices", Monitor],
-  ["/profiles", "nav.profiles", UsersRound],
+  ["/account/profiles", "nav.profiles", UsersRound],
   ["/account/server", "account.server", Server],
 ] as const;
 

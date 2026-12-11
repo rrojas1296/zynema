@@ -29,6 +29,10 @@
     "DEVICE_REVOKED": "Device revoked"
   },
   "profiles": {
+    "add": "Add profile",
+    "manage": "Manage profiles",
+    "createDescription": "Your own space for watch history, your list, and favorites. All you need is a name to get started.",
+    "namePlaceholder": "For example, Alex",
     "title": "Who's watching?",
     "switch": "Switch profile",
     "first": "Create your first profile to browse the catalog.",
@@ -44,6 +48,8 @@
     "homeError": "Home could not be loaded.",
     "previousFeature": "Previous featured title",
     "nextFeature": "Next featured title",
+    "pauseFeatures": "Pause featured rotation",
+    "resumeFeatures": "Resume featured rotation",
     "chooseFeature": "Choose a featured title",
     "catalogDescription": "Find your next watch. Search titles or narrow the selection below.",
     "listDescription": "The movies and series you saved, together in one place.",
@@ -75,6 +81,8 @@
     "collapseSidebar": "Collapse sidebar"
   },
   "profilePhoto": {
+    "optionalLabel": "Profile photo · optional",
+    "defaultHint": "No photo needed: we’ll use your initial and a gradient.",
     "label": "Profile photo",
     "preview": "Profile photo preview",
     "uploadTab": "Upload",
@@ -98,7 +106,9 @@
     "preferencesHint": "Choose your preferred languages and how you want content to play.",
     "securityHint": "Change your password and review your account sessions.",
     "devicesHint": "Review devices that have signed in and remove their access when needed.",
-    "profilesHint": "Choose or manage profiles to keep watch history and favorites separate.",
+    "profilesHint": "Manage profiles to keep watch history and favorites separate.",
+    "profilesDescription": "Create profiles, change their name or photo, and delete those you no longer use without leaving your account.",
+    "activeProfile": "Current profile",
     "languages": "Languages",
     "languagesHint": "Customize the interface and the language used for title information.",
     "playback": "Playback",
@@ -289,7 +299,17 @@
     "allActions": "All actions",
     "filter": "Filter by type"
   },
+  "authFlow": {
+    "steps": "Sign-in steps",
+    "serverStep": "Server",
+    "accountStep": "Account",
+    "loginHelp": "Use the email and password for your account on this server.",
+    "changeServer": "Change",
+    "emailPlaceholder": "you@example.com",
+    "continue": "Connect and continue"
+  },
   "connect": {
+    "urlHelp": "You can omit http:// or https://. We’ll use HTTPS, or HTTP for local addresses.",
     "title": "Connect to your server",
     "description": "Enter the address of the Zynema server that hosts your catalog.",
     "url": "Server URL",
@@ -547,10 +567,12 @@
     "ingestRecentImports": "Import runs",
     "ingestSelectedMedia": "Selected: {{name}}",
     "ingestSelectedStorage": "Selected storage: {{name}}",
-    "ingestUploadAssignments": "File assignments",
-    "ingestUploadAssignmentsHelp": "Review the identity and episode numbers for every file before continuing.",
+    "ingestUploadConfiguration": "Upload settings",
+    "ingestConfigureStorage": "Add storage",
+    "ingestUploadAssignments": "Metadata and episodes",
+    "ingestUploadAssignmentsHelp": "Choose TMDB or enter metadata manually. For series, also assign a season and episode to each file.",
     "ingestUploadDestination": "Storage destination",
-    "ingestUploadDestinationHelp": "Choose enabled storage and an optional folder for this batch.",
+    "ingestUploadDestinationHelp": "Choose enabled storage for this batch.",
     "ingestUploadFiles": "Choose local files",
     "ingestUploadFilesHelp": "Add up to 20 video files. Assign each movie separately, or group episodes under one series.",
     "ingestUploadIncomplete": "Complete every media assignment and select enabled storage to review this upload.",
