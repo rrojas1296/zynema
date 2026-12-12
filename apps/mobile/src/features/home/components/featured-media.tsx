@@ -23,8 +23,8 @@ export function FeaturedArtwork({ media, width }: { media: MediaCard; width: num
         aspectRatio={aspectRatio}
       />
       <LinearGradient
-        colors={["#09090bd9", "#09090b30", `${colors.card}00`, colors.card, colors.card]}
-        locations={[0, 0.18, 0.32, Math.max(0.45, fadeEnd), 1]}
+        colors={[`${colors.card}00`, colors.card, colors.card]}
+        locations={[0.32, Math.max(0.45, fadeEnd), 1]}
         className="absolute inset-0"
         pointerEvents="none"
       />

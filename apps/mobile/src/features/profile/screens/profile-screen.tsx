@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
-import { Image } from "expo-image";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { LogOut, Server, Settings, Users } from "lucide-react-native";
@@ -9,6 +8,7 @@ import { Screen } from "@/components/shared/screen";
 import { Text } from "@/components/ui/text";
 import { Feedback } from "@/components/shared/feedback";
 import { ProfileAction } from "@/features/profile/components/profile-action";
+import { ProfileAvatar } from "@/features/profile/components/profile-avatar";
 import { useProfiles } from "@/features/profile/hooks/use-profiles";
 import { useAuthStore } from "@/stores/auth-store";
 import { useServerStore } from "@/stores/server-store";
@@ -49,21 +49,12 @@ export function ProfileScreen() {
           {t("profile.title")}
         </Text>
         <View className="mb-10 items-center gap-3">
-          {profile?.avatar ? (
-            <Image
-              source={{ uri: profile.avatar }}
-              accessibilityLabel={profile.name}
-              className="h-24 w-24 rounded-2xl"
-              contentFit="cover"
-              cachePolicy="memory-disk"
-            />
-          ) : (
-            <View className="h-24 w-24 items-center justify-center rounded-2xl bg-primary">
-              <Text className="text-4xl font-bold text-white">
-                {(profile?.name ?? account?.name ?? "Z").slice(0, 1).toUpperCase()}
-              </Text>
-            </View>
-          )}
+          <ProfileAvatar
+            profileId={profileId ?? account?.id ?? "zynema"}
+            name={profile?.name ?? account?.name ?? "Zynema"}
+            avatar={profile?.avatar}
+            className="h-24 w-24"
+          />
           <Text className="text-2xl font-bold">{profile?.name ?? account?.name}</Text>
           <Text className="text-muted-foreground">{account?.email}</Text>
         </View>

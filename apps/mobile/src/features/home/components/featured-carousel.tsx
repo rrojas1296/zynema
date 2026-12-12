@@ -36,7 +36,7 @@ export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
     if (!width || index === activePage) return;
     scroll.current?.scrollTo({
       x: width * index,
-      animated: !reduceMotion && Math.abs(index - activePage) === 1,
+      animated: !reduceMotion,
     });
   };
 
@@ -97,35 +97,6 @@ export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
           )}
         </View>
         <FeaturedMedia key={media.id} media={media} />
-        {items.length > 1 ? (
-          <View className="absolute inset-x-4 top-1 flex-row gap-1.5">
-            {items.map((item, index) => {
-              const selected = index === activePage;
-              const position = t("featuredPosition", { current: index + 1, total: items.length });
-              return (
-                <Button
-                  key={item.id}
-                  variant="ghost"
-                  size="icon"
-                  className="h-11 min-w-6 flex-1 rounded-md"
-                  accessibilityLabel={`${position}: ${item.title}`}
-                  accessibilityState={{ selected }}
-                  disabled={!width}
-                  onPress={() => goTo(index)}
-                >
-                  <View
-                    aria-hidden
-                    className="h-1.5 w-full justify-center rounded-full bg-black/55 px-px"
-                  >
-                    <View
-                      className={`rounded-full ${selected ? "h-1 bg-white" : "h-0.5 bg-white/65"}`}
-                    />
-                  </View>
-                </Button>
-              );
-            })}
-          </View>
-        ) : null}
       </View>
       {items.length > 1 ? (
         <Text role="status" aria-live="polite" className="absolute h-px w-px opacity-0">

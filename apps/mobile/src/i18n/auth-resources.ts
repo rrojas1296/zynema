@@ -35,6 +35,9 @@ export const authResources = {
     },
     profiles: {
       first: "Crea tu primer perfil para explorar el catálogo y empezar a ver.",
+      choose: "Elige un perfil para continuar.",
+      add: "Añadir perfil",
+      active: "Perfil activo",
       create: "Crear perfil",
       name: "Nombre del perfil",
       nameLength: "El nombre debe tener entre 1 y 50 caracteres.",
@@ -95,6 +98,9 @@ export const authResources = {
     },
     profiles: {
       first: "Create your first profile to browse and start watching.",
+      choose: "Choose a profile to continue.",
+      add: "Add profile",
+      active: "Active profile",
       create: "Create profile",
       name: "Profile name",
       nameLength: "The name must contain 1–50 characters.",
@@ -152,6 +158,9 @@ export const authResources = {
     },
     profiles: {
       first: "Crie seu primeiro perfil para explorar o catálogo e assistir.",
+      choose: "Escolha um perfil para continuar.",
+      add: "Adicionar perfil",
+      active: "Perfil ativo",
       create: "Criar perfil",
       name: "Nome do perfil",
       nameLength: "O nome deve ter de 1 a 50 caracteres.",
