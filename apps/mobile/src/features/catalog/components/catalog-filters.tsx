@@ -1,94 +1,74 @@
-import { ScrollView, View } from "react-native";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { View } from "react-native";
+import { SelectField } from "@/components/ui/select-field";
 import { Text } from "@/components/ui/text";
+import { Button } from "@/components/ui/button";
 import { useGenres } from "../hooks/use-genres";
 import { useCatalogTranslation } from "../i18n";
-import type { CatalogFilters } from "../types/catalog.types";
-import { CatalogStatus } from "./catalog-status";
+import type { CatalogFilters as Filters } from "../types/catalog.types";
+
+const sorts = ["recent", "rating", "title"] as const;
+const currentYear = new Date().getFullYear();
+const years = [
+  ...Array.from({ length: currentYear - 1870 + 1 }, (_, index) => currentYear - index),
+  ...Array.from({ length: 2200 - currentYear }, (_, index) => currentYear + index + 1),
+].map((year) => ({ value: String(year), label: String(year) }));
 
 export function CatalogFilters({
   value,
   onChange,
-  year,
-  onYearChange,
 }: {
-  value: CatalogFilters;
-  onChange: (value: CatalogFilters) => void;
-  year: string;
-  onYearChange: (value: string) => void;
+  value: Filters;
+  onChange: (value: Filters) => void;
 }) {
   const { t } = useCatalogTranslation();
   const genres = useGenres();
-  const invalidYear = Boolean(
-    year && (!/^\d{4}$/.test(year) || Number(year) < 1870 || Number(year) > 2200),
-  );
+  const closeLabel = t("closePicker");
   return (
-    <View className="gap-3 py-3">
-      <Text accessibilityRole="header" className="font-semibold">
-        {t("genre")}
-      </Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View className="flex-row gap-2">
-          <Button
-            variant={!value.genre ? "default" : "secondary"}
-            accessibilityState={{ selected: !value.genre }}
-            onPress={() => onChange({ ...value, genre: undefined })}
-          >
-            <Text>{t("allGenres")}</Text>
-          </Button>
-          {genres.data?.map((genre) => (
-            <Button
-              key={genre.id}
-              accessibilityState={{ selected: value.genre === genre.id }}
-              variant={value.genre === genre.id ? "default" : "secondary"}
-              onPress={() => onChange({ ...value, genre: genre.id })}
-            >
-              <Text>{genre.name}</Text>
-            </Button>
-          ))}
-        </View>
-      </ScrollView>
-      {genres.isError ? (
-        <CatalogStatus
-          error={genres.error}
-          retry={() => {
-            void genres.refetch();
-          }}
+    <View className="gap-3">
+      <View className="flex-row flex-wrap gap-3">
+        <SelectField
+          className="min-w-[132px] flex-[1.15]"
+          label={t("genre")}
+          closeLabel={closeLabel}
+          value={value.genre ?? ""}
+          options={[
+            { value: "", label: t("allGenres") },
+            ...(genres.data?.map(({ id, name }) => ({ value: id, label: name })) ?? []),
+          ]}
+          onChange={(genre) => onChange({ ...value, genre: genre || undefined })}
         />
-      ) : null}
-      <Input
-        accessibilityLabel={t("year")}
-        placeholder={t("year")}
-        keyboardType="number-pad"
-        maxLength={4}
-        value={year}
-        onChangeText={onYearChange}
-      />
-      {invalidYear ? (
-        <Text accessibilityRole="alert" className="text-sm text-destructive">
-          {t("invalidYear")}
-        </Text>
-      ) : null}
-      <Text className="font-semibold">{t("sort")}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View className="flex-row gap-2">
-          {(["recent", "rating", "title"] as const).map((sort) => (
-            <Button
-              key={sort}
-              accessibilityState={{ selected: (value.sort ?? "recent") === sort }}
-              variant={(value.sort ?? "recent") === sort ? "default" : "secondary"}
-              onPress={() => onChange({ ...value, sort })}
-            >
-              <Text>{t(sort)}</Text>
-            </Button>
-          ))}
+        <SelectField
+          className="min-w-[112px] flex-1"
+          label={t("year")}
+          closeLabel={closeLabel}
+          value={value.year?.toString() ?? ""}
+          options={[{ value: "", label: t("anyYear") }, ...years]}
+          search={{
+            label: t("findYear"),
+            empty: t("noYears"),
+            keyboardType: "number-pad",
+            maxLength: 4,
+          }}
+          onChange={(year) => onChange({ ...value, year: year ? Number(year) : undefined })}
+        />
+      </View>
+      {genres.isError ? (
+        <View className="flex-row items-center gap-2">
+          <Text accessibilityRole="alert" className="flex-1 text-sm text-destructive">
+            {t("genresError")}
+          </Text>
+          <Button variant="ghost" onPress={() => void genres.refetch()}>
+            <Text>{t("retry")}</Text>
+          </Button>
         </View>
-      </ScrollView>
+      ) : null}
+      <SelectField
+        label={t("sort")}
+        closeLabel={closeLabel}
+        value={value.sort ?? "recent"}
+        options={sorts.map((sort) => ({ value: sort, label: t(sort) }))}
+        onChange={(sort) => onChange({ ...value, sort })}
+      />
     </View>
   );
 }

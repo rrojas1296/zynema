@@ -1,5 +1,4 @@
 import { View } from "react-native";
-import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
@@ -15,27 +14,18 @@ import type { ChangePasswordInput } from "@/types/auth";
 
 export function ChangePasswordScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
   const change = useChangePassword();
   const logout = useSignOut();
   const {
     control,
     handleSubmit,
-    reset,
     formState: { errors },
   } = useForm<ChangePasswordInput>({
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { currentPassword: "", password: "", confirmation: "" },
   });
   const pending = change.isPending || logout.isPending;
-  const submit = handleSubmit((input) =>
-    change.mutate(input, {
-      onSuccess: () => {
-        reset();
-        router.replace("/");
-      },
-    }),
-  );
+  const submit = handleSubmit((input) => change.mutate(input));
   const fields = [
     {
       name: "currentPassword",

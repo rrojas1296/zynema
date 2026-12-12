@@ -1,5 +1,4 @@
 import { View } from "react-native";
-import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
@@ -20,14 +19,12 @@ type FormInput = z.input<typeof loginSchema>;
 type FormOutput = z.output<typeof loginSchema>;
 export function LoginScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
   const server = useServerStore((state) => state.activeServer);
   const login = useLogin();
   const disconnect = useDisconnectServer();
   const {
     control,
     handleSubmit,
-    reset,
     formState: { errors },
   } = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(loginSchema),
@@ -36,14 +33,8 @@ export function LoginScreen() {
   const transitioning = useAuthStore((state) => state.transitioning);
   const sessionError = useAuthStore((state) => state.error);
   const pending = login.isPending || disconnect.isPending || transitioning;
-  const submit = handleSubmit((input) =>
-    login.mutate(input, {
-      onSuccess: () => {
-        reset();
-        router.replace("/");
-      },
-    }),
-  );
+  // The root auth guard leaves this screen as soon as the session is committed.
+  const submit = handleSubmit((input) => login.mutate(input));
   const failure = login.error ?? disconnect.error ?? sessionError;
   return (
     <AuthShell>
@@ -125,11 +116,7 @@ export function LoginScreen() {
               : t("auth.login", { defaultValue: "Iniciar sesión" })}
           </Text>
         </Button>
-        <Button
-          variant="ghost"
-          disabled={pending}
-          onPress={() => disconnect.mutate(undefined, { onSuccess: () => router.replace("/") })}
-        >
+        <Button variant="ghost" disabled={pending} onPress={() => disconnect.mutate()}>
           <Text>{t("profile.switchServer")}</Text>
         </Button>
         <Text className="text-center text-xs text-muted-foreground">

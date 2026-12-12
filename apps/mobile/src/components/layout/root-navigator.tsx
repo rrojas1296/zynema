@@ -1,15 +1,20 @@
 import { Stack } from "expo-router";
 import { useAuthStore } from "@/stores/auth-store";
+import { useServerStore } from "@/stores/server-store";
 import { useTheme } from "@/hooks/use-theme";
 
 export function RootNavigator() {
   const account = useAuthStore((state) => state.account);
   const status = useAuthStore((state) => state.status);
   const profileId = useAuthStore((state) => state.profileId);
+  const hasServer = useServerStore((state) => state.activeServer !== null);
   const { colors } = useTheme();
   const authenticated = status === "authenticated";
   const needsPassword = authenticated && Boolean(account?.mustChangePassword);
   const allowed = authenticated && !needsPassword;
+  // Send session transitions straight to a visible screen, not through the bootstrap redirect.
+  const signedOutRoute = hasServer ? "(auth)/login" : "(auth)/server";
+  const signedInRoute = needsPassword ? "change-password" : "profiles";
   return (
     <Stack
       screenOptions={{
@@ -19,16 +24,34 @@ export function RootNavigator() {
       }}
     >
       <Stack.Screen name="index" />
-      <Stack.Protected guard={!authenticated}>
-        <Stack.Screen name="(auth)" />
+      <Stack.Protected
+        guard={!authenticated && hasServer}
+        redirectTo={authenticated ? signedInRoute : "(auth)/server"}
+      >
+        <Stack.Screen name="(auth)/login" />
       </Stack.Protected>
-      <Stack.Protected guard={needsPassword}>
+      <Stack.Protected
+        guard={!authenticated && !hasServer}
+        redirectTo={authenticated ? signedInRoute : "(auth)/login"}
+      >
+        <Stack.Screen name="(auth)/server" />
+      </Stack.Protected>
+      <Stack.Protected
+        guard={needsPassword}
+        redirectTo={authenticated ? "profiles" : signedOutRoute}
+      >
         <Stack.Screen name="change-password" />
       </Stack.Protected>
-      <Stack.Protected guard={allowed}>
+      <Stack.Protected
+        guard={allowed}
+        redirectTo={authenticated ? "change-password" : signedOutRoute}
+      >
         <Stack.Screen name="profiles" />
       </Stack.Protected>
-      <Stack.Protected guard={allowed && Boolean(profileId)}>
+      <Stack.Protected
+        guard={allowed && Boolean(profileId)}
+        redirectTo={authenticated ? signedInRoute : signedOutRoute}
+      >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="movie/[id]" />
         <Stack.Screen name="show/[id]" />

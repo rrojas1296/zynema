@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,7 +16,6 @@ const formSchema = z.object({ url: z.string().trim().min(1).max(2048) });
 type FormInput = z.infer<typeof formSchema>;
 export function ServerScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
   const servers = useServerStore((state) => state.servers);
   const [allowLocalHttp, setAllowLocalHttp] = useState(false);
   const connect = useConnectServer();
@@ -26,9 +24,7 @@ export function ServerScreen() {
     handleSubmit,
     formState: { errors },
   } = useForm<FormInput>({ resolver: zodResolver(formSchema), defaultValues: { url: "" } });
-  const submit = handleSubmit(({ url }) =>
-    connect.mutate({ url, allowLocalHttp }, { onSuccess: () => router.replace("/") }),
-  );
+  const submit = handleSubmit(({ url }) => connect.mutate({ url, allowLocalHttp }));
   return (
     <AuthShell>
       <View className="gap-7">
@@ -123,12 +119,7 @@ export function ServerScreen() {
                 variant="outline"
                 className="items-start"
                 disabled={connect.isPending}
-                onPress={() =>
-                  connect.mutate(
-                    { url: server.url, expectedId: server.id },
-                    { onSuccess: () => router.replace("/") },
-                  )
-                }
+                onPress={() => connect.mutate({ url: server.url, expectedId: server.id })}
               >
                 <View className="flex-1 gap-1">
                   <Text>{server.name}</Text>
