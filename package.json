@@ -9,6 +9,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "docker compose -f compose.dev.yaml up",
+    "dev:mobile": "pnpm --filter mobile dev:go",
     "lint": "pnpm -r lint",
     "lint:fix": "pnpm -r lint:fix",
     "format": "pnpm exec oxfmt && pnpm -r format",

@@ -1,0 +1,12 @@
+{
+  "ignorePatterns": [
+    "node_modules/**",
+    ".expo/**",
+    "assets/**",
+    "AGENTS.md",
+    ".claude/**",
+    ".vscode/**",
+    "docs/verification/catalog/**",
+    "docs/verification/player/**"
+  ]
+}
