@@ -2,10 +2,11 @@ FROM node:24-slim
 
 WORKDIR /app
 
-RUN npm install -g pnpm@12.26.0
+ENV COREPACK_HOME=/usr/local/share/corepack
+COPY package.json ./
+RUN corepack enable pnpm && corepack install
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/server/package.json apps/server/package.json
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
 RUN pnpm --filter web... install --frozen-lockfile
 WORKDIR /app/apps/web

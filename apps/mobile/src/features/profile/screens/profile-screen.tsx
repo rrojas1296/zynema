@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import Constants from "expo-constants";
 import { router } from "expo-router";
+import { useBottomTabBarHeight } from "expo-router/tabs";
 import { LogOut, Server, Settings, Users } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Screen } from "@/components/shared/screen";
@@ -16,6 +17,7 @@ import { disconnectServer, signOut } from "@/lib/session";
 import { errorMessage } from "@/lib/utils";
 
 export function ProfileScreen() {
+  const tabBarHeight = useBottomTabBarHeight();
   const { t } = useTranslation();
   const account = useAuthStore((state) => state.account);
   const profileId = useAuthStore((state) => state.profileId);
@@ -44,7 +46,10 @@ export function ProfileScreen() {
     );
   return (
     <Screen>
-      <ScrollView contentContainerClassName="px-6 pb-12 pt-8">
+      <ScrollView
+        contentContainerClassName="px-6 pt-8"
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 24 }}
+      >
         <Text accessibilityRole="header" className="mb-8 text-3xl font-bold">
           {t("profile.title")}
         </Text>

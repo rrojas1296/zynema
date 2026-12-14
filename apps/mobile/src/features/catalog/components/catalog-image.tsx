@@ -2,21 +2,27 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
 import { useCatalogTranslation } from "../i18n";
 
 export function CatalogImage({
   uri,
   label,
   aspectRatio = 2 / 3,
+  className,
 }: {
   uri: string | null;
   label: string;
   aspectRatio?: number;
+  className?: string;
 }) {
   const { t } = useCatalogTranslation();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   return (
-    <View className="overflow-hidden rounded-lg bg-muted" style={{ width: "100%", aspectRatio }}>
+    <View
+      className={cn("overflow-hidden rounded-lg bg-muted", className)}
+      style={{ width: "100%", aspectRatio }}
+    >
       {uri && uri !== failedUri ? (
         <Image
           source={{ uri }}

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/hooks/use-theme";
 import { useCatalogTranslation } from "@/features/catalog/i18n";
+import { MediaHero } from "@/features/catalog/components/media-hero";
+import { MediaHeroArtwork } from "@/features/catalog/components/media-hero-artwork";
 import type { MediaCard } from "@/features/catalog/types/catalog.types";
-import { FeaturedArtwork, FeaturedMedia } from "./featured-media";
+import { FeaturedMedia } from "./featured-media";
+import { HomeMasthead } from "./home-masthead";
 
 export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
   const { t } = useCatalogTranslation();
@@ -29,80 +32,81 @@ export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
   }, [width, activePage]);
 
   const rememberPage = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width)
-      setPage(Math.max(0, Math.min(lastPage, Math.round(nativeEvent.contentOffset.x / width))));
+    const pageWidth = nativeEvent.layoutMeasurement.width;
+    if (pageWidth)
+      setPage(Math.max(0, Math.min(lastPage, Math.round(nativeEvent.contentOffset.x / pageWidth))));
   };
   const goTo = (index: number) => {
     if (!width || index === activePage) return;
-    scroll.current?.scrollTo({
-      x: width * index,
-      animated: !reduceMotion,
-    });
+    scroll.current?.scrollTo({ x: width * index, animated: !reduceMotion });
+    if (reduceMotion) setPage(index);
   };
 
   if (!media) return null;
   return (
-    <View role="region" aria-label={t("featured")} className="gap-3">
-      <View className="min-h-11 flex-row flex-wrap items-center justify-between gap-2">
-        <View className="flex-row items-center gap-2.5">
-          <View aria-hidden className="h-4 w-1 rounded-full bg-primary" />
-          <Text accessibilityRole="header" className="text-xl font-bold tracking-tight">
-            {t("featured")}
+    <MediaHero
+      label={t("featured")}
+      header={<HomeMasthead />}
+      renderArtwork={(size) => (
+        <ScrollView
+          ref={scroll}
+          className="absolute inset-0"
+          horizontal
+          pagingEnabled
+          scrollEnabled={items.length > 1}
+          showsHorizontalScrollIndicator={false}
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
+          onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+          onScroll={rememberPage}
+          scrollEventThrottle={64}
+        >
+          {items.map((item) => (
+            <MediaHeroArtwork key={item.id} media={item} {...size} />
+          ))}
+        </ScrollView>
+      )}
+    >
+      <FeaturedMedia key={media.id} media={media} />
+      {items.length > 1 ? (
+        <View className="mt-1 flex-row items-center justify-between" pointerEvents="box-none">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            accessibilityLabel={t("previousFeatured")}
+            disabled={!width || activePage === 0}
+            onPress={() => goTo(activePage - 1)}
+          >
+            <ChevronLeft size={19} color={colors.foreground} aria-hidden />
+          </Button>
+          <View aria-hidden className="flex-row flex-wrap justify-center gap-1.5">
+            {items.map(({ id }, index) => (
+              <View
+                key={id}
+                className={
+                  index === activePage
+                    ? "h-1.5 w-5 rounded-full bg-primary"
+                    : "h-1.5 w-1.5 rounded-full bg-muted-foreground/40"
+                }
+              />
+            ))}
+          </View>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            accessibilityLabel={t("nextFeatured")}
+            disabled={!width || activePage === lastPage}
+            onPress={() => goTo(activePage + 1)}
+          >
+            <ChevronRight size={19} color={colors.foreground} aria-hidden />
+          </Button>
+          <Text role="status" aria-live="polite" className="absolute h-px w-px opacity-0">
+            {t("featuredPosition", { current: activePage + 1, total: items.length })}: {media.title}
           </Text>
         </View>
-        {items.length > 1 ? (
-          <View className="flex-row items-center rounded-full border border-border bg-secondary/50">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 rounded-full"
-              accessibilityLabel={t("previousFeatured")}
-              disabled={!width || activePage === 0}
-              onPress={() => goTo(activePage - 1)}
-            >
-              <ChevronLeft size={19} color={colors.foreground} aria-hidden />
-            </Button>
-            <View aria-hidden className="h-4 w-px bg-border" />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 rounded-full"
-              accessibilityLabel={t("nextFeatured")}
-              disabled={!width || activePage === lastPage}
-              onPress={() => goTo(activePage + 1)}
-            >
-              <ChevronRight size={19} color={colors.foreground} aria-hidden />
-            </Button>
-          </View>
-        ) : null}
-      </View>
-      <View className="overflow-hidden rounded-3xl border border-border bg-card">
-        <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-          {width > 0 ? (
-            <ScrollView
-              ref={scroll}
-              horizontal
-              pagingEnabled
-              scrollEnabled={items.length > 1}
-              showsHorizontalScrollIndicator={false}
-              onScroll={rememberPage}
-              scrollEventThrottle={64}
-            >
-              {items.map((item) => (
-                <FeaturedArtwork key={item.id} media={item} width={width} />
-              ))}
-            </ScrollView>
-          ) : (
-            <View className="aspect-[1.55] bg-secondary" />
-          )}
-        </View>
-        <FeaturedMedia key={media.id} media={media} />
-      </View>
-      {items.length > 1 ? (
-        <Text role="status" aria-live="polite" className="absolute h-px w-px opacity-0">
-          {t("featuredPosition", { current: activePage + 1, total: items.length })}: {media.title}
-        </Text>
       ) : null}
-    </View>
+    </MediaHero>
   );
 }

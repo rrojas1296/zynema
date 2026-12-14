@@ -21,6 +21,8 @@ export function SelectField<Value extends string>({
   closeLabel,
   search,
   className,
+  compact = false,
+  placeholder,
 }: {
   label: string;
   value: Value;
@@ -34,6 +36,8 @@ export function SelectField<Value extends string>({
     maxLength?: number;
   };
   className?: string;
+  compact?: boolean;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -50,10 +54,15 @@ export function SelectField<Value extends string>({
   };
   return (
     <View className={cn("gap-1.5", className)}>
-      <Text className="px-1 text-sm font-medium text-muted-foreground">{label}</Text>
+      {!compact ? (
+        <Text className="px-1 text-sm font-medium text-muted-foreground">{label}</Text>
+      ) : null}
       <Button
-        variant="secondary"
-        className="grow justify-between border border-input px-3"
+        variant={compact ? "outline" : "secondary"}
+        className={cn(
+          "grow justify-between px-3",
+          compact ? "rounded-full" : "border border-input",
+        )}
         accessibilityLabel={`${label}: ${selectedLabel}`}
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -62,7 +71,9 @@ export function SelectField<Value extends string>({
           setOpen(true);
         }}
       >
-        <Text className="flex-1 font-medium">{selectedLabel}</Text>
+        <Text className={cn("font-medium", compact ? "shrink text-sm" : "flex-1")}>
+          {value === "" ? (placeholder ?? selectedLabel) : selectedLabel}
+        </Text>
         <ChevronDown size={18} color={colors.muted} aria-hidden />
       </Button>
       {open ? (
@@ -79,6 +90,7 @@ export function SelectField<Value extends string>({
               className="max-h-[82%] rounded-t-3xl border border-border bg-background px-4 pt-2"
               style={{ paddingBottom: Math.max(12, bottom) }}
             >
+              <View aria-hidden className="mb-1 h-1 w-9 self-center rounded-full bg-border" />
               <View className="flex-row items-center justify-between gap-3">
                 <Text accessibilityRole="header" className="flex-1 text-xl font-bold">
                   {label}

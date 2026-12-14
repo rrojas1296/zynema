@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/hooks/use-theme";
 
-export function BackButton() {
+export function BackButton({ className }: { className?: string }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   return (
     <Button
       variant="ghost"
       size="icon"
+      className={className}
       accessibilityLabel={t("common.back")}
       onPress={() => {
         if (router.canGoBack()) router.back();

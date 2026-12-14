@@ -376,6 +376,8 @@
     "endpoint": "Endpoint de Backblaze",
     "key": "Clave de acceso",
     "secret": "Clave secreta",
+    "b2KeyId": "ID de clave",
+    "b2ApplicationKey": "Clave de aplicación",
     "prefix": "Prefijo base (opcional)",
     "test": "Probar conexión",
     "works": "Lectura y escritura verificadas.",

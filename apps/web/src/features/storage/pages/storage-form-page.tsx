@@ -15,18 +15,11 @@ import { SelectItem } from "@/components/ui/select";
 import { ControlledSelect } from "@/components/shared/controlled-select";
 import {
   buildCredentials,
-  setupDefaults,
+  remoteStorageFields,
+  storageDefaults,
   storageFields,
 } from "@/features/setup/schemas/setup-form";
 import { useCreateStorage } from "@/features/storage/hooks/use-storage";
-
-const remote = [
-  ["bucket", "bucket"],
-  ["region", "region"],
-  ["accessKey", "key"],
-  ["secretKey", "secret"],
-  ["prefix", "prefix"],
-] as const;
 
 export function StorageFormPage() {
   const { t } = useTranslation();
@@ -35,7 +28,7 @@ export function StorageFormPage() {
   const [failure, setFailure] = useState<unknown>(null);
   const form = useForm<z.infer<typeof storageFields>>({
     resolver: zodResolver(storageFields),
-    defaultValues: storageFields.safeParse(setupDefaults).data,
+    defaultValues: storageDefaults,
   });
   const type = useWatch({ control: form.control, name: "type" });
   return (
@@ -106,16 +99,16 @@ export function StorageFormPage() {
                 <Input id="store-root" required {...form.register("root")} />
               </FormField>
             ) : (
-              remote.map(([name, label]) => (
+              remoteStorageFields.map(([name, label, b2Label = label]) => (
                 <FormField
                   key={name}
                   id={name}
-                  label={t(`storage.${label}`)}
+                  label={t(`storage.${type === "BACKBLAZE_B2" ? b2Label : label}`)}
                   error={form.formState.errors[name]?.message}
                 >
                   <Input
                     id={name}
-                    required={name !== "prefix"}
+                    required
                     autoComplete="off"
                     type={name === "secretKey" ? "password" : "text"}
                     {...form.register(name)}

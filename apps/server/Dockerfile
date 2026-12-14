@@ -5,11 +5,12 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openssl ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-RUN npm install -g pnpm@12.26.0
+ENV COREPACK_HOME=/usr/local/share/corepack
+COPY package.json ./
+RUN corepack enable pnpm && corepack install
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/package.json
-COPY apps/web/package.json apps/web/package.json
 RUN pnpm --filter server... install --frozen-lockfile
 
 COPY apps/server/ apps/server/

@@ -376,6 +376,8 @@
     "endpoint": "Backblaze endpoint",
     "key": "Access key",
     "secret": "Secret key",
+    "b2KeyId": "Key ID",
+    "b2ApplicationKey": "Application Key",
     "prefix": "Base prefix (optional)",
     "test": "Test connection",
     "works": "Read and write access verified.",

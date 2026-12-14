@@ -2,15 +2,17 @@ import { useState } from "react";
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Screen } from "@/components/shared/screen";
 import { BackButton } from "@/components/shared/back-button";
-import { DetailHeading } from "@/features/catalog/components/detail-heading";
 import { Text } from "@/components/ui/text";
 import { useMedia } from "../hooks/use-media";
 import { useCatalogScope } from "../hooks/use-catalog-scope";
 import { CatalogStatus } from "../components/catalog-status";
-import { CatalogImage } from "../components/catalog-image";
 import { MediaActions } from "../components/media-actions";
+import { MediaHero } from "../components/media-hero";
+import { MediaHeroArtwork } from "../components/media-hero-artwork";
+import { MediaHeroHeading } from "../components/media-hero-heading";
 import { MediaMetadata } from "../components/media-metadata";
 import { MediaShelf } from "../components/media-shelf";
 import { ProgressBar } from "../components/progress-bar";
@@ -53,75 +55,91 @@ export function MediaDetailScreen({ type }: { type: MediaType }) {
     detail.seasons[0];
   const movieProgress = detail.progress.find((entry) => entry.episodeId === null);
   return (
-    <Screen>
+    <View className="flex-1 bg-background">
       <FlashList
         data={type === "SERIES" ? (season?.episodes ?? []) : []}
         keyExtractor={(episode) => episode.id}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
         refreshing={result.isRefetching}
         onRefresh={() => {
           void result.refetch();
         }}
         ListHeaderComponent={
-          <View className="gap-4 p-4">
-            <BackButton />
-            <CatalogImage
-              uri={detail.backdrop ?? detail.poster}
-              label={detail.title}
-              aspectRatio={16 / 9}
-            />
-            <DetailHeading detail={detail} />
-            <MediaActions
-              key={`${scope.serverId}:${scope.profileId}:${detail.id}`}
-              detail={detail}
-            />
-            {type === "MOVIE" && movieProgress ? (
-              <>
-                <ProgressBar
-                  percent={movieProgress.completed ? 100 : progressPercent(movieProgress)}
+          <View>
+            <MediaHero
+              header={
+                <View className="w-full max-w-3xl self-center px-4 py-2" pointerEvents="box-none">
+                  <BackButton className="self-start rounded-full border border-border bg-background/80" />
+                </View>
+              }
+              renderArtwork={(size) => (
+                <View className="absolute inset-0" pointerEvents="none">
+                  <MediaHeroArtwork media={detail} {...size} />
+                </View>
+              )}
+            >
+              <View className="gap-3">
+                <MediaHeroHeading media={detail} genres={detail.genres} />
+                <MediaActions
+                  key={`${scope.serverId}:${scope.profileId}:${detail.id}`}
+                  detail={detail}
+                  compact
                 />
-                <Text className="text-muted-foreground">
-                  {movieProgress.completed
-                    ? t("completed")
-                    : t("progress", { percent: progressPercent(movieProgress) })}
-                </Text>
-              </>
-            ) : null}
-            {result.isError ? (
-              <CatalogStatus
-                error={result.error}
-                retry={() => {
-                  void result.refetch();
-                }}
-              />
-            ) : null}
-            <MediaMetadata detail={detail} />
-            {type === "SERIES" ? (
-              <SeasonPicker
-                seasons={detail.seasons}
-                selected={season?.id}
-                onSelect={(seasonId) => setSelection({ mediaId: id, seasonId })}
-              />
-            ) : null}
+                {type === "MOVIE" && movieProgress ? (
+                  <View className="gap-1.5">
+                    <ProgressBar
+                      percent={movieProgress.completed ? 100 : progressPercent(movieProgress)}
+                    />
+                    <Text className="text-xs text-muted-foreground">
+                      {movieProgress.completed
+                        ? t("completed")
+                        : t("progress", { percent: progressPercent(movieProgress) })}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            </MediaHero>
+            <SafeAreaView edges={["left", "right"]} className="w-full max-w-3xl self-center">
+              <View className="gap-4 px-4 pb-4">
+                {result.isError ? (
+                  <CatalogStatus error={result.error} retry={() => void result.refetch()} />
+                ) : null}
+                <MediaMetadata detail={detail} />
+                {type === "SERIES" ? (
+                  <SeasonPicker
+                    seasons={detail.seasons}
+                    selected={season?.id}
+                    onSelect={(seasonId) => setSelection({ mediaId: id, seasonId })}
+                  />
+                ) : null}
+              </View>
+            </SafeAreaView>
           </View>
         }
         renderItem={({ item }) => (
-          <View className="px-4">
-            <EpisodeRow
-              episode={item}
-              season={season?.number ?? 0}
-              mediaId={detail.id}
-              progress={detail.progress.find((entry) => entry.episodeId === item.id)}
-            />
-          </View>
+          <SafeAreaView edges={["left", "right"]} className="w-full max-w-3xl self-center">
+            <View className="px-4">
+              <EpisodeRow
+                episode={item}
+                season={season?.number ?? 0}
+                mediaId={detail.id}
+                progress={detail.progress.find((entry) => entry.episodeId === item.id)}
+              />
+            </View>
+          </SafeAreaView>
         )}
         ListFooterComponent={
-          <View>
+          <SafeAreaView
+            edges={["left", "right", "bottom"]}
+            className="w-full max-w-3xl self-center"
+          >
             <MediaShelf title={t("related")} items={detail.related} />
             <Text className="p-4 text-xs text-muted-foreground">{t("attribution")}</Text>
-          </View>
+          </SafeAreaView>
         }
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: 16 }}
       />
-    </Screen>
+    </View>
   );
 }

@@ -11,13 +11,44 @@ import {
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { ConflictException } from "@nestjs/common";
+import { ConflictException, Logger } from "@nestjs/common";
 import type { StorageEntry, StorageProvider } from "../interfaces/storage-provider.js";
 import type { StorageCredentials } from "../schemas/storage.schemas.js";
 
 type RemoteCredentials = Exclude<StorageCredentials, { type: "LOCAL" }>;
+type ConnectionStage = "list" | "write" | "read" | "delete";
+
+const diagnosticCodes = new Set([
+  "AccessDenied",
+  "Forbidden",
+  "InvalidAccessKeyId",
+  "SignatureDoesNotMatch",
+  "AuthorizationHeaderMalformed",
+  "RequestTimeTooSkewed",
+  "ExpiredToken",
+  "NoSuchBucket",
+  "NoSuchKey",
+  "InvalidArgument",
+  "InvalidRequest",
+  "BadRequest",
+  "NotImplemented",
+  "MethodNotAllowed",
+  "InternalError",
+  "ServiceUnavailable",
+  "SlowDown",
+  "AbortError",
+  "TimeoutError",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ReadVerificationFailed",
+]);
+const logger = new Logger("StorageConnection");
 
 export class S3StorageProvider implements StorageProvider {
   private readonly client: S3Client;
@@ -41,20 +72,50 @@ export class S3StorageProvider implements StorageProvider {
     return { abortSignal: AbortSignal.timeout(12_000) };
   }
 
-  async testConnection() {
-    await this.browse("", "");
-    const target = { Bucket: this.config.bucket, Key: this.key(`.zynema-${randomUUID()}`) };
+  private async verifyStage<T>(stage: ConnectionStage, operation: () => Promise<T>) {
     try {
-      await this.client.send(
-        new PutObjectCommand({ ...target, Body: "zynema" }),
-        this.sendOptions(),
+      return await operation();
+    } catch (error) {
+      const codes = [
+        (error as NodeJS.ErrnoException | undefined)?.code,
+        (error as { cause?: NodeJS.ErrnoException } | undefined)?.cause?.code,
+        error instanceof Error ? error.name : undefined,
+      ];
+      const code = codes.find((value) => value && diagnosticCodes.has(value)) ?? "UnknownError";
+      const status =
+        error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
+      // Never log the SDK message, stack, endpoint, object key, or request payload.
+      logger.warn(
+        `Storage connection check failed: provider=${this.config.type} stage=${stage} code=${code}${Number.isInteger(status) ? ` httpStatus=${status}` : ""}`,
       );
-      const object = await this.client.send(new GetObjectCommand(target), this.sendOptions());
-      if ((await object.Body?.transformToString()) !== "zynema")
-        throw new Error("Storage read verification failed");
-    } finally {
-      await this.client.send(new DeleteObjectCommand(target), this.sendOptions());
+      throw error;
     }
+  }
+
+  async testConnection() {
+    await this.verifyStage("list", () => this.browse("", ""));
+    const target = { Bucket: this.config.bucket, Key: this.key(`.zynema-${randomUUID()}`) };
+    const cleanup = () =>
+      this.verifyStage("delete", () =>
+        this.client.send(new DeleteObjectCommand(target), this.sendOptions()),
+      );
+    try {
+      await this.verifyStage("write", () =>
+        this.client.send(new PutObjectCommand({ ...target, Body: "zynema" }), this.sendOptions()),
+      );
+      await this.verifyStage("read", async () => {
+        const object = await this.client.send(new GetObjectCommand(target), this.sendOptions());
+        if ((await object.Body?.transformToString()) !== "zynema") {
+          const error = new Error("Storage read verification failed");
+          error.name = "ReadVerificationFailed";
+          throw error;
+        }
+      });
+    } catch (error) {
+      await cleanup().catch(() => undefined);
+      throw error;
+    }
+    await cleanup();
   }
 
   async discardManaged(key: string) {

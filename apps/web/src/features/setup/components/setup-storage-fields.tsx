@@ -16,19 +16,11 @@ import {
   useTestSetupStorage,
 } from "@/features/setup/hooks/use-setup-storage";
 import type { SetupStorageSource } from "@/features/setup/hooks/use-setup-storage";
-import { buildCredentials } from "@/features/setup/schemas/setup-form";
+import { buildCredentials, remoteStorageFields } from "@/features/setup/schemas/setup-form";
 import type { SetupForm } from "@/features/setup/schemas/setup-form";
 import { testSetupStorageService } from "@/features/setup/services/setup-services";
 import { StorageExplorer } from "@/features/storage/components/storage-explorer";
 import type { BrowseStorageRequest } from "@/features/storage/types/storage.types";
-
-const remoteFields = [
-  ["bucket", "bucket"],
-  ["region", "region"],
-  ["accessKey", "key"],
-  ["secretKey", "secret"],
-  ["prefix", "prefix"],
-] as const;
 
 export function SetupStorageFields() {
   const { t } = useTranslation();
@@ -84,12 +76,16 @@ export function SetupStorageFields() {
         </FormField>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2">
-          {remoteFields.map(([name, label]) => (
-            <FormField key={name} id={name} label={t(`storage.${label}`)}>
+          {remoteStorageFields.map(([name, label, b2Label = label]) => (
+            <FormField
+              key={name}
+              id={name}
+              label={t(`storage.${type === "BACKBLAZE_B2" ? b2Label : label}`)}
+            >
               <Input
                 id={name}
                 type={name === "secretKey" ? "password" : "text"}
-                required={name !== "prefix"}
+                required
                 autoComplete="off"
                 {...register(name)}
               />

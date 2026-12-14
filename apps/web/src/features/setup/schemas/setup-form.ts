@@ -27,17 +27,17 @@ export const storageFields = z.object({
   prefix: z.string().max(1024),
 });
 
+export const remoteStorageFields = [
+  ["bucket", "bucket"],
+  ["region", "region"],
+  ["accessKey", "key", "b2KeyId"],
+  ["secretKey", "secret", "b2ApplicationKey"],
+] as const;
+
 const form = serverFields.extend(adminFields.shape).extend(storageFields.shape);
 export type SetupForm = z.infer<typeof form>;
 
-export const setupDefaults: SetupForm = {
-  serverName: "",
-  description: "",
-  logo: "",
-  adminName: "",
-  email: "",
-  password: "",
-  confirmation: "",
+export const storageDefaults: z.infer<typeof storageFields> = {
   storageName: "",
   type: "LOCAL",
   root: "/media",
@@ -47,6 +47,17 @@ export const setupDefaults: SetupForm = {
   secretKey: "",
   endpoint: "",
   prefix: "",
+};
+
+export const setupDefaults: SetupForm = {
+  serverName: "",
+  description: "",
+  logo: "",
+  adminName: "",
+  email: "",
+  password: "",
+  confirmation: "",
+  ...storageDefaults,
 };
 
 export function buildCredentials(input: z.infer<typeof storageFields>): StorageCredentials {

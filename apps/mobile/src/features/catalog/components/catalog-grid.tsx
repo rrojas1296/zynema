@@ -1,3 +1,4 @@
+import { useBottomTabBarHeight } from "expo-router/tabs";
 import { FlashList } from "@shopify/flash-list";
 import { useWindowDimensions, View } from "react-native";
 import type { ReactElement } from "react";
@@ -30,6 +31,7 @@ export function CatalogGrid({
   fetchingNext: boolean;
   empty?: boolean;
 }) {
+  const tabBarHeight = useBottomTabBarHeight();
   const { width } = useWindowDimensions();
   const columns = Math.max(2, Math.min(5, Math.floor(width / 160)));
   return (
@@ -61,7 +63,7 @@ export function CatalogGrid({
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: 10, paddingBottom: 32 }}
+      contentContainerStyle={{ padding: 10, paddingBottom: tabBarHeight + 16 }}
     />
   );
 }

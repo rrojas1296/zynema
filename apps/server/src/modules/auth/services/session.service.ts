@@ -28,7 +28,8 @@ export class SessionService {
       });
       if (!user) throw new UnauthorizedException("INVALID_CREDENTIALS");
       const { maxDevices, ...account } = user;
-      const device = await this.registerDevice(tx, userId, maxDevices, deviceInput);
+      const deviceLimit = account.role === "ROOT" ? null : maxDevices;
+      const device = await this.registerDevice(tx, userId, deviceLimit, deviceInput);
       const session = await tx.session.create({
         data: {
           userId,
@@ -91,14 +92,16 @@ export class SessionService {
   private async registerDevice(
     tx: Prisma.TransactionClient,
     userId: string,
-    limit: number,
+    limit: number | null,
     input: DeviceInput,
   ) {
     const where = { userId_installationId: { userId, installationId: input.installationId } };
-    const current = await tx.device.findUnique({ where });
-    if (!current || current.revokedAt || current.deleted) {
-      const count = await tx.device.count({ where: { userId, revokedAt: null, deleted: false } });
-      if (count >= limit) throw new ForbiddenException("DEVICE_LIMIT");
+    if (limit !== null) {
+      const current = await tx.device.findUnique({ where });
+      if (!current || current.revokedAt || current.deleted) {
+        const count = await tx.device.count({ where: { userId, revokedAt: null, deleted: false } });
+        if (count >= limit) throw new ForbiddenException("DEVICE_LIMIT");
+      }
     }
     const active = { revokedAt: null, deleted: false, deletedAt: null, lastSeenAt: new Date() };
     return tx.device.upsert({
