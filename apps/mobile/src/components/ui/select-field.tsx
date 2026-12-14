@@ -1,12 +1,28 @@
-import { useState } from "react";
-import { FlatList, Keyboard, Modal, Pressable, View, type TextInputProps } from "react-native";
+import { BottomSheetFlatList, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import { useCallback, useState } from "react";
+import { Keyboard, Platform, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, ChevronDown, X } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/hooks/use-theme";
 import { cn } from "@/lib/utils";
+import { SelectSheet } from "./select-sheet";
+
+// The library's keyboard integration uses native TextInput state unavailable on web.
+const SheetSearchInput = Platform.OS === "web" ? TextInput : BottomSheetTextInput;
+
+const styles = StyleSheet.create({
+  search: {
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    fontSize: 16,
+  },
+});
 
 export interface SelectOption<Value extends string> {
   value: Value;
@@ -48,10 +64,18 @@ export function SelectField<Value extends string>({
   const choices = searchTerm
     ? options.filter((option) => option.label.toLocaleLowerCase().includes(searchTerm))
     : options;
-  const close = () => {
+  const close = useCallback(() => {
     Keyboard.dismiss();
     setOpen(false);
-  };
+  }, []);
+  const triggerContent = (
+    <>
+      <Text className={cn("min-w-0 flex-1 font-medium", compact && "text-sm")}>
+        {value === "" ? (placeholder ?? selectedLabel) : selectedLabel}
+      </Text>
+      <ChevronDown size={compact ? 15 : 18} color={colors.muted} aria-hidden />
+    </>
+  );
   return (
     <View className={cn("gap-1.5", className)}>
       {!compact ? (
@@ -61,7 +85,7 @@ export function SelectField<Value extends string>({
         variant={compact ? "outline" : "secondary"}
         className={cn(
           "grow justify-between px-3",
-          compact ? "rounded-full" : "border border-input",
+          compact ? "gap-1.5 rounded-xl py-1.5" : "border border-input",
         )}
         accessibilityLabel={`${label}: ${selectedLabel}`}
         accessibilityState={{ expanded: open }}
@@ -71,77 +95,78 @@ export function SelectField<Value extends string>({
           setOpen(true);
         }}
       >
-        <Text className={cn("font-medium", compact ? "shrink text-sm" : "flex-1")}>
-          {value === "" ? (placeholder ?? selectedLabel) : selectedLabel}
-        </Text>
-        <ChevronDown size={18} color={colors.muted} aria-hidden />
+        {triggerContent}
       </Button>
       {open ? (
-        <Modal transparent animationType="fade" onRequestClose={close}>
-          <View className="flex-1 justify-end">
-            <Pressable
-              className="absolute inset-0 bg-black/60"
-              accessible={false}
-              importantForAccessibility="no"
-              onPress={close}
-            />
-            <View
-              accessibilityViewIsModal
-              className="max-h-[82%] rounded-t-3xl border border-border bg-background px-4 pt-2"
-              style={{ paddingBottom: Math.max(12, bottom) }}
-            >
-              <View aria-hidden className="mb-1 h-1 w-9 self-center rounded-full bg-border" />
-              <View className="flex-row items-center justify-between gap-3">
-                <Text accessibilityRole="header" className="flex-1 text-xl font-bold">
-                  {label}
-                </Text>
-                <Button variant="ghost" size="icon" accessibilityLabel={closeLabel} onPress={close}>
-                  <X size={22} color={colors.foreground} aria-hidden />
-                </Button>
+        <SelectSheet onClose={close} draggable={compact}>
+          <BottomSheetFlatList<SelectOption<Value>>
+            data={choices}
+            keyboardShouldPersistTaps="handled"
+            stickyHeaderIndices={[0]}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(12, bottom) }}
+            ListHeaderComponent={
+              <View style={{ backgroundColor: colors.background }}>
+                <View className="flex-row items-center justify-between gap-3">
+                  <Text accessibilityRole="header" className="flex-1 text-xl font-bold">
+                    {label}
+                  </Text>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    accessibilityLabel={closeLabel}
+                    onPress={close}
+                  >
+                    <X size={22} color={colors.foreground} aria-hidden />
+                  </Button>
+                </View>
+                {search ? (
+                  <SheetSearchInput
+                    accessibilityLabel={search.label}
+                    placeholder={search.label}
+                    placeholderTextColor={colors.muted}
+                    selectionColor={colors.primary}
+                    value={query}
+                    onChangeText={setQuery}
+                    keyboardType={search.keyboardType}
+                    maxLength={search.maxLength}
+                    style={[
+                      styles.search,
+                      {
+                        backgroundColor: colors.secondary,
+                        borderColor: colors.input,
+                        color: colors.foreground,
+                      },
+                    ]}
+                  />
+                ) : null}
               </View>
-              {search ? (
-                <Input
-                  accessibilityLabel={search.label}
-                  placeholder={search.label}
-                  value={query}
-                  onChangeText={setQuery}
-                  keyboardType={search.keyboardType}
-                  maxLength={search.maxLength}
-                  className="mb-3"
-                />
-              ) : null}
-              <FlatList
-                data={choices}
-                keyboardShouldPersistTaps="handled"
-                style={{ flexGrow: 0 }}
-                keyExtractor={(option) => option.value}
-                ListEmptyComponent={
-                  search ? (
-                    <Text className="py-4 text-muted-foreground">{search.empty}</Text>
-                  ) : undefined
-                }
-                renderItem={({ item: option }) => {
-                  const checked = option.value === value;
-                  return (
-                    <Button
-                      variant={checked ? "secondary" : "ghost"}
-                      className="justify-between px-3"
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked }}
-                      onPress={() => {
-                        close();
-                        onChange(option.value);
-                      }}
-                    >
-                      <Text className="flex-1 font-medium">{option.label}</Text>
-                      {checked ? <Check size={20} color={colors.foreground} aria-hidden /> : null}
-                    </Button>
-                  );
-                }}
-              />
-            </View>
-          </View>
-        </Modal>
+            }
+            keyExtractor={(option) => option.value}
+            ListEmptyComponent={
+              search ? (
+                <Text className="py-4 text-muted-foreground">{search.empty}</Text>
+              ) : undefined
+            }
+            renderItem={({ item: option }) => {
+              const checked = option.value === value;
+              return (
+                <Button
+                  variant={checked ? "secondary" : "ghost"}
+                  className="justify-between px-3"
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked }}
+                  onPress={() => {
+                    close();
+                    onChange(option.value);
+                  }}
+                >
+                  <Text className="flex-1 font-medium">{option.label}</Text>
+                  {checked ? <Check size={20} color={colors.foreground} aria-hidden /> : null}
+                </Button>
+              );
+            }}
+          />
+        </SelectSheet>
       ) : null}
     </View>
   );

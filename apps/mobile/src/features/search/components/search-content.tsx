@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Search, X } from "lucide-react-native";
 import { Screen } from "@/components/shared/screen";
 import { Text } from "@/components/ui/text";
@@ -7,7 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CatalogFilters } from "@/features/catalog/components/catalog-filters";
 import { CatalogGrid } from "@/features/catalog/components/catalog-grid";
-import { CatalogHeading } from "@/features/catalog/components/catalog-heading";
+import {
+  CatalogHeading,
+  CatalogSectionHeading,
+} from "@/features/catalog/components/catalog-heading";
 import { useCatalog } from "@/features/catalog/hooks/use-catalog";
 import { useFavorites } from "@/features/catalog/hooks/use-favorites";
 import { useCatalogScope } from "@/features/catalog/hooks/use-catalog-scope";
@@ -16,7 +19,17 @@ import { useDebouncedSearch } from "../hooks/use-debounced-search";
 import { useSearchHistory } from "../hooks/use-search-history";
 import { SearchHistory } from "../components/search-history";
 import { useTheme } from "@/hooks/use-theme";
+import { cn } from "@/lib/utils";
 import type { CatalogFilters as Filters } from "@/features/catalog/types/catalog.types";
+
+const defaultFilters: Filters = { sort: "recent" };
+
+function scopeButtonState(selected: boolean) {
+  // Keep browser-native buttons so the scope works with Enter and Space.
+  return Platform.OS === "web"
+    ? { "aria-pressed": selected }
+    : { accessibilityState: { selected } };
+}
 
 export function SearchContent() {
   const { t } = useCatalogTranslation();
@@ -24,11 +37,10 @@ export function SearchContent() {
   const scope = useCatalogScope();
   const [text, setText] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [filters, setFilters] = useState<Filters>({ sort: "recent" });
+  const [filters, setFilters] = useState(defaultFilters);
   const query = text.trim();
-  const catalogActive = Boolean(
-    query || filters.genre || filters.year || filters.sort !== "recent",
-  );
+  const filtered = Boolean(filters.genre || filters.year || filters.sort !== "recent");
+  const catalogActive = Boolean(query || filtered);
   const debounced = useDebouncedSearch(text, `${scope.serverId}:${scope.profileId}`);
   const history = useSearchHistory(scope.enabled ? scope.serverId : "", scope.profileId);
   // Change the query key immediately when input changes, disabling it until the debounce settles.
@@ -55,6 +67,7 @@ export function SearchContent() {
   return (
     <Screen>
       <CatalogGrid
+        presentation="posters"
         items={items}
         enabled={scope.enabled}
         empty={visible}
@@ -76,21 +89,22 @@ export function SearchContent() {
             void result.fetchNextPage();
         }}
         header={
-          <View className="gap-4 px-1.5 pb-4 pt-3">
+          <View className="gap-4 px-1.5 pb-3 pt-3">
             <CatalogHeading title={t("search")} description={t("searchPrompt")} />
-            <View className="relative">
+            <View accessibilityRole="search" className="relative">
               <View pointerEvents="none" className="absolute inset-y-0 left-4 z-10 justify-center">
                 <Search size={20} color={colors.muted} aria-hidden />
               </View>
               <Input
                 accessibilityLabel={t("query")}
                 placeholder={t("searchPlaceholder")}
-                className="pl-12 pr-14"
+                className={cn("pl-12", text && "pr-14")}
                 value={text}
                 maxLength={120}
                 onChangeText={setText}
                 autoCapitalize="none"
                 autoCorrect={false}
+                spellCheck={false}
                 returnKeyType="search"
               />
               {text ? (
@@ -105,33 +119,39 @@ export function SearchContent() {
                 </Button>
               ) : null}
             </View>
-            <View className="flex-row gap-1 rounded-2xl border border-border bg-secondary p-1">
+            <View
+              role="group"
+              accessibilityLabel={t("searchScope")}
+              className="flex-row items-stretch gap-1 rounded-2xl border border-border bg-secondary p-1"
+            >
               <Button
-                className="flex-1 px-2"
+                className="min-w-0 flex-1 px-2 py-2"
+                size="sm"
                 variant={!favoritesOnly ? "default" : "ghost"}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: !favoritesOnly }}
+                {...scopeButtonState(!favoritesOnly)}
                 onPress={() => setFavoritesOnly(false)}
               >
-                <Text className="text-center">{t("all")}</Text>
+                <Text className="shrink text-center text-sm">{t("all")}</Text>
               </Button>
               <Button
-                className="flex-1 px-2"
+                className="min-w-0 flex-1 px-2 py-2"
+                size="sm"
                 variant={favoritesOnly ? "default" : "ghost"}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: favoritesOnly }}
+                {...scopeButtonState(favoritesOnly)}
                 onPress={() => setFavoritesOnly(true)}
               >
-                <Text className="text-center">{t("favoritesOnly")}</Text>
+                <Text className="shrink text-center text-sm">{t("favoritesOnly")}</Text>
               </Button>
             </View>
             {!favoritesOnly && scope.enabled ? (
-              <CatalogFilters value={filters} onChange={setFilters} />
+              <CatalogFilters
+                value={filters}
+                onChange={setFilters}
+                onClear={filtered ? () => setFilters(defaultFilters) : undefined}
+              />
             ) : null}
             {showingResults ? (
-              <Text accessibilityRole="header" className="pt-1 text-xl font-bold">
-                {t(favoritesOnly ? "favorites" : "searchResults")}
-              </Text>
+              <CatalogSectionHeading title={t(favoritesOnly ? "favorites" : "searchResults")} />
             ) : scope.enabled ? (
               <SearchHistory
                 items={history.items}

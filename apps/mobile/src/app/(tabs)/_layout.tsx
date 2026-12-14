@@ -32,6 +32,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingTop: 4,
   },
+  tabButton: { paddingHorizontal: 2 },
   surface: {
     ...StyleSheet.absoluteFill,
     borderWidth: StyleSheet.hairlineWidth,
@@ -65,7 +66,13 @@ export default function TabsLayout() {
             ]}
           />
         ),
-        tabBarButton: (props) => <PlatformPressable {...props} pressColor="transparent" />,
+        tabBarButton: ({ style, ...props }) => (
+          <PlatformPressable
+            {...props}
+            style={[style, styles.tabButton]}
+            pressColor="transparent"
+          />
+        ),
         tabBarLabelPosition: "below-icon",
         tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
         tabBarHideOnKeyboard: true,

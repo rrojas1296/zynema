@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { CatalogSectionHeading } from "@/features/catalog/components/catalog-heading";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { useCatalogTranslation } from "@/features/catalog/i18n";
@@ -15,23 +16,34 @@ export function SearchHistory({
   error: boolean;
 }) {
   const { t } = useCatalogTranslation();
+  if (!items.length && !error) return null;
   return (
-    <View className="gap-2 py-3">
+    <View className="gap-2">
       {items.length ? (
         <>
-          <Text accessibilityRole="header" className="font-semibold">
-            {t("history")}
-          </Text>
+          <CatalogSectionHeading
+            title={t("history")}
+            action={
+              <Button variant="ghost" size="sm" onPress={onClear} className="max-w-[50%] px-2">
+                <Text className="shrink text-right text-sm">{t("clearHistory")}</Text>
+              </Button>
+            }
+          />
           <View className="flex-row flex-wrap gap-2">
             {items.map((item) => (
-              <Button key={item} variant="secondary" onPress={() => onSelect(item)}>
-                <Text>{item}</Text>
+              <Button
+                key={item}
+                variant="outline"
+                size="sm"
+                className="max-w-full"
+                onPress={() => onSelect(item)}
+              >
+                <Text className="shrink text-sm" numberOfLines={2}>
+                  {item}
+                </Text>
               </Button>
             ))}
           </View>
-          <Button variant="ghost" onPress={onClear}>
-            <Text>{t("clearHistory")}</Text>
-          </Button>
         </>
       ) : null}
       {error ? (

@@ -1,9 +1,13 @@
 import { View } from "react-native";
 import { useCatalogTranslation } from "../i18n";
 
+export function normalizeProgress(percent: number) {
+  return Number.isFinite(percent) ? Math.round(Math.min(100, Math.max(0, percent))) : 0;
+}
+
 export function ProgressBar({ percent }: { percent: number }) {
   const { t } = useCatalogTranslation();
-  const value = Number.isFinite(percent) ? Math.round(Math.min(100, Math.max(0, percent))) : 0;
+  const value = normalizeProgress(percent);
   return (
     <View
       accessibilityRole="progressbar"
