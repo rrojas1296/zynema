@@ -78,9 +78,12 @@ export function SelectField<Value extends string>({
   );
   return (
     <View className={cn("gap-1.5", className)}>
-      {!compact ? (
-        <Text className="px-1 text-sm font-medium text-muted-foreground">{label}</Text>
-      ) : null}
+      <Text
+        aria-hidden
+        className={cn("px-1 font-medium text-muted-foreground", compact ? "text-xs" : "text-sm")}
+      >
+        {label}
+      </Text>
       <Button
         variant={compact ? "outline" : "secondary"}
         className={cn(

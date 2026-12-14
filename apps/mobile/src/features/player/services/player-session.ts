@@ -1,7 +1,7 @@
 import type { AudioTrack, SubtitleTrack, VideoPlayer } from "expo-video";
 import type { PlaybackServices } from "./playback-services";
 import type { PlaybackSource, PlaybackTarget, VideoVersion } from "../types/playback.types";
-import { seconds, trackKey, videoSource } from "../utils/playback";
+import { failureCode, seconds, trackKey, videoSource } from "../utils/playback";
 
 interface Active extends PlaybackSource {
   target: PlaybackTarget;
@@ -57,6 +57,8 @@ export class PlayerSession {
   private generation = 0;
   private heartbeatBusy = false;
   private background = false;
+  private wantsToPlay = false;
+  private recoverSource = false;
   private progressQueue: Promise<void> = Promise.resolve();
   private pendingResume: { uri: string; position: number; play: boolean } | null = null;
   private subscriptions: { remove(): void }[] = [];
@@ -78,7 +80,7 @@ export class PlayerSession {
     player.bufferOptions = { preferredForwardBufferDuration: 20, maxBufferBytes: 32 * 1024 * 1024 };
     this.subscriptions = [
       player.addListener("timeUpdate", ({ currentTime, bufferedPosition }) => {
-        if (!this.active || this.pendingResume) return;
+        if (!this.active || this.pendingResume || this.recoverSource || this.state.error) return;
         this.active.position = seconds(currentTime);
         this.emit({ position: seconds(currentTime), buffered: Math.max(0, bufferedPosition) });
       }),
@@ -89,7 +91,14 @@ export class PlayerSession {
       }),
       player.addListener("statusChange", ({ status, error }) => {
         this.emit({ buffering: status === "loading" });
-        if (status === "error" && this.active) this.fail(error ?? new Error("INCOMPATIBLE_VIDEO"));
+        if (status !== "error" || !this.active || this.state.error) return;
+        if (!this.pendingResume && this.active.expiresAt <= Date.now() + 5_000) {
+          // Native readers can keep an open request past expiry, but a later range request may fail.
+          this.recoverSource = true;
+          void this.tick();
+        } else {
+          this.fail(error ?? new Error("INCOMPATIBLE_VIDEO"));
+        }
       }),
       player.addListener("sourceLoad", (event) => {
         const source = event.videoSource;
@@ -132,9 +141,10 @@ export class PlayerSession {
         this.emit({ rate: playbackRate }),
       ),
       player.addListener("playToEnd", () => {
-        if (!this.active || this.pendingResume) return;
+        if (!this.active || this.pendingResume || this.recoverSource || this.state.error) return;
         this.active.position = seconds(player.currentTime);
         this.active.completed = true;
+        this.wantsToPlay = false;
         this.emit({
           ended: true,
           endSequence: this.state.endSequence + 1,
@@ -157,15 +167,22 @@ export class PlayerSession {
     if (this.disposed) return;
     ++this.generation;
     this.heartbeatBusy = false;
+    this.recoverSource = false;
+    this.wantsToPlay = false;
     this.clearLoadTimer();
     this.pendingResume = null;
     this.emit({ error, buffering: false, busy: false });
     this.player.pause();
-    // No automatic reauthorization or endless heartbeat retries after a lease failure.
   }
 
   private snapshot() {
-    if (this.active && this.state.ready && !this.pendingResume)
+    if (
+      this.active &&
+      this.state.ready &&
+      !this.pendingResume &&
+      !this.recoverSource &&
+      !this.state.error
+    )
       this.active.position = seconds(this.player.currentTime);
   }
 
@@ -206,6 +223,8 @@ export class PlayerSession {
     const same = previous?.target.id === target.id && previous.target.kind === target.kind;
     const position = preserve && same ? previous.position : undefined;
     const play = autoplay ?? (preserve && same ? this.state.playing : true);
+    this.wantsToPlay = play;
+    this.recoverSource = false;
     this.emit({ busy: true, error: null, warning: null });
     this.player.pause();
     try {
@@ -283,27 +302,51 @@ export class PlayerSession {
     this.heartbeatBusy = true;
     this.emit({ busy: true });
     const generation = this.generation;
+    const isCurrent = () =>
+      !this.disposed && this.active === entry && generation === this.generation;
     try {
-      // Lease 75s, signed URL 300s: renew inside a 45-second safety window, even paused.
-      const renew = forceRenew || entry.expiresAt <= Date.now() + 45_000;
-      const source = await this.api.heartbeat({ sessionId: entry.sessionId, renew });
-      if (this.disposed || this.active !== entry || generation !== this.generation) return;
-      if (renew) {
-        if (!source) throw new Error("INVALID_PLAYBACK_SOURCE");
+      // Keep a healthy stream open. Only ask for a new URL for seek/resume or after a media error.
+      const renew = forceRenew || this.recoverSource;
+      let source;
+      try {
+        source = await this.api.heartbeat({ sessionId: entry.sessionId, renew });
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (failureCode(error) !== "PLAYBACK_EXPIRED") throw error;
+        if (this.background) return; // The foreground heartbeat can replace the expired lease.
+        // One replacement attempt; the server still enforces session ownership and stream limits.
+        const replacement = await this.api.authorize({
+          ...entry.target,
+          fileId: entry.version.id,
+          previousId: entry.sessionId,
+        });
+        if (!isCurrent()) {
+          await this.api.end(replacement.sessionId).catch(() => undefined);
+          return;
+        }
+        entry.sessionId = replacement.sessionId;
+        source = { url: replacement.url, expiresIn: replacement.expiresIn };
+      }
+      if (!isCurrent()) return;
+      if (source) {
         this.snapshot();
-        const play = this.state.playing;
-        this.emit({ busy: true });
+        this.recoverSource = false;
+        const play = this.wantsToPlay && !this.state.ended && !this.background;
         this.player.pause();
         Object.assign(entry, source, { expiresAt: Date.now() + source.expiresIn * 1000 });
         await this.load(entry, play);
+      } else if (renew) {
+        throw new Error("INVALID_PLAYBACK_SOURCE");
       }
-      if (this.active === entry && !this.disposed) await this.save();
+      if (isCurrent() && !this.recoverSource) await this.save();
     } catch (error) {
       if (generation === this.generation) this.fail(error);
     } finally {
       if (generation === this.generation) {
         this.heartbeatBusy = false;
         this.emit({ busy: false });
+        // A native range request can fail while an ordinary heartbeat is in flight.
+        if (this.recoverSource) void this.tick();
       }
     }
   }
@@ -311,6 +354,7 @@ export class PlayerSession {
   async toggle() {
     if (!this.active || !this.state.ready || this.state.busy || this.state.error) return;
     if (this.player.playing) {
+      this.wantsToPlay = false;
       this.player.pause();
       await this.save();
       return;
@@ -334,6 +378,7 @@ export class PlayerSession {
       this.emit({ ended: false, position: 0 });
     }
     // A replacement may still await metadata; its sourceLoad callback owns resume.
+    this.wantsToPlay = true;
     if (this.pendingResume) this.pendingResume.play = true;
     else this.player.play();
   }
@@ -405,10 +450,11 @@ export class PlayerSession {
     if (this.disposed) return;
     this.background = background;
     if (background) {
+      this.wantsToPlay = false;
       if (this.pendingResume) this.pendingResume.play = false;
       this.player.pause();
       void this.save();
-    } else void this.tick(); // Explicit retry required if the OS suspended beyond the lease.
+    } else void this.tick();
   }
 
   async stop() {
@@ -417,6 +463,8 @@ export class PlayerSession {
     this.clearLoadTimer();
     const entry = this.active;
     if (!this.disposed) this.snapshot();
+    this.recoverSource = false;
+    this.wantsToPlay = false;
     this.active = null;
     this.pendingResume = null;
     if (!this.disposed) this.player.pause();

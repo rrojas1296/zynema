@@ -13,8 +13,6 @@ const en = {
   seek: "Playback position",
   backTen: "Back 10 seconds",
   forwardTen: "Forward 10 seconds",
-  fullscreen: "Fullscreen",
-  exitFullscreen: "Exit fullscreen",
   settings: "Playback options",
   audio: "Audio",
   subtitles: "Subtitles",
@@ -26,6 +24,9 @@ const en = {
   previous: "Previous episode",
   next: "Next episode",
   episodes: "Episodes",
+  episodeTitle: "Episode {{number}}",
+  nowPlaying: "Now playing",
+  noSeasonEpisodes: "This season has no playable episodes.",
   seasonEpisode: "S{{season}} · E{{episode}}",
   ended: "Playback ended",
   replay: "Replay",
@@ -42,8 +43,6 @@ const en = {
   changed: "The media file changed. Return to details and try again.",
   forbidden: "Playback is not authorized for this session.",
   progressFailed: "Progress could not be saved. Check your connection.",
-  orientationFailed:
-    "The device could not lock landscape. Fullscreen adapts to the current window.",
   optionsUnavailable: "Options are available once the source is ready.",
 };
 const es: typeof en = {
@@ -57,8 +56,6 @@ const es: typeof en = {
   seek: "Posición de reproducción",
   backTen: "Retroceder 10 segundos",
   forwardTen: "Avanzar 10 segundos",
-  fullscreen: "Pantalla completa",
-  exitFullscreen: "Salir de pantalla completa",
   settings: "Opciones de reproducción",
   audio: "Audio",
   subtitles: "Subtítulos",
@@ -70,6 +67,9 @@ const es: typeof en = {
   previous: "Episodio anterior",
   next: "Siguiente episodio",
   episodes: "Episodios",
+  episodeTitle: "Episodio {{number}}",
+  nowPlaying: "En reproducción",
+  noSeasonEpisodes: "Esta temporada no tiene episodios disponibles.",
   seasonEpisode: "T{{season}} · E{{episode}}",
   ended: "Reproducción finalizada",
   replay: "Volver a reproducir",
@@ -86,8 +86,6 @@ const es: typeof en = {
   changed: "El archivo ha cambiado. Vuelve a los detalles e inténtalo de nuevo.",
   forbidden: "Esta sesión no tiene autorización para reproducir.",
   progressFailed: "No se pudo guardar el progreso. Comprueba tu conexión.",
-  orientationFailed:
-    "El dispositivo no pudo fijar landscape. La pantalla completa se adapta a la ventana actual.",
   optionsUnavailable: "Las opciones estarán disponibles cuando la fuente esté lista.",
 };
 const pt: typeof en = {
@@ -101,8 +99,6 @@ const pt: typeof en = {
   seek: "Posição de reprodução",
   backTen: "Voltar 10 segundos",
   forwardTen: "Avançar 10 segundos",
-  fullscreen: "Tela cheia",
-  exitFullscreen: "Sair da tela cheia",
   settings: "Opções de reprodução",
   audio: "Áudio",
   subtitles: "Legendas",
@@ -114,6 +110,9 @@ const pt: typeof en = {
   previous: "Episódio anterior",
   next: "Próximo episódio",
   episodes: "Episódios",
+  episodeTitle: "Episódio {{number}}",
+  nowPlaying: "Em reprodução",
+  noSeasonEpisodes: "Não há episódios disponíveis nesta temporada.",
   seasonEpisode: "T{{season}} · E{{episode}}",
   ended: "Reprodução encerrada",
   replay: "Reproduzir novamente",
@@ -130,8 +129,6 @@ const pt: typeof en = {
   changed: "O arquivo foi alterado. Volte aos detalhes e tente novamente.",
   forbidden: "Esta sessão não tem autorização para reproduzir.",
   progressFailed: "Não foi possível salvar o progresso. Verifique sua conexão.",
-  orientationFailed:
-    "O dispositivo não pôde fixar a orientação horizontal. A tela cheia se adapta à janela atual.",
   optionsUnavailable: "As opções estarão disponíveis quando a fonte estiver pronta.",
 };
 

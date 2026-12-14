@@ -9,6 +9,7 @@ import { Text } from "@/components/ui/text";
 import { useMedia } from "../hooks/use-media";
 import { useCatalogScope } from "../hooks/use-catalog-scope";
 import { CatalogStatus } from "../components/catalog-status";
+import { CatalogSectionHeading } from "../components/catalog-heading";
 import { MediaActions } from "../components/media-actions";
 import { MediaHero } from "../components/media-hero";
 import { MediaHeroArtwork } from "../components/media-hero-artwork";
@@ -53,7 +54,8 @@ export function MediaDetailScreen({ type }: { type: MediaType }) {
     detail.seasons.find((entry) => selection?.mediaId === id && entry.id === selection.seasonId) ??
     defaultSeason ??
     detail.seasons[0];
-  const movieProgress = detail.progress.find((entry) => entry.episodeId === null);
+  const progressByEpisode = new Map(detail.progress.map((entry) => [entry.episodeId, entry]));
+  const movieProgress = progressByEpisode.get(null);
   return (
     <View className="flex-1 bg-background">
       <FlashList
@@ -107,11 +109,17 @@ export function MediaDetailScreen({ type }: { type: MediaType }) {
                 ) : null}
                 <MediaMetadata detail={detail} />
                 {type === "SERIES" ? (
-                  <SeasonPicker
-                    seasons={detail.seasons}
-                    selected={season?.id}
-                    onSelect={(seasonId) => setSelection({ mediaId: id, seasonId })}
-                  />
+                  <View className="gap-2 pt-2">
+                    <CatalogSectionHeading title={t("episodes")} />
+                    <SeasonPicker
+                      seasons={detail.seasons}
+                      selected={season?.id}
+                      onSelect={(seasonId) => setSelection({ mediaId: id, seasonId })}
+                    />
+                    {!season?.episodes.length ? (
+                      <Text className="text-sm text-muted-foreground">{t("unavailable")}</Text>
+                    ) : null}
+                  </View>
                 ) : null}
               </View>
             </SafeAreaView>
@@ -124,7 +132,7 @@ export function MediaDetailScreen({ type }: { type: MediaType }) {
                 episode={item}
                 season={season?.number ?? 0}
                 mediaId={detail.id}
-                progress={detail.progress.find((entry) => entry.episodeId === item.id)}
+                progress={progressByEpisode.get(item.id)}
               />
             </View>
           </SafeAreaView>

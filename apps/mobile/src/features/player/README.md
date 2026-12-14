@@ -45,10 +45,10 @@ no relee una posición atrasada de la respuesta de autorización.
 - La URL se entrega directamente a Expo Video, sin axios/fetch del archivo, blobs,
   descargas completas en JS ni caché persistente. Buffer nativo preferido de 20 s;
   máximo de buffer de 32 MiB en Android, según la API SDK 58.
-- Heartbeat cada ~20 s, también pausado, con renovación al entrar en la ventana de 45 s
-  anterior a `expiresIn`. Al renovar se reemplaza la fuente asíncronamente y se restaura
-  posición una sola vez al recibir metadata de esa URI; también pausa/play, velocidad y
-  elección de pistas compatibles. El seek/play comprueba la vigencia antes de continuar.
+- Heartbeat cada ~20 s en primer plano, también pausado. No reemplaza un stream sano por
+  rutina: play/seek renuevan la URL si le quedan 45 s o menos y un fallo de lectura cerca de
+  la caducidad intenta obtener una fuente nueva. Se restaura la posición local al recibir la
+  metadata de esa URI, junto al estado play/pausa, velocidad y pistas compatibles.
 
 ## Decisiones de implementación
 
@@ -69,14 +69,14 @@ no relee una posición atrasada de la respuesta de autorización.
   tras salir se termina, si su contexto sigue vigente. Cada foco es dueño de un player,
   listeners y timers; se desmontan antes de `release()`. El botón volver no navega dos
   veces si un gesto nativo ya retiró la pantalla durante el cleanup de red.
-- `STREAM_LIMIT`, `PLAYBACK_EXPIRED`, `FILE_CHANGED` y acceso denegado tienen mensajes
-  localizados y reintento explícito. Tras un error de heartbeat se pausa y no se continúa
-  reautorizando en bucle. La carga de metadata tiene timeout de 30 s y requiere retry si falla.
-- Fullscreen **dentro de la pantalla**, ocultando chrome del stack y solicitando landscape.
-  La vista normal se bloquea en vertical; al salir de fullscreen vuelve a vertical y al perder foco se restaura el bloqueo original por plataforma,
-  con una cola para que un lock tardío no gane al restore. No se usa fullscreen nativo:
-  SDK 58 fuerza sus controles nativos y en Android pausa JS, comprometiendo heartbeat,
-  controles propios y autoplay. El botón atrás Android sale primero del fullscreen.
+- Ante `PLAYBACK_EXPIRED`, el reproductor intenta una sola reautorización automática con
+  `previousId`, conservando posición y estado play/pausa. Si falla, muestra el error y ofrece
+  reintento manual; no reautoriza en bucle ni omite el límite de streams. La carga de metadata
+  tiene timeout de 30 s y permite reintentar si falla.
+- La ruta del reproductor abre directamente a pantalla completa, con orientación horizontal
+  y sin barras del sistema. Atrás regresa a la pantalla anterior, cuya orientación gestiona
+  el stack. No se usa el fullscreen nativo de Expo Video: conserva los controles propios,
+  el diálogo de episodios, el heartbeat y autoplay en la misma pantalla.
 - Controles propios accesibles de al menos 44 px: play/pause, slider con preview y seek al
   soltar, ±10 s, tiempos, buffering, ocultación a los 4 s, opciones, retry, replay y siblings.
   Fondo y texto del overlay mantienen contraste incluso con el tema claro de la app.
@@ -89,7 +89,8 @@ no relee una posición atrasada de la respuesta de autorización.
   La preferencia de calidad selecciona una versión real hasta la altura solicitada (o la menor disponible); auto respeta el orden del backend. No se promete compatibilidad
   de códecs por adivinar a partir de MIME. Si el dispositivo no puede decodificarla,
   se muestra el error y se puede seleccionar otra versión real.
-- Siblings y listado cruzan temporadas según los detalles disponibles del backend.
+- Anterior y siguiente cruzan temporadas. El diálogo muestra una temporada a la vez y abre
+  en la del episodio actual, que distingue con una miniatura y un indicador de reproducción.
   Autoplay respeta `settings.autoplay`, cuenta 10 s y se puede cancelar. No navega en
   background; la reproducción en background está desactivada y no se reanuda sola al volver.
 - `i18n.ts` contiene recursos ES/EN/PT e instancia propia de i18next, sin modificar ni
@@ -113,8 +114,9 @@ react-i18next/i18next, Slider instalado y Expo Router (parámetros, navegación 
 ## Verificación y limitaciones
 
 Ver `../../../../docs/verification/player/RESULTS.md` para los checks históricos de la feature y `apps/mobile/IMPLEMENTATION.md` para la validación global posterior a la integración.
-No se ejecutaron tests, app, dev servers, emuladores, builds ni pruebas visuales: restricción
-explícita de la tarea. Los checks son estáticos; no implican una prueba de reproducción nativa.
+Desde la raíz, `node --test apps/mobile/tests/player-session.test.mjs` verifica la renovación
+bajo demanda y la recuperación de sesión con un reproductor simulado. No sustituye una prueba
+real de reproducción nativa.
 
 Queda para validación de integración autorizada por el coordinador: reproducción de un
 archivo local con rangos y otro S3 durante más de 5 minutos, renovación pausada/en play,
@@ -124,8 +126,9 @@ No son bloqueos de implementación ni se iniciaron esperas externas.
 
 Limitaciones nativas conocidas: los códecs y pistas embebidas dependen del SO/dispositivo;
 no se generan subtítulos ni fuentes que el backend no entregue. El SO puede ignorar el
-bloqueo de orientación en ventanas redimensionables/iOS 27; se adapta la vista y se muestra
-fallo si la API rechaza la solicitud. Web usa la vista de pantalla completa de la app, no
-fullscreen del navegador. Una suspensión de más de 75 s puede caducar la sesión; se requiere
-retry para recuperar posición. Cierre forzado del proceso/sin red solo permite el último
-progreso confirmado y cierre best-effort (o caducidad del lease).
+bloqueo de orientación en ventanas redimensionables; el reproductor se adapta al área
+visible en ese caso. Web usa la vista de pantalla completa de la app, no
+fullscreen del navegador. Si una suspensión caduca la sesión, la app intenta recuperarla al
+volver y conserva la pausa, sin pedir un reintento si la recuperación tiene éxito. Cierre
+forzado del proceso/sin red solo permite el último progreso confirmado y cierre best-effort
+(o caducidad del lease).

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Heart, Play } from "lucide-react-native";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ export function MediaActions({
 }) {
   const { t } = useCatalogTranslation();
   const { colors } = useTheme();
-  const favorite = useSetFavorite();
+  const favorite = useSetFavorite(detail.type, detail.id);
   const target = playbackTarget(detail);
   const playbackLabel = target?.resuming ? t(compact ? "resumePlayback" : "resume") : t("play");
   const favoriteLabel = t(detail.favorite ? "removeFavorite" : "addFavorite");
@@ -50,10 +50,11 @@ export function MediaActions({
           variant={compact ? "outline" : "secondary"}
           size={compact ? "icon" : "default"}
           className={compact ? "rounded-full bg-transparent" : undefined}
-          disabled={favorite.isPending}
           accessibilityLabel={favoriteLabel}
-          accessibilityState={{ selected: detail.favorite, disabled: favorite.isPending }}
-          onPress={() => favorite.mutate({ mediaId: detail.id, favorite: !detail.favorite })}
+          {...(Platform.OS === "web"
+            ? { "aria-pressed": detail.favorite, "aria-disabled": favorite.isSaving || undefined }
+            : { accessibilityState: { selected: detail.favorite, disabled: favorite.isSaving } })}
+          onPress={() => favorite.setFavorite(!detail.favorite)}
         >
           {compact ? (
             <Heart
@@ -67,7 +68,7 @@ export function MediaActions({
           )}
         </Button>
       </View>
-      {favorite.isError ? (
+      {favorite.error ? (
         <Text accessibilityRole="alert" className="text-destructive">
           {t("favoriteError")}
         </Text>

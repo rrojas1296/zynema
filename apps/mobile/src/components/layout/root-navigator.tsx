@@ -62,7 +62,10 @@ export function RootNavigator() {
         <Stack.Screen
           name="player/[id]"
           options={{
-            orientation: "all",
+            orientation: "landscape",
+            statusBarHidden: true,
+            navigationBarHidden: true,
+            contentStyle: { backgroundColor: "#000" },
             gestureEnabled: false,
             animation: "fade",
             presentation: "fullScreenModal",

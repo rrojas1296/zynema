@@ -1,6 +1,18 @@
 import { useAuthStore } from "@/stores/auth-store";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CatalogQuery, Locale, MediaType } from "@/features/catalog/types/catalog.types";
+import {
+  keepPreviousData,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type {
+  CatalogQuery,
+  Details,
+  Locale,
+  MediaType,
+} from "@/features/catalog/types/catalog.types";
+import type { HttpResponse } from "@/types/http.types";
 import {
   fetchCatalogService,
   fetchFavoritesService,
@@ -58,14 +70,62 @@ export function useFetchFavorites(profileId: string, locale: Locale, page: numbe
   });
 }
 
-export function useSetFavorite() {
+export function useSetFavorite(type: MediaType, mediaId: string) {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: setFavoriteService,
-    onSuccess: async () => {
-      await Promise.all(
-        ["home", "favorites", "media"].map((key) => client.invalidateQueries({ queryKey: [key] })),
-      );
+  const profileId = useAuthStore((state) => state.profileId);
+  const revision = useAuthStore((state) => state.revision);
+  const isCurrent = () => {
+    const auth = useAuthStore.getState();
+    return Boolean(profileId && auth.profileId === profileId && auth.revision === revision);
+  };
+  const filter = {
+    queryKey: ["media", type, mediaId],
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[4] === profileId,
+  };
+  const mutationKey = ["set-favorite", profileId, mediaId, revision] as const;
+  const isSaving = useIsMutating({ mutationKey, exact: true }) > 0;
+  const patch = (favorite: boolean) => {
+    client.setQueriesData<HttpResponse<Details>>(
+      filter,
+      (result) => result && { ...result, data: { ...result.data, favorite } },
+    );
+  };
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: (favorite: boolean) => {
+      if (!profileId || !isCurrent()) throw new Error("CATALOG_SCOPE_CHANGED");
+      return setFavoriteService({ mediaId, profileId, favorite });
+    },
+    onMutate: async (favorite) => {
+      await client.cancelQueries(filter);
+      if (!isCurrent()) return;
+      const previous = client.getQueriesData<HttpResponse<Details>>(filter);
+      patch(favorite);
+      return previous;
+    },
+    onError: (_error, favorite, previous) => {
+      if (!isCurrent()) return;
+      for (const [key, snapshot] of previous ?? []) {
+        if (!snapshot) continue;
+        client.setQueryData<HttpResponse<Details>>(key, (result) =>
+          result?.data.favorite === favorite
+            ? { ...result, data: { ...result.data, favorite: snapshot.data.favorite } }
+            : result,
+        );
+      }
+    },
+    onSuccess: ({ data }) => {
+      if (!isCurrent()) return;
+      patch(data.favorite);
+      void client.invalidateQueries({ queryKey: ["home", profileId] });
+      void client.invalidateQueries({ queryKey: ["favorites", profileId] });
     },
   });
+  return {
+    error: mutation.error,
+    isSaving,
+    setFavorite(next: boolean) {
+      if (isCurrent() && !client.isMutating({ mutationKey, exact: true })) mutation.mutate(next);
+    },
+  };
 }

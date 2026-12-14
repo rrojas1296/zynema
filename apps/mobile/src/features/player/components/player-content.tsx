@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import Slider from "@react-native-community/slider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, Stack, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { VideoView } from "expo-video";
 import {
   ArrowLeft,
-  Maximize,
-  Minimize,
   Pause,
   Play,
   RotateCcw,
@@ -18,6 +16,7 @@ import {
 } from "lucide-react-native";
 import { PlayerAction as Action } from "./player-action";
 import { PlayerFeedback } from "./player-feedback";
+import { PlayerEpisodeDialog } from "./player-episode-dialog";
 import { PlayerOptions } from "./player-options";
 import { Text } from "@/components/ui/text";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -26,15 +25,20 @@ import { usePreferredTracks } from "../hooks/use-preferred-tracks";
 import { usePlayerTranslation } from "../i18n";
 import { usePlaybackQueries } from "../hooks/use-playback-requests";
 import { usePlayerSession } from "../hooks/use-player-session";
-import { usePlayerOrientation } from "../hooks/use-player-orientation";
 import { useAutoplayCountdown } from "../hooks/use-autoplay-countdown";
 import type {
   PlaybackTarget,
   PlayerContext,
   PlayerEpisode,
+  PlayerSeason,
   VideoVersion,
 } from "../types/playback.types";
 import { failureCode, formatTime, preferredVersion } from "../utils/playback";
+
+const noSeasons: PlayerSeason[] = [];
+const styles = StyleSheet.create({
+  video: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+});
 
 function back() {
   if (router.canGoBack()) router.back();
@@ -60,7 +64,6 @@ export function PlayerContent({
   const { versions, series } = usePlaybackQueries(context, target, mediaId, locale);
   const { player, session, state } = usePlayerSession(context);
   usePreferredTracks(session, state, preferences.data);
-  const { fullscreen, orientationError, setFullscreen } = usePlayerOrientation();
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(true);
   const [interaction, setInteraction] = useState(0);
@@ -80,13 +83,15 @@ export function PlayerContent({
     }, []),
   );
   const automaticAttempt = useRef<{ session: typeof session; key: string } | null>(null);
-  const episodes =
-    series.data?.seasons.flatMap((season) =>
-      season.episodes.map((episode) => ({
-        ...episode,
-        season: season.number,
-      })),
-    ) ?? [];
+  const seasons = series.data?.seasons ?? noSeasons;
+  const episodes = useMemo(
+    () =>
+      seasons.flatMap((season) =>
+        season.episodes.map((episode) => ({ ...episode, season: season.number })),
+      ),
+    [seasons],
+  );
+  const seriesTitle = series.data?.title ?? title ?? "Zynema";
   const index = episodes.findIndex((episode) => episode.id === target.id);
   const current = episodes[index];
   const previous = index > 0 ? episodes[index - 1] : undefined;
@@ -98,27 +103,29 @@ export function PlayerContent({
     state.active?.target.id === target.id && state.active.target.kind === target.kind;
   const ready = currentSource && state.ready && !state.busy && !state.error && !leaving;
 
-  function wake() {
+  const wake = useCallback(() => {
     setVisible(true);
     setInteraction((value) => value + 1);
-  }
-  async function navigateEpisode(episode: PlayerEpisode) {
-    if (leaving) return;
-    setLeaving(true);
+  }, []);
+  const closeMenu = useCallback(() => {
     setMenu(null);
-    // Retire the current lease before the next screen authorizes: accounts may allow only one stream.
-    await session?.stop();
-    if (session?.isDisposed()) return;
-    router.replace({
-      pathname: "/player/[id]",
-      params: {
-        id: episode.id,
-        kind: "episode",
-        mediaId,
-        title: series.data?.title ?? title ?? "",
-      },
-    });
-  }
+    wake();
+  }, [wake]);
+  const navigateEpisode = useCallback(
+    async (episode: PlayerEpisode) => {
+      if (leaving) return;
+      setLeaving(true);
+      setMenu(null);
+      // Retire the current lease before the next screen authorizes: accounts may allow only one stream.
+      await session?.stop();
+      if (session?.isDisposed()) return;
+      router.replace({
+        pathname: "/player/[id]",
+        params: { id: episode.id, kind: "episode", mediaId, title: seriesTitle },
+      });
+    },
+    [leaving, mediaId, seriesTitle, session],
+  );
   const countdown = useAutoplayCountdown(
     state.ended && Boolean(currentSource),
     autoplay && Boolean(next) && !state.error && !leaving,
@@ -166,17 +173,6 @@ export function PlayerContent({
     const timer = setTimeout(() => setVisible(false), 4_000);
     return () => clearTimeout(timer);
   }, [visible, state.playing, state.ended, state.error, state.busy, menu, scrubbing, interaction]);
-
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        if (!fullscreen) return false;
-        setFullscreen(false);
-        return true;
-      });
-      return () => subscription.remove();
-    }, [fullscreen, setFullscreen]),
-  );
 
   async function leave() {
     if (leaving) return;
@@ -235,18 +231,10 @@ export function PlayerContent({
 
   return (
     <View className="flex-1 bg-black">
-      <Stack.Screen
-        options={{
-          headerShown: false,
-          statusBarHidden: fullscreen,
-          navigationBarHidden: fullscreen,
-          contentStyle: { backgroundColor: "#000" },
-        }}
-      />
       {player ? (
         <VideoView
           player={player}
-          style={StyleSheet.absoluteFill}
+          style={styles.video}
           contentFit="contain"
           nativeControls={false}
           fullscreenOptions={{ enable: false }}
@@ -288,7 +276,7 @@ export function PlayerContent({
             </Action>
             <View className="flex-1">
               <Text numberOfLines={1} className="text-lg font-semibold text-white">
-                {series.data?.title ?? title ?? "Zynema"}
+                {seriesTitle}
               </Text>
               {current ? (
                 <Text numberOfLines={1} className="text-sm text-[#a3a3a3]">
@@ -390,9 +378,6 @@ export function PlayerContent({
                 {t("progressFailed")}
               </Text>
             ) : null}
-            {orientationError ? (
-              <Text className="px-2 text-xs text-white">{t("orientationFailed")}</Text>
-            ) : null}
             <View className="flex-row items-center gap-2">
               <Slider
                 style={{ flex: 1, height: 48 }}
@@ -451,6 +436,7 @@ export function PlayerContent({
                     </Action>
                     <Action
                       label={t("episodes")}
+                      disabled={!seasons.length || leaving}
                       onPress={() => {
                         wake();
                         setMenu("episodes");
@@ -469,39 +455,29 @@ export function PlayerContent({
                 >
                   <Settings2 size={24} color="white" />
                 </Action>
-                <Action
-                  label={t(fullscreen ? "exitFullscreen" : "fullscreen")}
-                  onPress={() => {
-                    wake();
-                    setFullscreen(!fullscreen);
-                  }}
-                >
-                  {fullscreen ? (
-                    <Minimize size={24} color="white" />
-                  ) : (
-                    <Maximize size={24} color="white" />
-                  )}
-                </Action>
               </View>
             </View>
           </View>
         </View>
       ) : null}
+      {menu === "episodes" && player ? (
+        <PlayerEpisodeDialog
+          title={seriesTitle}
+          seasons={seasons}
+          targetId={target.id}
+          disabled={state.busy || leaving}
+          onClose={closeMenu}
+          onEpisode={navigateEpisode}
+        />
+      ) : null}
       <PlayerOptions
-        menu={menu}
-        enabled={Boolean(player)}
+        visible={menu === "options" && Boolean(player)}
         ready={Boolean(ready)}
         leaving={leaving}
-        targetId={target.id}
         state={state}
         session={session}
-        episodes={episodes}
         versions={candidates}
-        onClose={() => {
-          setMenu(null);
-          wake();
-        }}
-        onEpisode={navigateEpisode}
+        onClose={closeMenu}
         onVersion={selectVersion}
       />
     </View>

@@ -18,7 +18,7 @@ export function MediaActions({
 }) {
   const { t } = useTranslation();
   const profileId = useAuthStore((state) => state.profileId);
-  const favorite = useSetFavorite();
+  const favorite = useSetFavorite(detail.type, detail.id);
   const episodes = detail.seasons.flatMap((season) => season.episodes);
   const pending = detail.progress.find((entry) => !entry.completed && entry.position > 0);
   const completed = new Set(
@@ -60,11 +60,9 @@ export function MediaActions({
           variant="outline"
           className="h-12 rounded-md border-white/30 bg-white/10 px-5 text-white backdrop-blur-sm hover:bg-white/20 hover:text-white sm:h-13"
           aria-pressed={detail.favorite}
-          disabled={favorite.isPending || !profileId}
-          onClick={() => {
-            if (profileId)
-              favorite.mutate({ mediaId: detail.id, profileId, favorite: !detail.favorite });
-          }}
+          disabled={!profileId}
+          aria-disabled={favorite.isSaving || undefined}
+          onClick={() => favorite.setFavorite(!detail.favorite)}
         >
           {detail.favorite ? <Check aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
           {t(detail.favorite ? "catalog.removeFavorite" : "catalog.addFavorite")}

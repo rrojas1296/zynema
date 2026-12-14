@@ -11,6 +11,15 @@ export function mediaDetailsHref(media: Pick<MediaCard, "type" | "id">): Href {
 export function openMedia(media: Pick<MediaCard, "type" | "id">) {
   router.push(mediaDetailsHref(media));
 }
+export function playbackHref(
+  kind: "movie" | "episode",
+  id: string,
+  mediaId: string,
+  title: string,
+): Href {
+  return { pathname: "/player/[id]", params: { id, kind, mediaId, title } };
+}
+
 export function playMedia(kind: "movie" | "episode", id: string, mediaId: string, title: string) {
-  router.push({ pathname: "/player/[id]", params: { id, kind, mediaId, title } });
+  router.push(playbackHref(kind, id, mediaId, title));
 }

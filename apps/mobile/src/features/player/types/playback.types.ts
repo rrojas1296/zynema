@@ -37,9 +37,14 @@ export interface PlayerEpisode {
   title: string;
   still: string | null;
 }
+export interface PlayerSeason {
+  id: string;
+  number: number;
+  episodes: PlayerEpisode[];
+}
 export interface SeriesDetails {
   title: string;
-  seasons: { id: string; number: number; episodes: PlayerEpisode[] }[];
+  seasons: PlayerSeason[];
 }
 export interface PlayerContext {
   serverId: string;
