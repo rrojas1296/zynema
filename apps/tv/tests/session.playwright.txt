@@ -1,0 +1,141 @@
+async (page) => {
+  const origin = "https://tv-session.zynema.invalid";
+  const account = { id: "account-tv", name: "Ada", mustChangePassword: false };
+  let serverId = "server-tv";
+  let tokenCounter = 0;
+  let validRefresh = "";
+  let loginCount = 0;
+  let refreshCount = 0;
+  let offline = false;
+  let preferencesUnavailable = true;
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const issue = () => {
+    tokenCounter += 1;
+    validRefresh = `tv-test-refresh-${tokenCounter}`;
+    return { account, refreshToken: validRefresh, accessToken: `tv-test-access-${tokenCounter}` };
+  };
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  await page.route(`${origin}/api/**`, async (route) => {
+    const request = route.request();
+    const endpoint = new URL(request.url()).pathname.slice(4);
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "Authorization, Content-Type" };
+    const json = (data, status = 200, message = "OK") => route.fulfill({ status, json: { data, message }, headers });
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (offline) return json(null, 503, "OFFLINE");
+    switch (endpoint) {
+      case "/health": return json({ healthy: true });
+      case "/setup/status": return json({ configured: true });
+      case "/server/info": return json({ id: serverId, name: "Servidor TV", product: "Zynema", apiVersion: 1 });
+      case "/auth/login": loginCount++; return json(issue());
+      case "/auth/refresh": {
+        refreshCount++;
+        if (request.postDataJSON().refreshToken !== validRefresh) return json(null, 401, "UNAUTHORIZED");
+        return json(issue());
+      }
+      case "/auth/logout": validRefresh = ""; return route.fulfill({ status: 204, headers });
+      case "/account/preferences":
+        return preferencesUnavailable
+          ? json(null, 503, "OFFLINE")
+          : json({ locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false });
+      case "/profiles": return json([{ id: "profile-tv", name: "Ada", avatar: null }]);
+      case "/home": return json({ featured: [], sections: [] });
+      default: return json(null, 404);
+    }
+  });
+
+  async function login(remember = true) {
+    await page.getByLabel("Correo electrónico").fill("ada@example.com");
+    await page.getByLabel("Contraseña", { exact: true }).fill("contraseña-de-prueba");
+    const rememberOption = page.getByRole("checkbox", { name: "Mantener sesión en este televisor" });
+    if (await rememberOption.isEnabled()) await rememberOption.setChecked(remember);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("heading", { name: "¿Quién está viendo?" }).waitFor();
+  }
+  async function connect() {
+    await page.getByLabel("Dirección del servidor").fill(origin);
+    await page.getByRole("button", { name: "Conectar", exact: true }).click();
+    await page.getByRole("heading", { name: "Inicia sesión" }).waitFor();
+  }
+  async function checkRecord(present) {
+    const stored = await page.evaluate(() => new Promise((resolve, reject) => {
+      const open = indexedDB.open("zynema-tv-session", 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        if (!db.objectStoreNames.contains("credentials")) { db.close(); resolve(null); return; }
+        const tx = db.transaction("credentials", "readonly");
+        const get = tx.objectStore("credentials").get("active");
+        get.onsuccess = () => {
+          const row = get.result;
+          resolve(row ? { ciphertext: row.encrypted instanceof ArrayBuffer, extractable: row.key.extractable, json: JSON.stringify(row) } : null);
+        };
+        get.onerror = () => reject(get.error);
+        tx.oncomplete = () => db.close();
+      };
+    }));
+    if (present) {
+      check(stored?.ciphertext && stored.extractable === false, "No se guardó el refresh cifrado con una clave no extraíble");
+      check(!stored.json.includes("tv-test-refresh-") && !stored.json.includes("tv-test-access-"), "Se guardaron tokens en claro");
+    } else check(stored === null, "Quedó una sesión persistida que debía haberse eliminado");
+    check(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("tv-test-"), "Se guardaron tokens en localStorage");
+  }
+  async function restore() {
+    await page.reload();
+    await page.getByRole("heading", { name: "¿Quién está viendo?" }).waitFor();
+  }
+
+  await page.goto("http://127.0.0.1:4173/");
+  await connect();
+  await login();
+  await checkRecord(true);
+  await restore();
+  await restore();
+  check(refreshCount === 2 && loginCount === 1, "No se usó el refresh rotado al volver a abrir");
+  offline = true;
+  await page.reload();
+  await page.getByRole("heading", { name: "No pudimos restaurar tu sesión" }).waitFor();
+  await checkRecord(true);
+  offline = false;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await page.getByRole("heading", { name: "¿Quién está viendo?" }).waitFor();
+  check(refreshCount === 3, "No se recuperó la sesión después de un fallo temporal");
+  validRefresh = "revoked-by-server";
+  await page.reload();
+  await page.getByRole("heading", { name: "Inicia sesión" }).waitFor();
+  await checkRecord(false);
+
+  await login();
+  serverId = "replacement-tv";
+  await page.reload();
+  await page.getByRole("heading", { name: "Inicia sesión" }).waitFor();
+  check(refreshCount === 4, "Se envió un token a una instalación diferente en la misma URL");
+  await checkRecord(false);
+
+  await login();
+  await page.getByRole("button", { name: "Ada", exact: true }).click();
+  await page.getByRole("button", { name: "Configuración", exact: true }).click();
+  await page.getByText("No se pudieron cargar las preferencias.", { exact: true }).waitFor();
+  preferencesUnavailable = false;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await page.getByRole("button", { name: "Guardar", exact: true }).waitFor();
+  offline = true;
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.getByRole("dialog", { name: "Cerrar sesión" }).getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.getByRole("heading", { name: "Inicia sesión" }).waitFor();
+  await checkRecord(false);
+  offline = false;
+  await login(false);
+  await checkRecord(false);
+  await page.reload();
+  await page.getByRole("heading", { name: "Conecta tu servidor" }).waitFor();
+  await page.addInitScript(() => Object.defineProperty(globalThis, "indexedDB", { value: undefined, configurable: true }));
+  await page.reload();
+  await connect();
+  check(await page.getByRole("checkbox", { name: "Mantener sesión en este televisor" }).isDisabled(), "La persistencia no se desactivó cuando IndexedDB no estaba disponible");
+  await login();
+  await page.reload();
+  await page.getByRole("heading", { name: "Conecta tu servidor" }).waitFor();
+  check(refreshCount === 4 && errors.length === 0, `Se restauró una sesión descartada o hubo errores: ${errors.join("; ")}`);
+  return { status: "ok", loginCount, refreshCount };
+}

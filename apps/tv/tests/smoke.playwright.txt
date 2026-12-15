@@ -1,0 +1,396 @@
+async (page) => {
+  // Run with playwright-cli run-code. Requests are intercepted; no real server or account is used.
+  const base = "https://tv-test.zynema.invalid";
+  const streaming = "https://video-test.zynema.invalid/movie.mp4";
+  const card = {
+    id: "movie-one",
+    title: "Órbita",
+    type: "MOVIE",
+    year: 2025,
+    overview: "Una aventura espacial.",
+    poster: null,
+    backdrop: null,
+    rating: null,
+  };
+  const detail = { ...card, favorite: false, progress: [], genres: [], seasons: [], related: [] };
+  const series = { ...card, id: "series-one", title: "Horizonte", type: "SERIES" };
+  const episodes = [1, 2, 3].map((number) => ({ id: `episode-${number}`, number, title: `Episodio ${number}`, still: null, overview: "" }));
+  const seriesDetail = { ...detail, ...series, seasons: [{ id: "season-one", number: 1, episodes: episodes.slice(0, 2) }, { id: "season-two", number: 2, episodes: episodes.slice(2) }] };
+  const account = { id: "account-one", name: "Ada", mustChangePassword: false };
+  const calls = [];
+  const credentials = [];
+  let expired = false;
+  let rejectPreferenceWrite = true;
+  let preferences = { locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false };
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(`${streaming}*`, async (route) => {
+    credentials.push(route.request().headers().authorization);
+    await route.fulfill({ path: "/tmp/zynema-tv-test.mp4", contentType: "video/mp4" });
+  });
+  await page.route(`${base}/api/**`, async (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    const name = pathname.slice(4);
+    const method = request.method();
+    const cors = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type",
+    };
+    if (method === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    const auth = request.headers().authorization;
+    calls.push({
+      name,
+      method,
+      auth,
+      body: request.postDataJSON(),
+      query: searchParams.toString(),
+    });
+    const json = (data, status = 200) =>
+      route.fulfill({
+        status,
+        json: { data, message: status === 401 ? "UNAUTHORIZED" : "OK" },
+        headers: cors,
+      });
+    const empty = () => route.fulfill({ status: 204, headers: cors });
+    switch (name) {
+      case "/health":
+        return json({ healthy: true });
+      case "/server/info":
+        return json({
+          id: "server-one",
+          name: "Zynema de prueba",
+          product: "Zynema",
+          apiVersion: 1,
+        });
+      case "/setup/status":
+        return json({ configured: true });
+      case "/auth/login":
+        return json({ account, accessToken: "test-old", refreshToken: "test-refresh" });
+      case "/auth/refresh":
+        return json({ account, accessToken: "test-new", refreshToken: "test-rotated" });
+      case "/account/preferences":
+        if (method === "PUT" && rejectPreferenceWrite) {
+          rejectPreferenceWrite = false;
+          return json(null, 503);
+        }
+        if (method === "PUT") preferences = request.postDataJSON();
+        return json(preferences);
+      case "/profiles":
+        return json(method === "POST" ? { id: "profile-three", name: request.postDataJSON().name, avatar: null } : [
+          { id: "profile-one", name: "Ada", avatar: null },
+          { id: "profile-two", name: "Grace", avatar: null },
+        ]);
+      case "/home": {
+        if (!expired) {
+          expired = true;
+          return json(null, 401);
+        }
+        return json({
+          featured: [card],
+          sections: [{ id: "resume", type: "resume", items: [{ ...card, progress: 0.2 }] }],
+        });
+      }
+      case "/movies/movie-one":
+        return json(detail);
+      case "/series":
+        return json({ items: [series], page: 1, totalPages: 1 });
+      case "/series/series-one":
+        return json(seriesDetail);
+      case "/search":
+        return json({ items: [card], page: 1, totalPages: 1 });
+      case "/favorites":
+        return method === "PUT"
+          ? json({ favorite: true })
+          : json({ items: [card], page: 1, totalPages: 1 });
+      case "/playback/versions":
+        return json([
+          { id: "file-one", mimeType: "video/mp4", height: 1080, codec: "h264" },
+          ...(searchParams.get("kind") === "movie" ? [{ id: "file-hd", mimeType: "video/mp4", height: 720, codec: "h264" }] : []),
+        ]);
+      case "/playback":
+        return json({ sessionId: "lease-one", url: streaming, expiresIn: 10, position: 2 });
+      case "/playback/progress":
+      case "/playback/end":
+      case "/auth/logout":
+        return empty();
+      case "/playback/heartbeat":
+        return json({ url: `${streaming}?renewed=1`, expiresIn: 300 });
+      default:
+        return json(null, 404);
+    }
+  });
+  const focused = async (key) => {
+    await page.waitForFunction(
+      (id) => document.activeElement?.getAttribute("data-focus") === id,
+      key,
+    );
+  };
+  const check = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("http://127.0.0.1:4173/");
+  await page.evaluate(() => localStorage.setItem("zynema.tv.theme.v1", "light"));
+  await page.reload();
+  await focused("server-input");
+  await page.getByLabel("Dirección del servidor").fill(base);
+  await page.keyboard.press("ArrowDown");
+  await focused("submit");
+  await page.keyboard.press("Enter");
+  await focused("email");
+  await page.getByLabel("Correo electrónico").fill("ada@example.com");
+  await page.getByLabel("Contraseña", { exact: true }).fill("contraseña-de-prueba");
+  await page.keyboard.press("ArrowDown");
+  await focused("remember-session");
+  await page.keyboard.press("ArrowDown");
+  await focused("submit");
+  await page.keyboard.press("Enter");
+  await focused("profile:profile-one");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), "El selector desborda horizontalmente a 720p");
+  await page.keyboard.press("ArrowRight");
+  await focused("profile:profile-two");
+  await page.keyboard.press("ArrowRight");
+  await focused("create-profile");
+  await page.keyboard.press("Enter");
+  await focused("profile-name");
+  await page.keyboard.press("Escape");
+  await focused("create-profile");
+  await page.keyboard.press("ArrowLeft");
+  await focused("profile:profile-two");
+  await page.keyboard.press("ArrowLeft");
+  await focused("profile:profile-one");
+  await page.keyboard.press("Enter");
+  await focused("hero-details");
+  await page.locator('[data-focus="nav:settings"]').click();
+  await focused("locale:es");
+  check(await page.locator('[data-focus^="theme:"]').count() === 0, "El selector de tema sigue visible");
+  check(await page.getByRole("group", { name: "Calidad preferida" }).count() === 0, "El selector de calidad sigue visible");
+  check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme === "dark"), "Se siguió usando el tema guardado anteriormente");
+  for (const [width, height] of [[1280, 720], [800, 600], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.locator("main").evaluate((main) => main.scrollWidth === main.clientWidth), `Configuración desborda a ${width} × ${height}`);
+    const option = await page.locator('label:has([data-focus="subtitles:off"])').boundingBox();
+    check(option.height >= 48 && option.width >= 48, `Las opciones son demasiado pequeñas a ${width} × ${height}`);
+  }
+  await page.keyboard.press("ArrowRight");
+  await focused("locale:en");
+  await page.keyboard.press("ArrowDown");
+  await focused("metadata:en");
+  await page.locator('[data-focus="metadata:pt"]').check();
+  await page.locator('[data-focus="audio:en"]').check();
+  await page.locator('[data-focus="subtitles:pt"]').check();
+  await page.locator('[data-focus="subtitles:pt"]').focus();
+  await page.keyboard.press("ArrowDown");
+  await focused("settings-autoplay");
+  await page.keyboard.press("Enter");
+  check(await page.locator('[data-focus="settings-autoplay"]').isChecked(), "OK no activó la reproducción automática");
+  await page.keyboard.press("ArrowDown");
+  await focused("settings-save");
+  await page.keyboard.press("Enter");
+  await page.getByText("No se pudieron guardar las preferencias.", { exact: true }).waitFor();
+  check(preferences.locale === "es", "Se aplicó una preferencia que el servidor rechazó");
+  await focused("settings-save");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  await page.getByRole("navigation", { name: "Main menu" }).waitFor();
+  await page.getByText("Preferences saved.", { exact: true }).waitFor();
+  check(preferences.locale === "en" && preferences.metadataLocale === "pt" && preferences.audio === "en" && preferences.subtitles === "pt" && preferences.autoplay, "No se sincronizaron todas las preferencias");
+  check(preferences.quality === "1080", "Guardar desde TV cambió la calidad de la cuenta");
+  await page.locator('[data-focus="locale:es"]').check();
+  await page.locator('[data-focus="settings-save"]').click();
+  await page.getByRole("heading", { name: "Configuración", exact: true }).waitFor();
+  await page.locator('[data-focus="settings-profile"]').click();
+  await focused("profile:profile-one");
+  await page.getByText("Actual", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await focused("settings-profile");
+  await page.keyboard.press("Escape");
+  await focused("nav:settings");
+  await page.locator('[data-focus="hero-details"]').focus();
+  const primary = await page
+    .locator('[data-focus="hero-details"]')
+    .evaluate((button) => getComputedStyle(button).backgroundColor);
+  check(primary === "rgb(116, 7, 240)", `Color de marca inesperado: ${primary}`);
+  await page.keyboard.press("ArrowDown");
+  await focused("resume:movie-one");
+  await page.keyboard.press("Enter");
+  await focused("play");
+  await page.keyboard.press("ArrowRight");
+  await focused("favorite");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-pressed") === "true");
+  await page.keyboard.press("Escape");
+  await focused("resume:movie-one");
+  await page.keyboard.press("Enter");
+  await focused("play");
+  await page.keyboard.press("Enter");
+  await focused("player-toggle");
+  await page.getByRole("heading", { name: "Órbita", exact: true }).waitFor();
+  check(await page.locator('[data-focus="player-episodes"]').count() === 0, "Una película mostró controles de episodios");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.locator("[data-player]").evaluate((player) => player.scrollWidth === player.clientWidth), `El reproductor desborda a ${width}×${height}`);
+  }
+  await page.keyboard.press("ArrowDown");
+  await focused("player-seek");
+  await page.keyboard.press("ArrowDown");
+  await focused("player-options");
+  await page.keyboard.press("Enter");
+  const options = page.getByRole("dialog", { name: "Opciones de reproducción" });
+  await options.waitFor();
+  check(await options.locator('[data-focus="player-version:file-hd"]').getAttribute("aria-pressed") === "true", "Opciones no marca la versión 720p");
+  await options.getByRole("button", { name: "1.25×", exact: true }).click();
+  check(await page.locator("video").evaluate((video) => video.playbackRate) === 1.25, "No se cambió la velocidad");
+  await options.getByRole("button", { name: "1×", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await focused("player-options");
+  await page.locator("video").evaluate((video) => {
+    video.addTextTrack("subtitles", "Español", "es").mode = "showing";
+    video.addTextTrack("subtitles", "Português", "pt-BR");
+  });
+  await page.waitForFunction(() => {
+    const tracks = document.querySelector("video")?.textTracks;
+    return tracks?.[0]?.mode === "disabled" && tracks?.[1]?.mode === "showing";
+  });
+  await page.getByRole("button", { name: "+10 s", exact: true }).click();
+  await page.waitForFunction(() =>
+    document.querySelector("video")?.currentSrc.endsWith("?renewed=1"),
+  );
+  await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) > 10);
+  await page.getByRole("heading", { name: "Terminaste la película" }).waitFor();
+  await focused("player-replay");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => { const video = document.querySelector("video"); return video && video.currentTime < 2 && !video.paused; });
+  await page.locator('[data-focus="player-toggle"]').focus();
+  await focused("player-show-controls");
+  check(await page.locator('[data-focus="player-seek"]').count() === 0, "Los controles no se ocultaron durante la reproducción");
+  await page.keyboard.press("Enter");
+  await focused("player-toggle");
+  await page.keyboard.press("Escape");
+  await focused("play");
+  await page.getByRole("button", { name: "Series", exact: true }).click();
+  await page.getByRole("button", { name: "Horizonte 2025" }).click();
+  await focused("play");
+  await page.keyboard.press("Enter");
+  await focused("player-toggle");
+  await page.locator('[data-focus="player-episodes"]').click();
+  const episodeList = page.getByRole("dialog", { name: "Episodios", exact: true });
+  await episodeList.waitFor();
+  check(await episodeList.locator('[data-focus="player-episode:episode-1"]').getAttribute("aria-current") === "true", "La lista no marca el episodio actual");
+  await episodeList.getByRole("button", { name: "Temporada 2" }).click();
+  await episodeList.locator('[data-focus="player-episode:episode-3"]').waitFor();
+  await episodeList.getByRole("button", { name: "Temporada 1" }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await focused("player-episode:episode-2");
+  const switching = calls.length;
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Horizonte · Episodio 2", { exact: true }).waitFor();
+  await focused("player-toggle");
+  const switchCalls = calls.slice(switching);
+  check(switchCalls.findIndex((call) => call.name === "/playback/end") >= 0 && switchCalls.findIndex((call) => call.name === "/playback/end") < switchCalls.findIndex((call) => call.name === "/playback" && call.body.id === "episode-2"), "No se liberó la sesión antes de cambiar de episodio");
+  await page.locator('[data-focus="player-previous"]').click();
+  await page.getByLabel("Horizonte · Episodio 1", { exact: true }).waitFor();
+  await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) >= 2);
+  await page.getByRole("button", { name: "+10 s", exact: true }).click();
+  await page.getByRole("button", { name: "Cancelar reproducción automática" }).click();
+  await focused("player-next");
+  check(!(await page.getByRole("button", { name: "Cancelar reproducción automática" }).count()), "La cuenta atrás no se canceló");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Horizonte · Episodio 2", { exact: true }).waitFor();
+  await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) >= 2);
+  await page.getByRole("button", { name: "+10 s", exact: true }).click();
+  await page.getByText("El siguiente episodio comenzará automáticamente.", { exact: true }).waitFor();
+  await page.getByLabel("Horizonte · Episodio 3", { exact: true }).waitFor({ timeout: 25000 });
+  await page.keyboard.press("Escape");
+  await focused("play");
+  await page.locator('[data-focus="nav:search"]').click();
+  await focused("search-key:0");
+  await page.keyboard.press("ArrowRight");
+  await focused("search-key:1");
+  await page.keyboard.press("ArrowDown");
+  await focused("search-key:7");
+  await page.keyboard.press("Enter");
+  const searchInput = page.getByLabel("Título de película o serie");
+  check(await searchInput.inputValue() === "H", "OK no escribió en el campo desde el teclado virtual");
+  await page.locator('[data-focus="search-space"]').click();
+  check(await searchInput.inputValue() === "H ", "La tecla Espacio no funciona");
+  await page.locator('[data-focus="search-delete"]').click();
+  check(await searchInput.inputValue() === "H", "Borrar no funciona");
+  await page.locator('[data-focus="search-clear"]').click();
+  check(await searchInput.inputValue() === "", "Limpiar no funciona");
+  await page.locator('[data-focus="search-mode"]').click();
+  await page.getByRole("button", { name: "Ó", exact: true }).click();
+  await page.locator('[data-focus="search-mode"]').click();
+  await page.getByRole("button", { name: "R", exact: true }).click();
+  await page.getByRole("button", { name: "B", exact: true }).click();
+  await page.getByText("Resultados para «ÓRB»", { exact: true }).waitFor();
+  check(calls.some((call) => call.name === "/search" && new URLSearchParams(call.query).get("q") === "ÓRB"), "No se buscó la consulta escrita con el mando");
+  await page.getByRole("button", { name: "Órbita 2025" }).click();
+  await focused("play");
+  await page.keyboard.press("Escape");
+  await focused("result:movie-one");
+  check(await searchInput.inputValue() === "ÓRB", "No se conservó la búsqueda al volver de la ficha");
+  await searchInput.fill("Órbita");
+  await page.keyboard.press("Enter");
+  await page.getByText("Resultados para «Órbita»", { exact: true }).waitFor();
+  await page.locator('[data-focus="profile-switch"]').click();
+  await focused("profile:profile-one");
+  await page.locator('[data-focus="create-profile"]').click();
+  await page.getByLabel("Nombre", { exact: true }).fill("Sam");
+  await page.getByRole("button", { name: "Crear perfil", exact: true }).click();
+  await focused("hero-details");
+  await page.locator('[data-focus="nav:settings"]').click();
+  await focused("locale:es");
+  check(await page.locator('[data-focus="settings-autoplay"]').isChecked(), "No se conservó la reproducción automática al volver a Configuración");
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await focused("logout:cancel");
+  await page.keyboard.press("Escape");
+  await focused("logout");
+  await page.keyboard.press("Enter");
+  await focused("logout:cancel");
+  await page.keyboard.press("ArrowRight");
+  await focused("logout:confirm");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Inicia sesión" }).waitFor();
+  check(calls.some((call) => call.name === "/home" && new URLSearchParams(call.query).get("locale") === "pt"), "La biblioteca no aplicó el idioma de los metadatos");
+  check(calls.some((call) => call.name === "/profiles" && call.method === "POST" && call.body.name === "Sam"), "No se creó el perfil");
+  check(calls.some((call) => call.name === "/playback" && call.body.kind === "movie" && call.body.fileId === "file-hd"), "El reproductor no priorizó la versión 720p");
+  check(calls.some((call) => call.name === "/playback" && call.body.kind === "episode" && call.body.fileId === "file-one"), "El reproductor no usó la versión disponible cuando faltaba 720p");
+  check(
+    calls.find((call) => call.name === "/auth/login")?.body.device.type === "TV",
+    "El login no registró un dispositivo TV",
+  );
+  check(
+    calls.filter((call) => call.name === "/auth/refresh").length === 1,
+    "El token no se renovó exactamente una vez",
+  );
+  check(
+    calls.some((call) => call.name === "/home" && call.auth === "Bearer test-new"),
+    "Inicio no reintentó con el token rotado",
+  );
+  check(
+    calls.some((call) => call.name === "/playback/progress" && call.body.position >= 2),
+    "No se guardó el progreso",
+  );
+  check(
+    calls.some((call) => call.name === "/playback/end"),
+    "No se cerró la sesión de reproducción",
+  );
+  check(
+    calls.some((call) => call.name === "/playback/heartbeat" && call.body.renew === true),
+    "El seek no renovó la URL próxima a caducar",
+  );
+  check(
+    credentials.length > 0 && credentials.every((token) => !token),
+    "Las peticiones de vídeo no deben recibir el Bearer",
+  );
+  check(errors.length === 0, errors.join("\n"));
+  return { calls: calls.length, errors, status: "ok" };
+}

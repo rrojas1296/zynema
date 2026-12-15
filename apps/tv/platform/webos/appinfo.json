@@ -1,0 +1,12 @@
+{
+  "id": "app.zynema.tv",
+  "version": "0.1.0",
+  "vendor": "Zynema",
+  "type": "web",
+  "main": "index.html",
+  "title": "Zynema",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#0b0b0b",
+  "disableBackHistoryAPI": true
+}

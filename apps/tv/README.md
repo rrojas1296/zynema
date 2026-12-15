@@ -1,0 +1,81 @@
+# Zynema TV
+
+Cliente de TV del monorepo con React, TypeScript, Vite y **Tailwind CSS v4**. Samsung es el primer destino; LG usa la misma interfaz, cliente de API, navegación espacial y lógica de reproducción. Cambian el empaquetado y las teclas del sistema. Los recursos de marca del cliente TV están en `src/assets/brand`; las pantallas usan utilidades de Tailwind. `src/index.css` solo configura el compilador.
+
+## Arquitectura
+
+- `src/App.tsx` coordina los flujos. `src/app/` contiene el layout, las rutas y la restauración de foco y scroll.
+- `src/features/` agrupa `auth`, `server`, `profiles`, `catalog`, `playback` y `settings`. Cada funcionalidad separa sus componentes (uno por archivo), hooks, servicios, tipos y persistencia (`store/`), según lo que necesite.
+- `src/shared/` contiene componentes reutilizables, navegación por mando, adaptadores de plataforma y utilidades de HTTP y almacenamiento. Los servicios de las funcionalidades consumen el contrato `AuthenticatedClient`; no dependen del estado de sesión de React.
+
+Las utilidades de Tailwind se escriben en el `className` de cada componente, incluidos los componentes compartidos. No hay una capa paralela de hojas de estilo ni de constantes con clases.
+
+## Desarrollo
+
+Desde la raíz:
+
+```sh
+pnpm install
+pnpm dev:tv
+pnpm --filter tv lint
+pnpm --filter tv build
+pnpm --filter tv preview --host 127.0.0.1
+```
+
+Flechas y Enter simulan el mando; Escape equivale a Atrás fuera de los campos de edición. Los enlaces y controles conservan navegación por teclado y puntero. En **Buscar**, el mando puede usar el teclado en pantalla: seis columnas, Ñ en el modo de letras y números, tildes y símbolos en `123`. Los resultados se actualizan al dejar de escribir; también se puede usar el campo con teclado físico o del sistema.
+
+El MVP incluye discovery, login como dispositivo `TV`, cambio obligatorio de contraseña, perfiles, Inicio, catálogo de películas y series, búsqueda, temporadas, favoritos y reproductor HTML5 con reanudación, seek, progreso sincronizado y renovación de URL. En **Configuración** se sincronizan con la cuenta el idioma de la interfaz y de los metadatos, el audio, los subtítulos y la reproducción automática del siguiente episodio (con cuenta atrás cancelable). El audio y los subtítulos se aplican si hay pistas compatibles disponibles en el reproductor del televisor. El reproductor de TV prefiere la versión 720p cuando está disponible y es compatible; si no, usa una alternativa del servidor. No cambia la preferencia de calidad de la cuenta. También se puede cambiar de perfil o servidor, cerrar sesión y consultar el servidor y la plataforma. La dirección del último servidor y el ID de instalación se guardan localmente.
+
+### Sesión recordada
+
+Al iniciar sesión, **Mantener sesión en este televisor** permite que Zynema restaure la cuenta al recargar o reabrir la app. Se guarda únicamente el token rotativo de renovación, cifrado con AES-GCM en IndexedDB; ni la contraseña ni el token de acceso se persisten. Antes de restaurar se valida que el servidor conserva la misma URL e identidad. Volverás al selector de perfiles sin escribir las credenciales otra vez.
+
+La persistencia requiere un contexto seguro, Web Crypto e IndexedDB con soporte de claves no extraíbles. Si no están disponibles —algo que hay que verificar en los paquetes instalados de Tizen y webOS— la sesión vive solo en memoria. Este cifrado es de almacenamiento local, no un llavero del sistema ni una protección frente a código ejecutado en el mismo origen. Desactiva la opción en equipos compartidos. Cerrar sesión o cambiar de servidor elimina la sesión local e intenta revocarla en el servidor. Un fallo temporal de conexión al restaurar permite reintentar sin descartar el token; un token rechazado se elimina.
+
+## Conexión real
+
+La TV debe alcanzar el servidor y las URLs multimedia. Introduce el origen HTTPS del servidor (sin `/api` ni otra ruta), con certificado válido. El desarrollo local admite HTTP solo en loopback; los paquetes de producción no lo admiten. El backend requiere que el origen observado esté permitido en `CORS_ORIGINS`. **Hay que medir el origen y preflight de cada paquete instalado**: un origen local/opaco no encaja en la configuración HTTPS actual del servidor. En ese caso, resuelve la arquitectura de conexión antes de publicar; el permiso de red del manifiesto no sustituye CORS. No se modificó la seguridad del backend.
+
+## Samsung y LG
+
+Objetivo inicial: **Samsung Tizen 9 / LG webOS TV 25 (modelos de 2025)**, con Chromium 120 y Tailwind v4. Es un objetivo de build, no una lista de televisores certificados. Modelos 2024 y anteriores quedan fuera del objetivo hasta validarlos. El reproductor usa `<video>` en ambas plataformas; AVPlay no está integrado. Verifica códecs y perfiles concretos por modelo. No se garantiza HEVC/HDR, selección de pistas ni HLS para cualquier archivo.
+
+Primero puedes preparar los árboles de ambos paquetes sin instalar SDKs:
+
+```sh
+pnpm --filter tv build
+cd apps/tv
+node scripts/package.mjs tizen --stage
+node scripts/package.mjs webos --stage
+```
+
+Los árboles se generan en `apps/tv/artifacts/`. Para generar artefactos instalables desde la raíz:
+
+```sh
+# Tizen Studio CLI + Samsung TV Extension + perfil de certificados para el televisor
+ZYNEMA_TIZEN_PROFILE=MiPerfilSamsung pnpm --filter tv package:tizen
+
+# webOS TV CLI (ares-package); usa Developer Mode para instalar el .ipk en tu LG
+pnpm --filter tv package:webos
+```
+
+Los identificadores de `platform/tizen/config.xml` y `platform/webos/appinfo.json` deben revisarse antes de publicar. Usa las instrucciones de [Samsung para TV físicas](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-device.html) y [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) para instalar. Comprueba mando y Atrás, teclado en pantalla, Magic Remote, suspensión, llamadas con Bearer y reproducción de archivos locales/S3 reales después de más de cinco minutos. No se han firmado, instalado ni certificado paquetes en hardware en este entorno.
+
+## Prueba de navegador
+
+El escenario de `tests/smoke.playwright.txt` usa `playwright-cli`, una API simulada y un MP4 sintético; no requiere un servidor Zynema instalado:
+
+```sh
+ffmpeg -y -f lavfi -i color=c=purple:s=320x180:r=24 -t 12 \
+  -c:v libx264 -movflags +faststart -pix_fmt yuv420p /tmp/zynema-tv-test.mp4
+# Con preview ejecutándose en 127.0.0.1:4173:
+playwright-cli -s=zynema-tv open http://127.0.0.1:4173/
+playwright-cli -s=zynema-tv run-code --filename=apps/tv/tests/smoke.playwright.txt
+playwright-cli -s=zynema-tv close
+# Sesión: ejecutar en un contexto de navegador nuevo.
+playwright-cli -s=zynema-session open http://127.0.0.1:4173/
+playwright-cli -s=zynema-session run-code --filename=apps/tv/tests/session.playwright.txt
+playwright-cli -s=zynema-session close
+```
+
+La prueba verifica el registro `TV`, refresh de sesión, foco y selección de perfiles, configuración, favoritos, teclado de búsqueda y reproducción del MP4. En el reproductor cubre el ocultado de controles, las opciones con mando, la renovación de URL al adelantar, la repetición de películas, la selección de temporadas y episodios, y el avance automático. No sustituye las pruebas de CORS, decodificación y mando en televisores reales.

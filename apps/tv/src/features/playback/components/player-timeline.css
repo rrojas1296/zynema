@@ -1,0 +1,65 @@
+.player-timeline {
+  --track-height: 0.3rem;
+  --thumb-size: 0.85rem;
+  --track-color: #716878;
+  --fill-color: #bf90ff;
+  appearance: none;
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  block-size: 2.5rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.player-timeline:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.player-timeline::-webkit-slider-runnable-track {
+  height: var(--track-height);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--fill-color) var(--playback-progress),
+    var(--track-color) var(--playback-progress)
+  );
+}
+
+.player-timeline::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  margin-top: calc((var(--track-height) - var(--thumb-size)) / 2);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.player-timeline::-moz-range-track {
+  height: var(--track-height);
+  border-radius: 999px;
+  background: var(--track-color);
+}
+
+.player-timeline::-moz-range-progress {
+  height: var(--track-height);
+  border-radius: 999px;
+  background: var(--fill-color);
+}
+
+.player-timeline::-moz-range-thumb {
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+@media (forced-colors: active) {
+  .player-timeline {
+    appearance: auto;
+  }
+}

@@ -1,0 +1,28 @@
+@import "tailwindcss";
+@config '../tailwind.config.mjs';
+
+@theme inline {
+  --color-ui-background: var(--tv-background);
+  --color-ui-ink: var(--tv-ink);
+  --color-ui-panel: var(--tv-panel);
+  --color-ui-control: var(--tv-control);
+  --color-ui-line: var(--tv-line);
+  --color-ui-muted: var(--tv-muted);
+  --color-ui-accent: var(--tv-accent);
+  --color-ui-selected: var(--tv-selected);
+  --color-ui-focus: var(--tv-focus);
+  --color-focus: var(--tv-focus);
+}
+
+:root {
+  color-scheme: dark;
+  --tv-background: #0b0b0b;
+  --tv-ink: #f7f4fa;
+  --tv-panel: #17121d;
+  --tv-control: #211a29;
+  --tv-line: #49404f;
+  --tv-muted: #c7bdd3;
+  --tv-accent: #d6b1ff;
+  --tv-selected: #371b50;
+  --tv-focus: #e0c7ff;
+}
