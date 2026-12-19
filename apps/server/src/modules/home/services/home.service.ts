@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { availableEpisode, availableMedia } from "../../catalog/utils/availability.js";
+import { titleSearchFilter } from "../../catalog/utils/title-search.js";
 import { card, cardSelect, translated } from "../../catalog/projections/catalog.projection.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { CatalogService } from "../../catalog/services/catalog.service.js";
@@ -57,18 +58,24 @@ export class HomeService {
 
   async favorites(userId: string, profileId: string, locale: string, page = 1, limit = 20, q = "") {
     await this.catalog.requireProfile(userId, profileId);
-    const where = {
+    const title = titleSearchFilter(q);
+    if (q && !title) return { items: [], total: 0, page, limit, totalPages: 0 };
+    const where: Prisma.FavoriteWhereInput = {
       profileId,
       deleted: false,
       media: {
-        ...availableMedia,
-        OR: [
-          { originalTitle: { contains: q, mode: "insensitive" as const } },
-          {
-            translations: {
-              some: { deleted: false, title: { contains: q, mode: "insensitive" as const } },
-            },
-          },
+        AND: [
+          availableMedia,
+          ...(title
+            ? [
+                {
+                  OR: [
+                    { searchTitle: title },
+                    { translations: { some: { deleted: false, searchTitle: title } } },
+                  ],
+                },
+              ]
+            : []),
         ],
       },
     };

@@ -21,7 +21,7 @@ import { ConfirmAction } from "./confirm-action";
 import { SettingsHeading } from "./settings-heading";
 
 const panel =
-  "min-w-0 rounded-2xl border border-ui-line bg-ui-panel p-[clamp(1.125rem,2.6vw,2rem)]";
+  "min-w-0 rounded-2xl border border-ui-line tv-surface-panel p-[clamp(1.125rem,2.6vw,2rem)]";
 
 export function SettingsScreen({
   api,
@@ -79,10 +79,12 @@ export function SettingsScreen({
               "Elas são sincronizadas com os outros dispositivos da sua conta.",
             )}
           </p>
-          {accountPreferences.value ? (
+          {accountPreferences.draft ? (
             <AccountPreferencesForm
-              initial={accountPreferences.value}
-              save={accountPreferences.save}
+              draft={accountPreferences.draft}
+              status={accountPreferences.status}
+              change={accountPreferences.change}
+              retry={accountPreferences.retrySave}
             />
           ) : accountPreferences.error ? (
             <div className="mt-3 grid justify-items-start gap-3">

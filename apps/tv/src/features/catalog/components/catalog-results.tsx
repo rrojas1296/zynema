@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Profile } from "@/features/profiles/types/profile";
 import type { CatalogTab, OpenTitle } from "@/features/catalog/types/catalog";
@@ -5,6 +6,7 @@ import { Notice } from "@/shared/components/notice";
 import { RequestStatus } from "@/shared/components/request-status";
 import { useCatalogResults } from "@/features/catalog/hooks/use-catalog-results";
 import { TitleTile } from "@/features/catalog/components/title-tile";
+import { SearchSuggestions } from "@/features/catalog/components/search-suggestions";
 import { useCopy } from "@/features/settings/hooks/use-locales";
 import { Button } from "@/shared/components/button";
 
@@ -16,6 +18,8 @@ export function CatalogResults({
   term,
   open,
   update,
+  pending = false,
+  showAll,
 }: {
   tab: CatalogTab;
   api: AuthenticatedClient;
@@ -24,6 +28,8 @@ export function CatalogResults({
   term: string;
   open: OpenTitle;
   update: (page: number, term: string) => void;
+  pending?: boolean;
+  showAll?: () => void;
 }) {
   const t = useCopy();
   const { value, error, retry } = useCatalogResults(api, {
@@ -32,6 +38,18 @@ export function CatalogResults({
     page,
     term,
   });
+  const grid = useRef<HTMLDivElement>(null);
+  const focusGrid = useRef(false);
+  const preview = Boolean(showAll);
+  useLayoutEffect(() => {
+    if (preview || !focusGrid.current) return;
+    focusGrid.current = false;
+    const first = grid.current?.querySelector<HTMLButtonElement>("button[data-focus]");
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [preview]);
+
+  if (pending) return <RequestStatus retry={retry} />;
   if (!value) return <RequestStatus error={error} retry={retry} />;
   return (
     <>
@@ -40,8 +58,23 @@ export function CatalogResults({
           {t(`Resultados para «${term}»`, `Results for “${term}”`, `Resultados para “${term}”`)}
         </p>
       )}
-      {value.items.length ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(clamp(6rem,10.2vw,11rem),1fr))] gap-[.72rem] [&>button]:w-full">
+      {value.items.length && showAll ? (
+        <SearchSuggestions
+          items={value.items}
+          term={term}
+          origin={api.server.url}
+          hasMore={value.totalPages > 1}
+          open={open}
+          showAll={() => {
+            focusGrid.current = true;
+            showAll();
+          }}
+        />
+      ) : value.items.length ? (
+        <div
+          ref={grid}
+          className="grid grid-cols-[repeat(auto-fill,minmax(clamp(6rem,10.2vw,11rem),1fr))] gap-[.72rem] [&>button]:w-full"
+        >
           {value.items.map((item) => (
             <TitleTile
               key={item.id}
@@ -73,7 +106,7 @@ export function CatalogResults({
               )}
         </Notice>
       )}
-      {value.totalPages > 1 && (
+      {!preview && value.totalPages > 1 && (
         <div className="mt-[1.1rem] flex items-center justify-center gap-[.65rem]">
           <Button
             variant="secondary"

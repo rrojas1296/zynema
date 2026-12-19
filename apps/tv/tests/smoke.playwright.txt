@@ -10,20 +10,34 @@ async (page) => {
     overview: "Una aventura espacial.",
     poster: null,
     backdrop: null,
-    rating: null,
+    rating: 8.2,
   };
-  const detail = { ...card, favorite: false, progress: [], genres: [], seasons: [], related: [] };
+  const art = "https://art-test.zynema.invalid";
+  const detail = {
+    ...card, originalTitle: "Orbit", backdrop: `${art}/backdrop.svg`, poster: `${art}/poster.svg`,
+    favorite: false, progress: [], genres: [{ id: "genre-one", name: "Aventura" }], seasons: [],
+    related: [{ ...card, id: "related-one", title: "La travesía" }],
+    metadata: {
+      releaseDate: "2025-01-02", runtime: 112, certification: "PG-13", countries: ["México"],
+      studios: ["Estudio Aurora"], status: "Released", voteCount: 1400,
+      cast: [{ name: "Isabel Luna", character: "Piloto", photo: `${art}/portrait.svg` }, null,
+        ...Array.from({ length: 14 }, (_, index) => ({ name: `Actor ${index + 1}` }))],
+      crew: [{ name: "Rosa Vidal", job: "Director" }, { name: "Héctor Paz", job: "Producer" }],
+    },
+  };
   const series = { ...card, id: "series-one", title: "Horizonte", type: "SERIES" };
   const episodes = [1, 2, 3].map((number) => ({ id: `episode-${number}`, number, title: `Episodio ${number}`, still: null, overview: "" }));
-  const seriesDetail = { ...detail, ...series, seasons: [{ id: "season-one", number: 1, episodes: episodes.slice(0, 2) }, { id: "season-two", number: 2, episodes: episodes.slice(2) }] };
+  const seriesDetail = { ...detail, ...series, originalTitle: "Horizonte", metadata: { runtime: 45, status: "Returning Series", networks: ["Red Norte"], creators: [{ name: "Lina Mar" }] }, progress: [{episodeId:"episode-1", position:3, duration:12, completed:false}, {episodeId:"episode-2", position:12, duration:12, completed:true}], seasons: [{ id: "season-one", number: 1, episodes: episodes.slice(0, 2) }, { id: "season-two", number: 2, episodes: episodes.slice(2) }] };
   const account = { id: "account-one", name: "Ada", mustChangePassword: false };
   const calls = [];
   const credentials = [];
   let expired = false;
   let rejectPreferenceWrite = true;
-  let preferences = { locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false };
+  let pendingPreferenceResponse;
+  let preferences = { locale: "es", metadataLocale: "es", audio: "en", subtitles: "pt", quality: "1080", autoplay: false };
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(`${art}/**`, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#293244"/></svg>' }));
   await page.route(`${streaming}*`, async (route) => {
     credentials.push(route.request().headers().authorization);
     await route.fulfill({ path: "/tmp/zynema-tv-test.mp4", contentType: "video/mp4" });
@@ -78,7 +92,10 @@ async (page) => {
           rejectPreferenceWrite = false;
           return json(null, 503);
         }
-        if (method === "PUT") preferences = request.postDataJSON();
+        if (method === "PUT") {
+          await pendingPreferenceResponse;
+          preferences = request.postDataJSON();
+        }
         return json(preferences);
       case "/profiles":
         return json(method === "POST" ? { id: "profile-three", name: request.postDataJSON().name, avatar: null } : [
@@ -101,8 +118,12 @@ async (page) => {
         return json({ items: [series], page: 1, totalPages: 1 });
       case "/series/series-one":
         return json(seriesDetail);
-      case "/search":
-        return json({ items: [card], page: 1, totalPages: 1 });
+      case "/search": {
+        const items = searchParams.get("q") === "O"
+          ? [...["Comedia", "Origen", "Oppenheimer", "Once", "Ocean", "Óvalo"].map((title, i) => ({ ...card, id: `match-${i}`, title, poster: i === 1 ? `${art}/poster.svg` : null })), card]
+          : [card];
+        return json({ items, page: 1, totalPages: 1 });
+      }
       case "/favorites":
         return method === "PUT"
           ? json({ favorite: true })
@@ -138,6 +159,13 @@ async (page) => {
   await page.evaluate(() => localStorage.setItem("zynema.tv.theme.v1", "light"));
   await page.reload();
   await focused("server-input");
+  const wordmark = page.getByRole("img", { name: "Zynema", exact: true });
+  await wordmark.evaluate((image) => image.decode());
+  check(await wordmark.evaluate((image) => image.naturalWidth === 204 && image.naturalHeight === 64), "No se cargó el logotipo compartido con web");
+  check(await page.locator('[data-focus="server-input"]').evaluate((input) => {
+    const style = getComputedStyle(input);
+    return style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 3 && style.outlineColor === "rgb(244, 244, 246)";
+  }), "No hay un foco claro para el mando");
   await page.getByLabel("Dirección del servidor").fill(base);
   await page.keyboard.press("ArrowDown");
   await focused("submit");
@@ -167,6 +195,8 @@ async (page) => {
   await focused("profile:profile-one");
   await page.keyboard.press("Enter");
   await focused("hero-details");
+  check(await page.locator("aside").evaluate((sidebar) => getComputedStyle(sidebar).backgroundImage.includes("linear-gradient")), "El degradado de la barra lateral no se aplicó");
+  check(await page.locator('[data-focus="nav:home"]').evaluate((button) => button.getAttribute("aria-current") === "page" && getComputedStyle(button).backgroundColor === "rgb(19, 29, 46)"), "El elemento activo no usa el azul noche");
   await page.locator('[data-focus="nav:settings"]').click();
   await focused("locale:es");
   check(await page.locator('[data-focus^="theme:"]').count() === 0, "El selector de tema sigue visible");
@@ -175,39 +205,51 @@ async (page) => {
   for (const [width, height] of [[1280, 720], [800, 600], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     check(await page.locator("main").evaluate((main) => main.scrollWidth === main.clientWidth), `Configuración desborda a ${width} × ${height}`);
-    const option = await page.locator('label:has([data-focus="subtitles:off"])').boundingBox();
+    const option = await page.locator('label:has([data-focus="metadata:es"])').boundingBox();
     check(option.height >= 48 && option.width >= 48, `Las opciones son demasiado pequeñas a ${width} × ${height}`);
   }
+  const prefWrites = () => calls.filter((call) => call.name === "/account/preferences" && call.method === "PUT");
+  check(await page.locator('[data-focus="settings-save"],[data-focus^="audio:"],[data-focus^="subtitles:"]').count() === 0, "Se mostraron controles de audio, subtítulos o guardado manual");
   await page.keyboard.press("ArrowRight");
   await focused("locale:en");
+  check(prefWrites().length === 0, "Mover el foco cambió la preferencia");
+  await page.keyboard.press("Enter");
+  await page.getByText("No se pudieron guardar las preferencias.", { exact: true }).waitFor();
+  await focused("locale:en");
+  check(preferences.locale === "es" && prefWrites().length === 1, "No se guardó al editar o se aplicó un cambio rechazado");
+  await page.getByRole("heading", { name: "Configuración", exact: true }).waitFor();
+
+  let releaseSave;
+  pendingPreferenceResponse = new Promise((resolve) => { releaseSave = resolve; });
+  await page.locator('[data-focus="settings-retry-save"]').focus();
+  await page.keyboard.press("Enter");
+  await focused("locale:en");
+  await page.getByText("Guardando cambios…", { exact: true }).waitFor();
   await page.keyboard.press("ArrowDown");
   await focused("metadata:en");
-  await page.locator('[data-focus="metadata:pt"]').check();
-  await page.locator('[data-focus="audio:en"]').check();
-  await page.locator('[data-focus="subtitles:pt"]').check();
-  await page.locator('[data-focus="subtitles:pt"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await focused("metadata:pt");
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
   await focused("settings-autoplay");
   await page.keyboard.press("Enter");
   check(await page.locator('[data-focus="settings-autoplay"]').isChecked(), "OK no activó la reproducción automática");
-  await page.keyboard.press("ArrowDown");
-  await focused("settings-save");
-  await page.keyboard.press("Enter");
-  await page.getByText("No se pudieron guardar las preferencias.", { exact: true }).waitFor();
-  check(preferences.locale === "es", "Se aplicó una preferencia que el servidor rechazó");
-  await focused("settings-save");
-  await page.keyboard.press("Enter");
+  check(prefWrites().length === 2, "Se enviaron varias actualizaciones en paralelo");
+  releaseSave();
   await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
   await page.getByRole("navigation", { name: "Main menu" }).waitFor();
   await page.getByText("Preferences saved.", { exact: true }).waitFor();
-  check(preferences.locale === "en" && preferences.metadataLocale === "pt" && preferences.audio === "en" && preferences.subtitles === "pt" && preferences.autoplay, "No se sincronizaron todas las preferencias");
-  check(preferences.quality === "1080", "Guardar desde TV cambió la calidad de la cuenta");
+  check(prefWrites().length === 3 && preferences.locale === "en" && preferences.metadataLocale === "pt" && preferences.autoplay, "Se perdieron los cambios en cola");
+  check(preferences.quality === "1080" && preferences.audio === "en" && preferences.subtitles === "pt", "Se sobrescribieron preferencias ocultas");
+  await focused("settings-autoplay");
+  pendingPreferenceResponse = new Promise((resolve) => { releaseSave = resolve; });
   await page.locator('[data-focus="locale:es"]').check();
-  await page.locator('[data-focus="settings-save"]').click();
-  await page.getByRole("heading", { name: "Configuración", exact: true }).waitFor();
+  await page.getByText("Saving changes…", { exact: true }).waitFor();
   await page.locator('[data-focus="settings-profile"]').click();
   await focused("profile:profile-one");
+  releaseSave();
   await page.getByText("Actual", { exact: true }).waitFor();
+  check(preferences.locale === "es", "Salir de Configuración canceló el guardado");
   await page.keyboard.press("Escape");
   await focused("settings-profile");
   await page.keyboard.press("Escape");
@@ -216,15 +258,56 @@ async (page) => {
   const primary = await page
     .locator('[data-focus="hero-details"]')
     .evaluate((button) => getComputedStyle(button).backgroundColor);
-  check(primary === "rgb(116, 7, 240)", `Color de marca inesperado: ${primary}`);
+  check(primary === "rgb(41, 50, 68)", `Color de marca inesperado: ${primary}`);
   await page.keyboard.press("ArrowDown");
   await focused("resume:movie-one");
+  const resumeTile = page.locator('[data-focus="resume:movie-one"]');
+  await resumeTile.getByText("8,2", { exact: true }).waitFor();
+  await resumeTile.getByText("Película · 2025", { exact: true }).waitFor();
   await page.keyboard.press("Enter");
   await focused("play");
+  const movieDetail = page.getByRole("region", { name: "Órbita", exact: true });
+  await movieDetail.getByText("Orbit", { exact: true }).waitFor();
+  await page.getByRole("region", { name: "Sinopsis", exact: true }).getByText("Una aventura espacial.").waitFor();
+  await movieDetail.getByText("Aventura", { exact: true }).waitFor();
+  await movieDetail.getByText("8,2/10", { exact: true }).waitFor();
+  await movieDetail.locator('img[fetchpriority="high"]').evaluate((image) => image.decode());
+  await page.getByRole("region", { name: "También te puede gustar" }).getByText("La travesía").waitFor();
+  check(await page.getByRole("region", { name: "Episodios", exact: true }).count() === 0, "La ficha de película mostró temporadas");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.locator("main").evaluate((main) => main.scrollWidth === main.clientWidth), `La ficha desborda a ${width}×${height}`);
+    const play = await page.locator('[data-focus="play"]').boundingBox();
+    check(play.y >= 0 && play.y + play.height <= height && play.height >= 48, "Reproducir no es accesible en la portada");
+  }
   await page.keyboard.press("ArrowRight");
   await focused("favorite");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-pressed") === "true");
+  await page.locator('[data-focus="play"]').focus();
+  await page.keyboard.press("ArrowDown");
+  await focused("info:overview");
+  await page.keyboard.press("ArrowDown");
+  await focused("info:crew");
+  const crew = page.getByRole("region", { name: "Equipo" });
+  await crew.getByText("Rosa Vidal", { exact: true }).waitFor();
+  await crew.getByText("Dirección", { exact: true }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await focused("info:facts");
+  const facts = page.getByRole("region", { name: "Ficha técnica" });
+  for (const value of ["Orbit", "112 min", "PG-13", "Estudio Aurora", "2 de enero de 2025"]) {
+    await facts.getByText(value, { exact: true }).waitFor();
+  }
+  await page.keyboard.press("ArrowDown");
+  await focused("info:cast");
+  const cast = page.getByRole("list", { name: "Reparto" });
+  await cast.getByText("Isabel Luna", { exact: true }).waitFor();
+  await cast.getByText("Piloto", { exact: true }).waitFor();
+  await cast.locator("img").evaluate((image) => image.decode());
+  await page.keyboard.press("ArrowRight");
+  check(await cast.evaluate((area) => area.scrollLeft > 0), "El mando no desplazó el reparto");
+  await page.keyboard.press("ArrowDown");
+  await focused("related:related-one");
   await page.keyboard.press("Escape");
   await focused("resume:movie-one");
   await page.keyboard.press("Enter");
@@ -232,7 +315,7 @@ async (page) => {
   await page.keyboard.press("Enter");
   await focused("player-toggle");
   await page.getByRole("heading", { name: "Órbita", exact: true }).waitFor();
-  check(await page.locator('[data-focus="player-episodes"]').count() === 0, "Una película mostró controles de episodios");
+  check(await page.locator('[data-focus="player-episodes"],[data-focus="player-previous"],[data-focus="player-next"]').count() === 0, "Una película mostró controles de episodios");
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     check(await page.locator("[data-player]").evaluate((player) => player.scrollWidth === player.clientWidth), `El reproductor desborda a ${width}×${height}`);
@@ -247,8 +330,9 @@ async (page) => {
   check(await options.locator('[data-focus="player-version:file-hd"]').getAttribute("aria-pressed") === "true", "Opciones no marca la versión 720p");
   await options.getByRole("button", { name: "1.25×", exact: true }).click();
   check(await page.locator("video").evaluate((video) => video.playbackRate) === 1.25, "No se cambió la velocidad");
+  check(await options.getByRole("button", { name: "1.25×", exact: true }).getAttribute("aria-pressed") === "true", "El diálogo no marcó la velocidad elegida");
   await options.getByRole("button", { name: "1×", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await options.getByRole("button", { name: "Cerrar", exact: true }).click();
   await focused("player-options");
   await page.locator("video").evaluate((video) => {
     video.addTextTrack("subtitles", "Español", "es").mode = "showing";
@@ -277,8 +361,32 @@ async (page) => {
   await page.getByRole("button", { name: "Series", exact: true }).click();
   await page.getByRole("button", { name: "Horizonte 2025" }).click();
   await focused("play");
+  await page.getByRole("button", { name: "Continuar viendo", exact: true }).waitFor();
+  const seriesInfo = page.getByRole("region", { name: "Ficha técnica" });
+  await seriesInfo.getByText("45 min por episodio", { exact: true }).waitFor();
+  await seriesInfo.getByText("Red Norte", { exact: true }).waitFor();
+  check(await page.getByRole("region", { name: "Reparto" }).count() === 0, "La serie mostró un reparto vacío");
+  await page.getByRole("region", { name: "Equipo" }).getByText("Lina Mar", { exact: true }).waitFor();
+  const detailEpisodes = page.getByRole("region", { name: "Episodios", exact: true });
+  await detailEpisodes.getByText("Episodio 1 · En curso", { exact: true }).waitFor();
+  await detailEpisodes.getByText("Episodio 2 · Visto", { exact: true }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await focused("season:season-one");
+  await page.keyboard.press("ArrowRight");
+  await focused("season:season-two");
+  await page.keyboard.press("Enter");
+  check(await detailEpisodes.getByRole("button", { name: "Temporada 2" }).getAttribute("aria-pressed") === "true", "Temporada 2 no se marcó como seleccionada");
+  await page.keyboard.press("ArrowDown");
+  await focused("episode:episode-3");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Horizonte · Episodio 3", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await focused("episode:episode-3");
+  check(await detailEpisodes.getByRole("button", { name: "Temporada 2" }).getAttribute("aria-pressed") === "true", "La ficha no conservó la temporada al volver del reproductor");
+  await page.locator('[data-focus="play"]').focus();
   await page.keyboard.press("Enter");
   await focused("player-toggle");
+  check(await page.getByRole("button", { name: "Episodio anterior", exact: true }).isDisabled(), "El primer episodio permitió retroceder");
   await page.locator('[data-focus="player-episodes"]').click();
   const episodeList = page.getByRole("dialog", { name: "Episodios", exact: true });
   await episodeList.waitFor();
@@ -295,8 +403,26 @@ async (page) => {
   await focused("player-toggle");
   const switchCalls = calls.slice(switching);
   check(switchCalls.findIndex((call) => call.name === "/playback/end") >= 0 && switchCalls.findIndex((call) => call.name === "/playback/end") < switchCalls.findIndex((call) => call.name === "/playback" && call.body.id === "episode-2"), "No se liberó la sesión antes de cambiar de episodio");
-  await page.locator('[data-focus="player-previous"]').click();
-  await page.getByLabel("Horizonte · Episodio 1", { exact: true }).waitFor();
+  // Advance past a season boundary, then walk back using the same transport row.
+  await page.keyboard.press("ArrowRight");
+  await focused("player-forward");
+  await page.keyboard.press("ArrowRight");
+  await focused("player-next");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Horizonte · Episodio 3", { exact: true }).waitFor();
+  await focused("player-toggle");
+  check(await page.getByRole("button", { name: "Siguiente episodio", exact: true }).isDisabled(), "El último episodio permitió avanzar");
+  async function previousEpisode(title) {
+    await page.keyboard.press("ArrowLeft");
+    await focused("player-rewind");
+    await page.keyboard.press("ArrowLeft");
+    await focused("player-previous");
+    await page.keyboard.press("Enter");
+    await page.getByLabel(title, { exact: true }).waitFor();
+    await focused("player-toggle");
+  }
+  await previousEpisode("Horizonte · Episodio 2");
+  await previousEpisode("Horizonte · Episodio 1");
   await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) >= 2);
   await page.getByRole("button", { name: "+10 s", exact: true }).click();
   await page.getByRole("button", { name: "Cancelar reproducción automática" }).click();
@@ -312,19 +438,66 @@ async (page) => {
   await focused("play");
   await page.locator('[data-focus="nav:search"]').click();
   await focused("search-key:0");
+  const searchInput = page.getByLabel("Título de película o serie");
+  const searchForm = page.getByRole("search");
+  const backspace = page.getByRole("button", { name: "Borrar último carácter", exact: true });
+  const clearSearch = page.getByRole("button", { name: "Limpiar", exact: true });
+  check(await searchForm.getByRole("button").count() === 0, "La búsqueda automática no debe mostrar un botón de envío");
+  check(await backspace.locator("svg").count() === 1 && !(await backspace.textContent()).trim(), "Borrar solo debe mostrar un icono");
+  check(await clearSearch.locator("svg").count() === 0, "Limpiar solo debe mostrar texto");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    const { width: inputWidth } = await searchInput.boundingBox();
+    const { width: formWidth } = await searchForm.boundingBox();
+    check(Math.abs(inputWidth - formWidth) <= 1, `El campo no ocupa todo el ancho a ${width}×${height}`);
+    check(await page.locator("main").evaluate((main) => main.scrollWidth === main.clientWidth), `Buscar desborda a ${width}×${height}`);
+  }
   await page.keyboard.press("ArrowRight");
   await focused("search-key:1");
   await page.keyboard.press("ArrowDown");
   await focused("search-key:7");
   await page.keyboard.press("Enter");
-  const searchInput = page.getByLabel("Título de película o serie");
   check(await searchInput.inputValue() === "H", "OK no escribió en el campo desde el teclado virtual");
   await page.locator('[data-focus="search-space"]').click();
   check(await searchInput.inputValue() === "H ", "La tecla Espacio no funciona");
-  await page.locator('[data-focus="search-delete"]').click();
+  await backspace.click();
   check(await searchInput.inputValue() === "H", "Borrar no funciona");
-  await page.locator('[data-focus="search-clear"]').click();
+  await clearSearch.click();
   check(await searchInput.inputValue() === "", "Limpiar no funciona");
+  const matches = page.getByRole("region", { name: "Posibles coincidencias", exact: true });
+  const oRequests = () => calls.filter((call) => call.name === "/search" && new URLSearchParams(call.query).get("q") === "O").length;
+  await page.getByRole("button", { name: "O", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  check(oRequests() === 0, "La consulta se adelantó a la pausa del mando");
+  await matches.getByText("Resultados para «O»", { exact: true }).waitFor();
+  check(oRequests() === 1, "Debe haber una sola consulta para la primera letra");
+  check(await matches.getByRole("listitem").count() === 5, "No se mostraron cinco coincidencias");
+  check(await matches.getByRole("listitem").first().getByText("Origen", { exact: true }).isVisible(), "No se priorizaron los títulos que empiezan por la letra");
+  check(await matches.getByText("Comedia", { exact: true }).count() === 0, "Una coincidencia interna desplazó títulos que empiezan por la letra");
+  await focused("search-key:15");
+  const suggestions = matches.getByRole("listitem");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    const first = await suggestions.nth(0).boundingBox();
+    const second = await suggestions.nth(1).boundingBox();
+    check(second.x > first.x && Math.abs(second.y - first.y) < 2, `Las coincidencias no usan columnas a ${width}×${height}`);
+    check(await matches.evaluate((panel) => panel.scrollWidth <= panel.clientWidth), `La cuadrícula desborda a ${width}×${height}`);
+  }
+  await suggestions.nth(0).locator("img").evaluate(async (image) => {
+    await image.decode();
+    if (image.clientHeight <= image.clientWidth) throw new Error("La tarjeta no muestra una portada vertical");
+  });
+  await suggestions.nth(0).getByText("Película · 2025", { exact: true }).waitFor();
+  await page.locator('[data-focus="search-key:17"]').focus();
+  await page.keyboard.press("ArrowRight");
+  check(await page.evaluate(() => document.activeElement?.getAttribute("data-focus")?.startsWith("result:")), "La flecha derecha no pasó del teclado a la lista");
+  await matches.getByRole("button", { name: "Ver todos", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await focused("result:match-0");
+  check(await page.getByRole("region", { name: "Resultados", exact: true }).locator('[data-focus^="result:"]').count() === 7, "La cuadrícula no mostró todas las coincidencias");
+  check(oRequests() === 1, "Ver todos repitió la consulta");
+  await clearSearch.click();
   await page.locator('[data-focus="search-mode"]').click();
   await page.getByRole("button", { name: "Ó", exact: true }).click();
   await page.locator('[data-focus="search-mode"]').click();
@@ -332,13 +505,14 @@ async (page) => {
   await page.getByRole("button", { name: "B", exact: true }).click();
   await page.getByText("Resultados para «ÓRB»", { exact: true }).waitFor();
   check(calls.some((call) => call.name === "/search" && new URLSearchParams(call.query).get("q") === "ÓRB"), "No se buscó la consulta escrita con el mando");
-  await page.getByRole("button", { name: "Órbita 2025" }).click();
+  await page.getByRole("button", { name: "Órbita 2025", exact: true }).focus();
+  await page.keyboard.press("Enter");
   await focused("play");
   await page.keyboard.press("Escape");
   await focused("result:movie-one");
   check(await searchInput.inputValue() === "ÓRB", "No se conservó la búsqueda al volver de la ficha");
   await searchInput.fill("Órbita");
-  await page.keyboard.press("Enter");
+  await searchInput.press("Enter");
   await page.getByText("Resultados para «Órbita»", { exact: true }).waitFor();
   await page.locator('[data-focus="profile-switch"]').click();
   await focused("profile:profile-one");

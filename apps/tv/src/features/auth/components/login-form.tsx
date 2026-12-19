@@ -33,13 +33,13 @@ export function LoginForm({
       }
     >
       {warning && (
-        <p className="text-[.83rem] text-[#bcb3c7]" role="status">
+        <p className="text-[.83rem] text-ui-muted" role="status">
           {warning}
         </p>
       )}
       <label htmlFor="email">Correo electrónico</label>
       <input
-        className="min-h-10 w-full rounded-brand border border-[#52465b] bg-[#19151e] px-[.65rem] py-2 text-brand-ink placeholder:text-[#b3a9bb]"
+        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="email"
         data-focus="email"
         name="email"
@@ -50,7 +50,7 @@ export function LoginForm({
       />
       <label htmlFor="password">Contraseña</label>
       <input
-        className="min-h-10 w-full rounded-brand border border-[#52465b] bg-[#19151e] px-[.65rem] py-2 text-brand-ink placeholder:text-[#b3a9bb]"
+        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="password"
         data-focus="password"
         name="password"
@@ -74,7 +74,7 @@ export function LoginForm({
           <span id="remember-session-label">Mantener sesión en este televisor</span>
           <span
             id="remember-session-help"
-            className="block pt-0.5 text-xs font-normal text-[#c7bdd3]"
+            className="block pt-0.5 text-xs font-normal text-ui-muted"
           >
             {available
               ? "Desactívalo si estás usando un televisor compartido."

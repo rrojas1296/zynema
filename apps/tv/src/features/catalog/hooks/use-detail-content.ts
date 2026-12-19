@@ -8,12 +8,14 @@ import { setTitleFavorite } from "@/features/catalog/services/catalog-service";
 export function useDetailContent({
   item,
   episodeId,
+  focusedEpisodeId,
   api,
   profileId,
   watch,
 }: {
   item: Details;
   episodeId?: string;
+  focusedEpisodeId?: string;
   api: AuthenticatedClient;
   profileId: string;
   watch: WatchTitle;
@@ -21,24 +23,29 @@ export function useDetailContent({
   const [favorite, setFavorite] = useState(item.favorite);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [season, setSeason] = useState(
-    () =>
-      item.seasons.find((entry) => entry.episodes.some((episode) => episode.id === episodeId))
-        ?.id ?? item.seasons[0]?.id,
+  const episodes = item.seasons.flatMap((season) =>
+    season.episodes.map((episode) => ({ season, episode })),
   );
-  const episodes = item.seasons.flatMap((entry) => entry.episodes);
-  const selected =
-    episodes.find((episode) => episode.id === episodeId) ??
-    episodes.find((episode) =>
+  const nextUp =
+    episodes.find(({ episode }) => episode.id === episodeId) ??
+    episodes.find(({ episode }) =>
       item.progress.some(
         (progress) =>
           progress.episodeId === episode.id && !progress.completed && progress.position > 0,
       ),
     ) ??
     episodes[0];
+  const [season, setSeason] = useState(
+    () =>
+      episodes.find(({ episode }) => episode.id === focusedEpisodeId)?.season.id ??
+      nextUp?.season.id ??
+      item.seasons[0]?.id,
+  );
   const resume = item.progress.some(
     (progress) =>
-      progress.episodeId === (selected?.id ?? null) && !progress.completed && progress.position > 0,
+      progress.episodeId === (nextUp?.episode.id ?? null) &&
+      !progress.completed &&
+      progress.position > 0,
   );
   function playEpisode(episode: Episode) {
     watch(item.title, "episode", episode.id, item.seasons);
@@ -62,7 +69,7 @@ export function useDetailContent({
     error,
     season,
     setSeason,
-    selected,
+    nextUp,
     resume,
     playEpisode,
     toggleFavorite,

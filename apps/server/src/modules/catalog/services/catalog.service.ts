@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { MediaType, Prisma } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { availableEpisode, availableMedia } from "../utils/availability.js";
+import { titleSearchFilter } from "../utils/title-search.js";
 import {
   card,
   cardSelect,
@@ -163,6 +164,7 @@ export class CatalogService {
 
   private filters(query: Browse, creditIds: string[]): Prisma.MediaWhereInput {
     const text = { contains: query.q, mode: "insensitive" as const };
+    const title = titleSearchFilter(query.q ?? "");
     return {
       AND: [
         availableMedia,
@@ -180,9 +182,26 @@ export class CatalogService {
           ? [
               {
                 OR: [
-                  { originalTitle: text },
                   ...(creditIds.length ? [{ id: { in: creditIds } }] : []),
-                  { translations: { some: { deleted: false, title: text } } },
+                  ...(title
+                    ? [
+                        { searchTitle: title },
+                        { translations: { some: { deleted: false, searchTitle: title } } },
+                        {
+                          seasons: {
+                            some: {
+                              deleted: false,
+                              episodes: {
+                                some: {
+                                  ...availableEpisode,
+                                  locales: { some: { deleted: false, searchTitle: title } },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     genres: {
                       some: {
@@ -190,19 +209,6 @@ export class CatalogService {
                         genre: {
                           deleted: false,
                           translations: { some: { deleted: false, name: text } },
-                        },
-                      },
-                    },
-                  },
-                  {
-                    seasons: {
-                      some: {
-                        deleted: false,
-                        episodes: {
-                          some: {
-                            ...availableEpisode,
-                            locales: { some: { deleted: false, title: text } },
-                          },
                         },
                       },
                     },

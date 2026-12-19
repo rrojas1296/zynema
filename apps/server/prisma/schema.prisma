@@ -167,6 +167,7 @@ model Media {
   type          MediaType
   tmdbId        Int?
   originalTitle String
+  searchTitle   String             @default(dbgenerated("catalog_fold_title(\"originalTitle\")"))
   year          Int?
   rating        Float?
   poster        String?
@@ -189,17 +190,18 @@ model Media {
 }
 
 model MediaTranslation {
-  id        String    @id @default(uuid()) @db.Uuid
-  mediaId   String    @db.Uuid
-  media     Media     @relation(fields: [mediaId], references: [id])
-  locale    String
-  title     String
-  overview  String
-  metadata  Json?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deleted   Boolean   @default(false)
-  deletedAt DateTime?
+  id          String    @id @default(uuid()) @db.Uuid
+  mediaId     String    @db.Uuid
+  media       Media     @relation(fields: [mediaId], references: [id])
+  locale      String
+  title       String
+  searchTitle String    @default(dbgenerated("catalog_fold_title(title)"))
+  overview    String
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deleted     Boolean   @default(false)
+  deletedAt   DateTime?
 
   @@unique([mediaId, locale])
 }
@@ -238,16 +240,17 @@ model Episode {
 }
 
 model EpisodeTranslation {
-  id        String    @id @default(uuid()) @db.Uuid
-  episodeId String    @db.Uuid
-  episode   Episode   @relation(fields: [episodeId], references: [id])
-  locale    String
-  title     String
-  overview  String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deleted   Boolean   @default(false)
-  deletedAt DateTime?
+  id          String    @id @default(uuid()) @db.Uuid
+  episodeId   String    @db.Uuid
+  episode     Episode   @relation(fields: [episodeId], references: [id])
+  locale      String
+  title       String
+  searchTitle String    @default(dbgenerated("catalog_fold_title(title)"))
+  overview    String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deleted     Boolean   @default(false)
+  deletedAt   DateTime?
 
   @@unique([episodeId, locale])
 }

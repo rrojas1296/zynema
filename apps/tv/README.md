@@ -1,6 +1,6 @@
 # Zynema TV
 
-Cliente de TV del monorepo con React, TypeScript, Vite y **Tailwind CSS v4**. Samsung es el primer destino; LG usa la misma interfaz, cliente de API, navegación espacial y lógica de reproducción. Cambian el empaquetado y las teclas del sistema. Los recursos de marca del cliente TV están en `src/assets/brand`; las pantallas usan utilidades de Tailwind. `src/index.css` solo configura el compilador.
+Cliente de TV del monorepo con React, TypeScript, Vite y **Tailwind CSS v4**. Samsung es el primer destino; LG usa la misma interfaz, cliente de API, navegación espacial y lógica de reproducción. Cambian el empaquetado y las teclas del sistema. Los recursos de marca de `src/assets/brand` se generan con `bash apps/mobile/assets/brand/render-native-icons.sh`, a partir de los mismos SVG que usa la web. `src/index.css` define la paleta grafito y azul noche y las superficies compartidas con degradados sRGB compatibles con Tizen 6.
 
 ## Arquitectura
 

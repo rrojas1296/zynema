@@ -3,6 +3,9 @@
 
 @theme inline {
   --color-ui-background: var(--tv-background);
+  --color-ui-sidebar: var(--tv-sidebar);
+  --color-ui-primary: var(--tv-primary);
+  --color-ui-input: var(--tv-input);
   --color-ui-ink: var(--tv-ink);
   --color-ui-panel: var(--tv-panel);
   --color-ui-control: var(--tv-control);
@@ -16,13 +19,42 @@
 
 :root {
   color-scheme: dark;
-  --tv-background: #0b0b0b;
-  --tv-ink: #f7f4fa;
-  --tv-panel: #17121d;
-  --tv-control: #211a29;
-  --tv-line: #49404f;
-  --tv-muted: #c7bdd3;
-  --tv-accent: #d6b1ff;
-  --tv-selected: #371b50;
-  --tv-focus: #e0c7ff;
+  /* Same palette as the web theme; use sRGB gradients for Tizen 6. */
+  --tv-background: #090b11;
+  --tv-ink: #f4f4f6;
+  --tv-sidebar: #0d1017;
+  --tv-panel: #11151d;
+  --tv-control: #191e28;
+  --tv-primary: #293244;
+  --tv-line: #303641;
+  --tv-input: #6f7580;
+  --tv-muted: #afb1bb;
+  --tv-accent: #e1e1e7;
+  --tv-selected: #131d2e;
+  --tv-focus: #f4f4f6;
+}
+
+@utility tv-surface-wash {
+  background-color: var(--tv-background);
+  background-image: linear-gradient(155deg, var(--tv-selected), var(--tv-background) 78%);
+}
+
+@utility tv-surface-panel {
+  background-color: var(--tv-panel);
+  background-image: linear-gradient(145deg, var(--tv-control), var(--tv-panel) 72%);
+}
+
+@utility tv-surface-sidebar {
+  background-color: var(--tv-sidebar);
+  background-image: linear-gradient(to bottom, var(--tv-panel), var(--tv-sidebar) 55%);
+}
+
+@utility tv-surface-header {
+  background-color: var(--tv-panel);
+  background-image: linear-gradient(to bottom, var(--tv-panel), var(--tv-background));
+}
+
+@utility tv-hero-scrim {
+  background-image: linear-gradient(90deg, #090b11f5, #090b1199 46%, transparent 94%),
+    linear-gradient(0deg, var(--tv-background), transparent 60%);
 }

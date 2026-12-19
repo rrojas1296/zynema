@@ -36,7 +36,7 @@ export function PlaybackRoute({
       <Suspense
         fallback={
           <p
-            className="flex items-center gap-2 p-[1.2rem] text-[#d4ccde] [&_span]:size-2 [&_span]:rounded-full [&_span]:bg-[#c18aff]"
+            className="flex items-center gap-2 p-[1.2rem] text-ui-muted [&_span]:size-2 [&_span]:rounded-full [&_span]:bg-ui-accent"
             data-loading
           >
             {t("Cargando reproductor…", "Loading player…", "Carregando reprodutor…")}

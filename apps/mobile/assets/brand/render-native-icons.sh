@@ -5,6 +5,7 @@ set -euo pipefail
 brand_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 images_dir="$brand_dir/../images"
 web_dir="$brand_dir/../../../web/public"
+tv_dir="$brand_dir/../../../tv"
 work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT
 
@@ -43,3 +44,10 @@ NODE
 
 cp "$brand_dir/zynema-mark.svg" "$brand_dir/zynema-wordmark.svg" "$web_dir/"
 magick "$images_dir/zynema-app-icon.png" -resize 180x180 -strip "PNG24:$web_dir/zynema-touch-icon.png"
+
+# TV uses the same vectors in the UI and PNG versions of the web tile in launchers.
+cp "$brand_dir/zynema-mark.svg" "$brand_dir/zynema-wordmark.svg" "$tv_dir/src/assets/brand/"
+rsvg-convert -w 256 -h 256 "$web_dir/zynema-icon.svg" -o "$tv_dir/src/assets/brand/icon.png"
+rsvg-convert -w 130 -h 130 "$web_dir/zynema-icon.svg" -o "$tv_dir/platform/webos/largeIcon.png"
+rsvg-convert -w 80 -h 80 "$web_dir/zynema-icon.svg" -o "$tv_dir/public/favicon.png"
+cp "$tv_dir/public/favicon.png" "$tv_dir/platform/webos/icon.png"

@@ -32,7 +32,7 @@ export function ProfileScreen({
       ref={root}
       data-remote-scope
       tabIndex={-1}
-      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus relative isolate flex min-h-dvh flex-col bg-[radial-gradient(ellipse_at_50%_10%,var(--tv-selected)_0%,var(--tv-panel)_48%,var(--tv-background)_80%)] px-[clamp(1rem,5vw,5rem)] py-[clamp(1rem,4vh,2rem)]"
+      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus relative isolate flex min-h-dvh flex-col tv-surface-wash px-[clamp(1rem,5vw,5rem)] py-[clamp(1rem,4vh,2rem)]"
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Brand />
@@ -72,7 +72,7 @@ export function ProfileScreen({
                 <button
                   type="button"
                   data-focus={`profile:${profile.id}`}
-                  className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.1rem] border border-ui-line bg-ui-panel p-2.5 hover:border-ui-focus focus:border-ui-focus focus:bg-ui-selected motion-safe:transition-colors"
+                  className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.1rem] border border-ui-line tv-surface-panel p-2.5 hover:border-ui-focus focus:border-ui-focus focus:bg-ui-selected motion-safe:transition-colors"
                   onClick={() => choose(profile)}
                 >
                   <ProfilePortrait
@@ -141,7 +141,7 @@ export function ProfileScreen({
             </>
           ) : (
             <>
-              <LogOut size={18} aria-hidden="true" /> {t("Cerrar sesión", "Sign out", "Sair")}
+              <LogOut size={18} className="text-brand-danger" aria-hidden="true" /> {t("Cerrar sesión", "Sign out", "Sair")}
             </>
           )}
         </Button>

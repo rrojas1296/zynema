@@ -1,8 +1,8 @@
 .player-timeline {
   --track-height: 0.3rem;
   --thumb-size: 0.85rem;
-  --track-color: #716878;
-  --fill-color: #bf90ff;
+  --track-color: var(--tv-input);
+  --fill-color: var(--tv-accent);
   appearance: none;
   flex: 1 1 0%;
   min-inline-size: 0;

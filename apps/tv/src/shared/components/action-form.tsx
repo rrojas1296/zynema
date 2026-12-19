@@ -25,10 +25,10 @@ export function ActionForm({
   const { busy, error, run } = useAbortableForm(submit);
   return (
     <>
-      <div className="mb-[.85rem] grid size-[2.2rem] place-items-center rounded-[.55rem] border border-[#6a3d89] bg-[#2b1740] text-[#e3bcff]">
+      <div className="mb-[.85rem] grid size-[2.2rem] place-items-center rounded-[.55rem] border border-ui-line bg-ui-selected text-ui-accent">
         {icon}
       </div>
-      <p className="block text-[.61rem] font-bold tracking-[.2em] text-[#d6b1ff] uppercase">
+      <p className="block text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase">
         {label}
       </p>
       <h2 className="mt-1 mb-[.66rem] text-[clamp(1.5rem,2.4vw,2.35rem)] leading-[1.13] font-semibold tracking-[-.048em]">

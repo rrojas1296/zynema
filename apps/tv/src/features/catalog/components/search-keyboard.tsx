@@ -1,4 +1,4 @@
-import { Delete, Space, X } from "lucide-react";
+import { Delete, Space } from "lucide-react";
 import { useState } from "react";
 import { useCopy, useLocales } from "@/features/settings/hooks/use-locales";
 
@@ -101,27 +101,30 @@ export function SearchKeyboard({
         </button>
         <button
           type="button"
-          className={`${keyClass} col-span-2 text-xs`}
+          className={keyClass}
           data-focus="search-delete"
+          aria-label={t(
+            "Borrar último carácter",
+            "Delete last character",
+            "Apagar último caractere",
+          )}
           aria-disabled={!hasText}
           onClick={() => {
             if (hasText) onDelete();
           }}
         >
-          <Delete size={17} className="shrink-0" aria-hidden="true" />{" "}
-          {t("Borrar", "Delete", "Apagar")}
+          <Delete size={20} className="shrink-0" aria-hidden="true" />
         </button>
         <button
           type="button"
-          className={keyClass}
+          className={`${keyClass} col-span-2 text-xs`}
           data-focus="search-clear"
-          aria-label={t("Limpiar búsqueda", "Clear search", "Limpar busca")}
           aria-disabled={!hasText}
           onClick={() => {
             if (hasText) onClear();
           }}
         >
-          <X size={18} aria-hidden="true" />
+          {t("Limpiar", "Clear", "Limpar")}
         </button>
       </div>
     </>

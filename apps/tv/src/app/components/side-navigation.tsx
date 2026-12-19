@@ -15,7 +15,7 @@ const navigation = [
 ] as const;
 
 const itemClass =
-  "flex min-h-[2.35rem] cursor-pointer items-center gap-[.35rem] rounded-[.55rem] border border-transparent px-1 py-[.35rem] text-left text-[.8rem] font-semibold text-ui-muted hover:border-ui-line hover:bg-ui-selected hover:text-ui-ink aria-[current=page]:border-ui-line aria-[current=page]:bg-ui-selected aria-[current=page]:text-ui-ink min-[721px]:gap-[.6rem] min-[721px]:px-[.6rem] [&>svg]:shrink-0";
+  "flex min-h-[2.35rem] cursor-pointer items-center gap-[.35rem] rounded-[.55rem] border border-transparent px-1 py-[.35rem] text-left text-[.8rem] font-semibold text-ui-muted hover:border-ui-line hover:bg-ui-selected hover:text-ui-ink aria-[current=page]:border-ui-input aria-[current=page]:bg-ui-selected aria-[current=page]:text-ui-ink min-[721px]:gap-[.6rem] min-[721px]:px-[.6rem] [&>svg]:shrink-0";
 
 export function SideNavigation({
   section,
@@ -34,7 +34,7 @@ export function SideNavigation({
 }) {
   const t = useCopy();
   return (
-    <aside className="flex min-w-0 flex-col gap-7 overflow-y-auto border-r border-ui-line bg-linear-to-b from-ui-panel to-ui-background px-2 pt-[1.35rem] pb-4 min-[721px]:px-3 [&>img]:self-center">
+    <aside className="flex min-w-0 flex-col gap-7 overflow-y-auto border-r border-ui-line tv-surface-sidebar px-2 pt-[1.35rem] pb-4 min-[721px]:px-3 [&>img]:self-center">
       <Brand />
       <nav
         className="grid gap-[.3rem]"
@@ -55,7 +55,7 @@ export function SideNavigation({
       </nav>
       <div className="grid gap-[.3rem] mt-auto">
         <button
-          className={`${itemClass} bg-ui-control`}
+          className={`${itemClass} tv-surface-panel`}
           data-focus="profile-switch"
           onClick={switchProfile}
         >

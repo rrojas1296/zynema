@@ -1,48 +1,38 @@
-import { useId, useState } from "react";
+import { useId, useRef } from "react";
+import { Check, LoaderCircle } from "lucide-react";
 import { Button } from "@/shared/components/button";
-import { useAbortableForm } from "@/shared/hooks/use-abortable-form";
+import type { PreferenceSaveStatus } from "../hooks/use-account-preferences";
 import { useCopy } from "../hooks/use-locales";
-import { localeOptions, type AccountPreferences, type Locale } from "../types/preferences";
+import { localeOptions, type EditablePreferences, type Locale } from "../types/preferences";
 import { SettingsChoice } from "./settings-choice";
 
 const languageLabels: Record<Locale, string> = { es: "Español", en: "English", pt: "Português" };
-const subtitleOptions = ["off", ...localeOptions] as const;
 
 export function AccountPreferencesForm({
-  initial,
-  save,
+  draft,
+  status,
+  change,
+  retry,
 }: {
-  initial: AccountPreferences;
-  save: (value: AccountPreferences, signal: AbortSignal) => Promise<AccountPreferences>;
+  draft: EditablePreferences;
+  status: PreferenceSaveStatus;
+  change: (patch: Partial<EditablePreferences>) => void;
+  retry: () => void;
 }) {
   const t = useCopy();
   const id = useId();
-  const [draft, setDraft] = useState(initial);
-  const [saved, setSaved] = useState(false);
+  const controls = useRef<HTMLDivElement>(null);
+  const lastControl = useRef<HTMLInputElement>(null);
   const languageLabel = (value: Locale) => languageLabels[value];
-  const { run, busy, error } = useAbortableForm(async (_, signal) => {
-    setSaved(false);
-    try {
-      await save(draft, signal);
-      if (!signal.aborted) setSaved(true);
-    } catch {
-      throw t(
-        "No se pudieron guardar las preferencias.",
-        "Could not save preferences.",
-        "Não foi possível salvar as preferências.",
-      );
-    }
-  });
-  function change<K extends Exclude<keyof AccountPreferences, "quality">>(
-    key: K,
-    value: AccountPreferences[K],
-  ) {
-    setDraft((current) => ({ ...current, [key]: value }));
-    setSaved(false);
-  }
 
   return (
-    <form onSubmit={run} className="@container/preferences mt-7 grid gap-7" aria-busy={busy}>
+    <div
+      ref={controls}
+      className="@container/preferences mt-7 grid gap-7"
+      onFocus={(event) => {
+        if (event.target instanceof HTMLInputElement) lastControl.current = event.target;
+      }}
+    >
       <section
         className="grid gap-5 border-t border-ui-line pt-5"
         aria-labelledby={`${id}-languages`}
@@ -51,7 +41,7 @@ export function AccountPreferencesForm({
           id={`${id}-languages`}
           className="text-xs font-semibold tracking-widest text-ui-accent uppercase"
         >
-          {t("Idiomas y pistas", "Languages and tracks", "Idiomas e faixas")}
+          {t("Idiomas", "Languages", "Idiomas")}
         </h3>
         <SettingsChoice
           label={t("Idioma de la interfaz", "Interface language", "Idioma da interface")}
@@ -59,7 +49,7 @@ export function AccountPreferencesForm({
           value={draft.locale}
           options={localeOptions}
           display={languageLabel}
-          onChange={(value) => change("locale", value)}
+          onChange={(locale) => change({ locale })}
         />
         <SettingsChoice
           label={t("Idioma de los metadatos", "Metadata language", "Idioma dos metadados")}
@@ -67,25 +57,7 @@ export function AccountPreferencesForm({
           value={draft.metadataLocale}
           options={localeOptions}
           display={languageLabel}
-          onChange={(value) => change("metadataLocale", value)}
-        />
-        <SettingsChoice
-          label={t("Audio preferido", "Preferred audio", "Áudio preferido")}
-          focusKey="audio"
-          value={draft.audio}
-          options={localeOptions}
-          display={languageLabel}
-          onChange={(value) => change("audio", value)}
-        />
-        <SettingsChoice
-          label={t("Subtítulos preferidos", "Preferred subtitles", "Legendas preferidas")}
-          focusKey="subtitles"
-          value={draft.subtitles}
-          options={subtitleOptions}
-          display={(value) =>
-            value === "off" ? t("Desactivados", "Off", "Desativadas") : languageLabel(value)
-          }
-          onChange={(value) => change("subtitles", value)}
+          onChange={(metadataLocale) => change({ metadataLocale })}
         />
       </section>
       <section
@@ -122,7 +94,7 @@ export function AccountPreferencesForm({
             aria-labelledby={id}
             aria-describedby={`${id}-help`}
             checked={draft.autoplay}
-            onChange={(event) => change("autoplay", event.target.checked)}
+            onChange={(event) => change({ autoplay: event.target.checked })}
           />
           <span
             aria-hidden="true"
@@ -134,17 +106,49 @@ export function AccountPreferencesForm({
           </span>
         </label>
       </section>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-ui-line pt-5">
-        <Button className="min-h-12" type="submit" data-focus="settings-save" aria-disabled={busy}>
-          {busy ? t("Guardando…", "Saving…", "Salvando…") : t("Guardar", "Save", "Salvar")}
-        </Button>
-        <p role="status" className="text-sm text-ui-muted">
-          {error ||
-            (saved
-              ? t("Preferencias guardadas.", "Preferences saved.", "Preferências salvas.")
-              : "")}
+      <div className="-mt-3 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-2">
+        <p role="status" className="flex items-center gap-2 text-sm text-ui-muted">
+          {status === "saving" ? (
+            <>
+              <LoaderCircle className="motion-safe:animate-spin" size={16} aria-hidden="true" />
+              {t("Guardando cambios…", "Saving changes…", "Salvando alterações…")}
+            </>
+          ) : status === "saved" ? (
+            <>
+              <Check size={16} aria-hidden="true" />
+              {t("Preferencias guardadas.", "Preferences saved.", "Preferências salvas.")}
+            </>
+          ) : status === "idle" ? (
+            t(
+              "Los cambios se guardan automáticamente.",
+              "Changes are saved automatically.",
+              "As alterações são salvas automaticamente.",
+            )
+          ) : null}
         </p>
+        {status === "error" && (
+          <>
+            <p role="alert" className="text-sm text-brand-danger">
+              {t(
+                "No se pudieron guardar las preferencias.",
+                "Could not save preferences.",
+                "Não foi possível salvar as preferências.",
+              )}
+            </p>
+            <Button
+              variant="secondary"
+              data-focus="settings-retry-save"
+              onClick={() => {
+                const fallback = controls.current?.querySelector<HTMLInputElement>("input:checked");
+                (lastControl.current ?? fallback)?.focus();
+                retry();
+              }}
+            >
+              {t("Reintentar", "Retry", "Tentar novamente")}
+            </Button>
+          </>
+        )}
       </div>
-    </form>
+    </div>
   );
 }

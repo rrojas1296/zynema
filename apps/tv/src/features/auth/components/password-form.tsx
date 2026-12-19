@@ -24,7 +24,7 @@ export function PasswordForm({ api, back }: { api: TvSessionClient; back: () => 
     >
       <label htmlFor="currentPassword">Contraseña actual</label>
       <input
-        className="min-h-10 w-full rounded-brand border border-[#52465b] bg-[#19151e] px-[.65rem] py-2 text-brand-ink placeholder:text-[#b3a9bb]"
+        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="currentPassword"
         data-focus="current-password"
         name="currentPassword"
@@ -35,7 +35,7 @@ export function PasswordForm({ api, back }: { api: TvSessionClient; back: () => 
       />
       <label htmlFor="newPassword">Nueva contraseña (mín. 12 caracteres)</label>
       <input
-        className="min-h-10 w-full rounded-brand border border-[#52465b] bg-[#19151e] px-[.65rem] py-2 text-brand-ink placeholder:text-[#b3a9bb]"
+        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="newPassword"
         data-focus="new-password"
         name="password"
@@ -47,7 +47,7 @@ export function PasswordForm({ api, back }: { api: TvSessionClient; back: () => 
       />
       <label htmlFor="confirmation">Confirmar contraseña</label>
       <input
-        className="min-h-10 w-full rounded-brand border border-[#52465b] bg-[#19151e] px-[.65rem] py-2 text-brand-ink placeholder:text-[#b3a9bb]"
+        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="confirmation"
         data-focus="confirm-password"
         name="confirmation"

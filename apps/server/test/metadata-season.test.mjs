@@ -84,6 +84,30 @@ test("preview and episode resolution use the same localized season metadata", as
   await assert.rejects(resolver.resolve("series-id", 0, 3), /NOT_FOUND/);
 });
 
+test("title metadata stores a movie runtime or a consistent episode runtime", async (context) => {
+  context.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/3/movie/42") return Response.json({ id: 42, title: "Orbit", runtime: 112 });
+    return Response.json({
+      id: 42,
+      name: "Orbit",
+      episode_run_time: path.endsWith("/43") ? [25, 40] : [45, 45],
+    });
+  });
+  const tmdb = new TmdbService({ TMDB_ACCESS_TOKEN: "test-token" });
+  for (const [type, id, expected] of [
+    ["MOVIE", 42, 112],
+    ["SERIES", 42, 45],
+    ["SERIES", 43, null],
+  ]) {
+    const title = await tmdb.details(type, id);
+    assert.deepEqual(
+      title.locales.map(({ metadata }) => metadata.runtime),
+      [expected, expected, expected],
+    );
+  }
+});
+
 test("unconfigured TMDB reports a recoverable error without fetching", async (context) => {
   const fetch = context.mock.method(globalThis, "fetch", () => assert.fail("must not fetch"));
   const controller = new MetadataController(new TmdbService({ TMDB_ACCESS_TOKEN: "" }));

@@ -13,12 +13,12 @@ export function ConnectForm({ accept }: { accept: (server: Server) => void }) {
       submitLabel="Conectar"
       submit={async (values, signal) => accept(await discover(String(values.get("url")), signal))}
     >
-      <p className="text-[.83rem] text-[#bcb3c7]">
+      <p className="text-[.83rem] text-ui-muted">
         Introduce la dirección de tu servidor Zynema para acceder a tu biblioteca.
       </p>
       <label htmlFor="server">Dirección del servidor</label>
       <input
-        className="min-h-10 w-full rounded-brand border border-[#52465b] bg-[#19151e] px-[.65rem] py-2 text-brand-ink placeholder:text-[#b3a9bb]"
+        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="server"
         name="url"
         data-focus="server-input"

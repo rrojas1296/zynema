@@ -177,6 +177,9 @@ export default function App() {
               watch={navigation.watch}
               item={route.item}
               episodeId={route.episodeId}
+              focusedEpisodeId={
+                entry.focus?.startsWith("episode:") ? entry.focus.slice(8) : undefined
+              }
             />
           </>
         ) : route.name === "search" ? (
@@ -185,6 +188,7 @@ export default function App() {
             open={navigation.openSearchResult}
             term={route.term}
             page={route.page}
+            allResults={route.allResults ?? false}
           />
         ) : (
           <CatalogScreen

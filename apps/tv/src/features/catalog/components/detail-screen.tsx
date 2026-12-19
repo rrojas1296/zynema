@@ -9,6 +9,7 @@ import { DetailContent } from "@/features/catalog/components/detail-content";
 export function DetailScreen({
   item,
   episodeId,
+  focusedEpisodeId,
   api,
   profile,
   watch,
@@ -16,6 +17,7 @@ export function DetailScreen({
 }: {
   item: Card;
   episodeId?: string;
+  focusedEpisodeId?: string;
   api: AuthenticatedClient;
   profile: Profile;
   watch: WatchTitle;
@@ -23,5 +25,10 @@ export function DetailScreen({
 }) {
   const state = useTitleDetails(api, item, profile.id);
   if (!state.value) return <RequestStatus error={state.error} retry={state.retry} />;
-  return <DetailContent item={state.value} {...{ episodeId, api, profile, watch, open }} />;
+  return (
+    <DetailContent
+      item={state.value}
+      {...{ episodeId, focusedEpisodeId, api, profile, watch, open }}
+    />
+  );
 }

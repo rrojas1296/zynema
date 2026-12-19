@@ -41,8 +41,7 @@ export function useRemote(onBack: () => boolean) {
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(direction)) return;
       if (
         target.matches("select") ||
-        ((editing || target.matches('input[type="radio"],input[type="range"]')) &&
-          /Left|Right/.test(direction))
+        ((editing || target.matches('input[type="range"]')) && /Left|Right/.test(direction))
       )
         return;
       const scope = target.closest<HTMLElement>("[data-remote-scope]");
@@ -97,6 +96,9 @@ export function useRemote(onBack: () => boolean) {
         event.preventDefault();
         best.element.focus({ preventScroll: true });
         best.element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } else if (target.matches('input[type="radio"]')) {
+        // Native radio navigation would commit a preference without pressing OK.
+        event.preventDefault();
       }
     }
     window.addEventListener("keydown", navigate);

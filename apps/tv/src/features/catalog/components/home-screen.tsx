@@ -29,7 +29,7 @@ export function HomeScreen({
   return (
     <>
       <section
-        className="relative isolate flex text-ui-ink min-h-[min(65vh,35rem)] items-end bg-[#211332] px-[clamp(1.25rem,4vw,3.7rem)] pt-[2.8rem] pb-[1.85rem] after:pointer-events-none after:absolute after:inset-0 after:-z-1 after:bg-[linear-gradient(90deg,#0b0b0bf5,#0b0b0b99_45%,transparent_94%),linear-gradient(0deg,#0b0b0b,transparent_58%)]"
+        className="relative isolate flex text-ui-ink min-h-[min(65vh,35rem)] items-end bg-ui-selected px-[clamp(1.25rem,4vw,3.7rem)] pt-[2.8rem] pb-[1.85rem] after:pointer-events-none after:absolute after:inset-0 after:-z-1 after:tv-hero-scrim"
         aria-labelledby="home-featured-title"
       >
         <Artwork
@@ -39,8 +39,8 @@ export function HomeScreen({
           eager
         />
         <div className="grid max-w-[min(100%,38rem)] justify-items-start gap-[.63rem]">
-          <span className="block text-[.61rem] font-bold tracking-[.2em] text-[#d6b1ff] uppercase inline-flex items-center gap-2 rounded-full border border-[#b884df]/30 bg-[#21142f]/90 px-3 py-1.5">
-            <span className="size-1.5 rounded-full bg-[#c58cff]" aria-hidden="true" />
+          <span className="text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase inline-flex items-center gap-2 rounded-full border border-ui-input bg-ui-panel px-3 py-1.5">
+            <span className="size-1.5 rounded-full bg-ui-accent" aria-hidden="true" />
             {featured
               ? t("Destacado en Zynema", "Featured on Zynema", "Destaque no Zynema")
               : t("Tu cine en casa", "Your home cinema", "Seu cinema em casa")}
@@ -52,14 +52,14 @@ export function HomeScreen({
             {featured?.title ?? `${t("Hola", "Hello", "Olá")}, ${profile.name}`}
           </h1>
           {featured && (
-            <div className="text-[.76rem] font-semibold text-[#d6c4e7] tabular-nums">
+            <div className="text-[.76rem] font-semibold text-ui-accent tabular-nums">
               {featured.type === "MOVIE"
                 ? t("Película", "Movie", "Filme")
                 : t("Serie", "Series", "Série")}
               {featured.year ? ` · ${featured.year}` : ""}
             </div>
           )}
-          <p className="line-clamp-4 max-w-[29rem] text-[.85rem] text-[#ded9e5]">
+          <p className="line-clamp-4 max-w-[29rem] text-[.85rem] text-ui-ink">
             {featured?.overview ||
               t(
                 "Descubre películas y series de tu biblioteca personal.",
@@ -84,7 +84,7 @@ export function HomeScreen({
                   aria-pressed={featured?.id === item.id}
                   onClick={() => setHighlight(index)}
                 >
-                  <i className="h-1 w-2.5 rounded-full bg-[#afa1bd] group-aria-pressed:w-5 group-aria-pressed:bg-[#d4a4ff]" />
+                  <i className="h-1 w-2.5 rounded-full bg-ui-muted group-aria-pressed:w-5 group-aria-pressed:bg-ui-ink" />
                 </button>
               ))}
             </div>

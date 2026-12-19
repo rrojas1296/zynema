@@ -1,4 +1,4 @@
-import { Clapperboard } from "lucide-react";
+import { Clapperboard, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { mediaUrl } from "@/shared/http/urls";
 
@@ -7,17 +7,21 @@ export function Artwork({
   origin,
   className = "",
   eager = false,
+  priority = false,
+  fallback: Fallback = Clapperboard,
 }: {
   image?: string | null;
   origin: string;
   className?: string;
   eager?: boolean;
+  priority?: boolean;
+  fallback?: LucideIcon;
 }) {
   const src = mediaUrl(image, origin);
   const [failed, setFailed] = useState<string>();
   return (
-    <div
-      className={`grid place-items-center overflow-hidden bg-[radial-gradient(ellipse_at_70%_10%,#4b276c,#17121f_72%)] text-[#b890d3] ${className}`}
+    <span
+      className={`grid place-items-center overflow-hidden tv-surface-wash text-ui-muted ${className}`}
       aria-hidden="true"
     >
       {src && failed !== src ? (
@@ -25,13 +29,14 @@ export function Artwork({
           className="size-full min-h-0 object-cover"
           src={src}
           alt=""
-          loading={eager ? "eager" : "lazy"}
+          loading={eager || priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           decoding="async"
           onError={() => setFailed(src)}
         />
       ) : (
-        <Clapperboard />
+        <Fallback />
       )}
-    </div>
+    </span>
   );
 }

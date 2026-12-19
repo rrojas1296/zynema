@@ -29,7 +29,7 @@ export function LibraryLayout({
 }) {
   return (
     <div
-      className="grid h-dvh grid-cols-[7rem_minmax(0,1fr)] overflow-hidden min-[721px]:grid-cols-[clamp(9rem,14vw,12rem)_minmax(0,1fr)] outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus"
+      className="tv-surface-wash grid h-dvh grid-cols-[7rem_minmax(0,1fr)] overflow-hidden min-[721px]:grid-cols-[clamp(9rem,14vw,12rem)_minmax(0,1fr)] outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus"
       ref={view}
       data-remote-scope
     >

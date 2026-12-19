@@ -11,7 +11,8 @@ export type PlayerRoute = {
 export type Route =
   | { name: "home" }
   | { name: "settings" }
-  | { name: CatalogTab; page: number; term: string }
+  | { name: Exclude<CatalogTab, "search">; page: number; term: string }
+  | { name: "search"; page: number; term: string; allResults?: boolean }
   | { name: "detail"; item: Card; episodeId?: string }
   | PlayerRoute;
 export type Stage =

@@ -41,8 +41,8 @@ export function useTvNavigation() {
   function openTitle(item: Card, episodeId?: string) {
     push({ name: "detail", item, episodeId });
   }
-  function openSearchResult(item: Card, term: string, page: number) {
-    push({ name: "detail", item }, { name: "search", term, page });
+  function openSearchResult(item: Card, term: string, page: number, allResults: boolean) {
+    push({ name: "detail", item }, { name: "search", term, page, allResults });
   }
   const watch: WatchTitle = (title, kind, id, seasons) => {
     push({ name: "player", title, kind, id, seasons });

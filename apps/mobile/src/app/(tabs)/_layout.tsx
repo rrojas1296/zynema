@@ -13,7 +13,6 @@ const dock = {
   inactive: "#AFB1BB",
   indicator: "#131D2E",
   indicatorBorder: "#A7A8B1",
-  pressed: "#FFFFFF18",
 } as const;
 
 function tabIcon(Icon: typeof House) {
@@ -95,7 +94,7 @@ export default function TabsLayout() {
           <PlatformPressable
             {...props}
             style={[style, styles.tabButton]}
-            pressColor={dock.pressed}
+            pressColor="transparent"
           />
         ),
         tabBarLabelPosition: "below-icon",

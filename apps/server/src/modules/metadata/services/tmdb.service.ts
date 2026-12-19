@@ -21,6 +21,8 @@ const media = z.object({
   overview: z.string().nullish(),
   release_date: z.string().nullish(),
   first_air_date: z.string().nullish(),
+  runtime: z.number().nullish(),
+  episode_run_time: z.array(z.number()).nullish(),
   poster_path: z.string().nullish(),
   backdrop_path: z.string().nullish(),
   vote_average: z.number().nullish(),
@@ -100,6 +102,12 @@ const route = (type: MediaType) => (type === "MOVIE" ? "movie" : "tv");
 const releaseYear = (data: z.infer<typeof media>) =>
   Number((data.release_date ?? data.first_air_date)?.slice(0, 4)) || null;
 
+function runtime(type: MediaType, data: z.infer<typeof media>) {
+  if (type === "MOVIE") return data.runtime && data.runtime > 0 ? data.runtime : null;
+  const lengths = [...new Set(data.episode_run_time?.filter((value) => value > 0))];
+  return lengths.length === 1 ? lengths[0] : null;
+}
+
 @Injectable()
 export class TmdbService {
   constructor(@Inject(ENVIRONMENT) private readonly environment: Environment) {}
@@ -165,6 +173,7 @@ export class TmdbService {
           studios: (data.production_companies ?? []).map(({ name }) => name),
           countries: (data.production_countries ?? []).map(({ name }) => name),
           releaseDate: data.release_date || data.first_air_date || null,
+          runtime: runtime(type, data),
           voteCount: data.vote_count ?? null,
           status: data.status ?? null,
           lastAirDate: data.last_air_date ?? null,

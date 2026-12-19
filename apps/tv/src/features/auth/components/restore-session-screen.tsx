@@ -20,10 +20,10 @@ export function RestoreSessionScreen({
       ref={view}
       tabIndex={-1}
       data-remote-scope
-      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus grid min-h-dvh place-items-center bg-ui-background p-6 text-ui-ink"
+      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus grid min-h-dvh place-items-center tv-surface-wash p-6 text-ui-ink"
     >
       <section
-        className="w-full max-w-[26rem] justify-self-center rounded-[1.1rem] border border-[#493752] bg-[#130f19] p-6 shadow-[0_1.2rem_3.2rem_#0008]"
+        className="w-full max-w-[26rem] justify-self-center rounded-[1.1rem] border border-ui-line tv-surface-panel p-6 shadow-[0_1.2rem_3.2rem_#0008]"
         aria-labelledby="restore-title"
       >
         <Brand />
@@ -34,12 +34,12 @@ export function RestoreSessionScreen({
           {restore === "loading" ? "Restaurando sesión" : "No pudimos restaurar tu sesión"}
         </h1>
         {restore === "loading" ? (
-          <p role="status" className="text-[.83rem] text-[#bcb3c7]">
+          <p role="status" className="text-[.83rem] text-ui-muted">
             Conectando con tu servidor…
           </p>
         ) : (
           <>
-            <p role="alert" className="text-[.83rem] text-[#bcb3c7]">
+            <p role="alert" className="text-[.83rem] text-ui-muted">
               {restoreMessage} Si falla la conexión, puedes reintentar sin perder la sesión
               guardada.
             </p>

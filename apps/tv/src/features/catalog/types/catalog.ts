@@ -18,9 +18,16 @@ export interface Card {
   episode?: Episode & { season: number };
 }
 export interface Details extends Omit<Card, "progress"> {
+  originalTitle?: string;
+  metadata?: unknown;
   favorite: boolean;
   genres: { id: string; name: string }[];
-  progress: { episodeId: string | null; position: number; completed: boolean }[];
+  progress: {
+    episodeId: string | null;
+    position: number;
+    duration?: number | null;
+    completed: boolean;
+  }[];
   seasons: { id: string; number: number; episodes: Episode[] }[];
   related: Card[];
 }

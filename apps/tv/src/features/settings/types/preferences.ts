@@ -11,3 +11,6 @@ export interface AccountPreferences extends Preferences {
   metadataLocale: Locale;
   quality: "auto" | "720" | "1080" | "2160";
 }
+
+export const editablePreferenceKeys = ["locale", "metadataLocale", "autoplay"] as const;
+export type EditablePreferences = Pick<AccountPreferences, (typeof editablePreferenceKeys)[number]>;
