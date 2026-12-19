@@ -4,12 +4,12 @@ import { ArrowRightLeft, RefreshCw, Server } from "lucide-react";
 import { Feedback } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
-import { useConnectionStore } from "@/stores/connection-store";
+import { selectServerAddress, useConnectionStore } from "@/stores/connection-store";
 
 export function AccountServerPage() {
   const { t } = useTranslation();
   const server = useDiscoverServer();
-  const url = useConnectionStore((state) => state.url);
+  const url = useConnectionStore(selectServerAddress);
   return (
     <section aria-labelledby="account-server-title">
       <h2 id="account-server-title" className="text-xl font-semibold tracking-tight">
@@ -33,10 +33,12 @@ export function AccountServerPage() {
           <p className="mt-1 text-sm text-muted-foreground">{t("accountUi.selectedServer")}</p>
         </div>
       </div>
-      <dl className="border-b border-border py-5">
-        <dt className="text-sm text-muted-foreground">{t("accountUi.serverAddress")}</dt>
-        <dd className="mt-2 break-all font-mono text-sm">{url}</dd>
-      </dl>
+      {url ? (
+        <dl className="border-b border-border py-5">
+          <dt className="text-sm text-muted-foreground">{t("accountUi.serverAddress")}</dt>
+          <dd className="mt-2 break-all font-mono text-sm">{url}</dd>
+        </dl>
+      ) : null}
       <div className="surface-panel mt-6 rounded-lg border border-border bg-card p-4">
         <p className="text-sm font-medium">{t("connect.switch")}</p>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">

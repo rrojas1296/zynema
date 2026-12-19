@@ -77,9 +77,9 @@ export function SetupPage() {
           device: getDevice(),
         }),
       );
-      const url = useConnectionStore.getState().url;
+      const { url, selectedUrl, select } = useConnectionStore.getState();
       if (url) {
-        useConnectionStore.getState().select(url, result.data.server.id);
+        select(url, result.data.server.id, selectedUrl);
         queryClient.setQueryData(discoveryKey(url), result.data.server);
       }
       useAuthStore.getState().authenticate(result.data);

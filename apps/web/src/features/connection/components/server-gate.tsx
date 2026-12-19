@@ -33,10 +33,11 @@ export function ServerGate() {
   });
   const local = probe && paired.data?.id === identity ? paired.data : undefined;
   useEffect(() => {
-    if (!local || useConnectionStore.getState().url !== url) return;
+    const connection = useConnectionStore.getState();
+    if (!local || connection.url !== url || connection.identity !== local.id) return;
     useAuthStore.getState().clear(true);
     queryClient.setQueryData(discoveryKey(origin), local);
-    useConnectionStore.getState().select(origin, local.id);
+    connection.select(origin, local.id, connection.selectedUrl ?? url);
   }, [local, origin, url]);
 
   if (!url) return <Navigate to="/connect" replace />;

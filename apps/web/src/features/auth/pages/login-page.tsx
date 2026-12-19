@@ -14,7 +14,7 @@ import { accountLanding } from "@/features/auth/utils/account-landing";
 import { getDevice } from "@/features/auth/utils/device";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
 import { useAuthStore } from "@/stores/auth-store";
-import { useConnectionStore } from "@/stores/connection-store";
+import { selectServerAddress, useConnectionStore } from "@/stores/connection-store";
 
 const schema = z.object({ email: z.email().max(254), password: z.string().min(1).max(128) });
 
@@ -24,7 +24,7 @@ export function LoginPage() {
   const login = useLoginUser();
   const navigate = useNavigate();
   const account = useAuthStore((state) => state.session?.account);
-  const serverUrl = useConnectionStore((state) => state.url);
+  const serverUrl = useConnectionStore(selectServerAddress);
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
@@ -44,7 +44,9 @@ export function LoginPage() {
             ) : null}
             <span className="truncate">{discover.data?.name ?? t("authFlow.serverStep")}</span>
           </p>
-          <p className="mt-0.5 break-all text-xs leading-5 text-muted-foreground">{serverUrl}</p>
+          {serverUrl ? (
+            <p className="mt-0.5 break-all text-xs leading-5 text-muted-foreground">{serverUrl}</p>
+          ) : null}
         </div>
         <Button asChild variant="ghost" size="sm" className="shrink-0">
           <Link to="/connect" aria-label={t("connect.switch")}>

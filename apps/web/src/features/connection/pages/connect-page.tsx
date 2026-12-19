@@ -14,14 +14,14 @@ import { discoveryKey, useCheckServer } from "@/features/connection/hooks/use-di
 import { normalizeServerUrl, serverUrlSchema } from "@/features/connection/utils/server-url";
 import { queryClient } from "@/lib/query-client";
 import { useAuthStore } from "@/stores/auth-store";
-import { useConnectionStore } from "@/stores/connection-store";
+import { selectServerAddress, useConnectionStore } from "@/stores/connection-store";
 
 const schema = z.object({ url: serverUrlSchema });
 
 export function ConnectPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const current = useConnectionStore((state) => state.url);
+  const current = useConnectionStore(selectServerAddress);
   const check = useCheckServer();
   const logout = useLogoutUser();
   const form = useForm<z.infer<typeof schema>>({
@@ -35,13 +35,17 @@ export function ConnectPage() {
       const origin = normalizeServerUrl(url);
       const server = await check.mutateAsync(origin);
       const previous = useConnectionStore.getState();
-      if (previous.url !== origin || previous.identity !== server.id) {
-        if (useAuthStore.getState().session || usesWebSession(previous.url)) {
-          await logout.mutateAsync().catch(() => undefined);
+      const sameServer = previous.identity === server.id;
+      const sameSelection = sameServer && previous.selectedUrl === origin;
+      if (!sameSelection) {
+        if (previous.url !== origin || !sameServer) {
+          if (useAuthStore.getState().session || usesWebSession(previous.url)) {
+            await logout.mutateAsync().catch(() => undefined);
+          }
+          useAuthStore.getState().clear(true);
+          await queryClient.cancelQueries();
+          queryClient.clear();
         }
-        useAuthStore.getState().clear(true);
-        await queryClient.cancelQueries();
-        queryClient.clear();
         previous.select(origin, server.id);
       }
       queryClient.setQueryData(discoveryKey(origin), server);
