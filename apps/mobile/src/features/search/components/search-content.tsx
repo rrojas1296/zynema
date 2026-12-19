@@ -1,39 +1,27 @@
 import { useEffect, useState } from "react";
-import { Platform, View } from "react-native";
-import { Search, X } from "lucide-react-native";
-import { Screen } from "@/components/shared/screen";
-import { Text } from "@/components/ui/text";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { View } from "react-native";
+import { ScreenGradient } from "@/components/ui/gradient-surface";
 import { CatalogFilters } from "@/features/catalog/components/catalog-filters";
 import { CatalogGrid } from "@/features/catalog/components/catalog-grid";
+import { CatalogSectionHeading } from "@/features/catalog/components/catalog-heading";
 import {
-  CatalogHeading,
-  CatalogSectionHeading,
-} from "@/features/catalog/components/catalog-heading";
+  CatalogHeaderContent,
+  CatalogMasthead,
+} from "@/features/catalog/components/catalog-page-header";
 import { useCatalog } from "@/features/catalog/hooks/use-catalog";
 import { useFavorites } from "@/features/catalog/hooks/use-favorites";
 import { useCatalogScope } from "@/features/catalog/hooks/use-catalog-scope";
 import { useCatalogTranslation } from "@/features/catalog/i18n";
 import { useDebouncedSearch } from "../hooks/use-debounced-search";
 import { useSearchHistory } from "../hooks/use-search-history";
-import { SearchHistory } from "../components/search-history";
-import { useTheme } from "@/hooks/use-theme";
-import { cn } from "@/lib/utils";
+import { SearchControls } from "./search-controls";
+import { SearchHistory } from "./search-history";
 import type { CatalogFilters as Filters } from "@/features/catalog/types/catalog.types";
 
 const defaultFilters: Filters = { sort: "recent" };
 
-function scopeButtonState(selected: boolean) {
-  // Keep browser-native buttons so the scope works with Enter and Space.
-  return Platform.OS === "web"
-    ? { "aria-pressed": selected }
-    : { accessibilityState: { selected } };
-}
-
 export function SearchContent() {
   const { t } = useCatalogTranslation();
-  const { colors } = useTheme();
   const scope = useCatalogScope();
   const [text, setText] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -65,9 +53,11 @@ export function SearchContent() {
     if (visible && result.isSuccess && debounced.value) remember(debounced.value);
   }, [visible, result.isSuccess, debounced.value, remember]);
   return (
-    <Screen>
+    <View className="flex-1 bg-background">
+      <ScreenGradient />
       <CatalogGrid
         presentation="posters"
+        edgeToEdgeHeader
         items={items}
         enabled={scope.enabled}
         empty={visible}
@@ -89,80 +79,40 @@ export function SearchContent() {
             void result.fetchNextPage();
         }}
         header={
-          <View className="gap-4 px-1.5 pb-3 pt-3">
-            <CatalogHeading title={t("search")} description={t("searchPrompt")} />
-            <View accessibilityRole="search" className="relative">
-              <View pointerEvents="none" className="absolute inset-y-0 left-4 z-10 justify-center">
-                <Search size={20} color={colors.muted} aria-hidden />
-              </View>
-              <Input
-                accessibilityLabel={t("query")}
-                placeholder={t("searchPlaceholder")}
-                className={cn("pl-12", text && "pr-14")}
-                value={text}
-                maxLength={120}
+          <View>
+            <CatalogMasthead
+              title={t("search")}
+              description={t("searchPrompt")}
+              showSearch={false}
+            />
+            <CatalogHeaderContent>
+              <SearchControls
+                text={text}
                 onChangeText={setText}
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                returnKeyType="search"
+                favoritesOnly={favoritesOnly}
+                onChangeScope={setFavoritesOnly}
               />
-              {text ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute inset-y-0 right-0 h-auto"
-                  accessibilityLabel={t("clearSearch")}
-                  onPress={() => setText("")}
-                >
-                  <X size={20} color={colors.muted} aria-hidden />
-                </Button>
+              {!favoritesOnly && scope.enabled ? (
+                <CatalogFilters
+                  value={filters}
+                  onChange={setFilters}
+                  onClear={filtered ? () => setFilters(defaultFilters) : undefined}
+                />
               ) : null}
-            </View>
-            <View
-              role="group"
-              accessibilityLabel={t("searchScope")}
-              className="flex-row items-stretch gap-1 rounded-2xl border border-border bg-secondary p-1"
-            >
-              <Button
-                className="min-w-0 flex-1 px-2 py-2"
-                size="sm"
-                variant={!favoritesOnly ? "default" : "ghost"}
-                {...scopeButtonState(!favoritesOnly)}
-                onPress={() => setFavoritesOnly(false)}
-              >
-                <Text className="shrink text-center text-sm">{t("all")}</Text>
-              </Button>
-              <Button
-                className="min-w-0 flex-1 px-2 py-2"
-                size="sm"
-                variant={favoritesOnly ? "default" : "ghost"}
-                {...scopeButtonState(favoritesOnly)}
-                onPress={() => setFavoritesOnly(true)}
-              >
-                <Text className="shrink text-center text-sm">{t("favoritesOnly")}</Text>
-              </Button>
-            </View>
-            {!favoritesOnly && scope.enabled ? (
-              <CatalogFilters
-                value={filters}
-                onChange={setFilters}
-                onClear={filtered ? () => setFilters(defaultFilters) : undefined}
-              />
-            ) : null}
-            {showingResults ? (
-              <CatalogSectionHeading title={t(favoritesOnly ? "favorites" : "searchResults")} />
-            ) : scope.enabled ? (
-              <SearchHistory
-                items={history.items}
-                onSelect={setText}
-                onClear={history.clear}
-                error={history.error}
-              />
-            ) : null}
+              {showingResults ? (
+                <CatalogSectionHeading title={t(favoritesOnly ? "favorites" : "searchResults")} />
+              ) : scope.enabled ? (
+                <SearchHistory
+                  items={history.items}
+                  onSelect={setText}
+                  onClear={history.clear}
+                  error={history.error}
+                />
+              ) : null}
+            </CatalogHeaderContent>
           </View>
         }
       />
-    </Screen>
+    </View>
   );
 }

@@ -37,7 +37,7 @@ export function AccountServerPage() {
         <dt className="text-sm text-muted-foreground">{t("accountUi.serverAddress")}</dt>
         <dd className="mt-2 break-all font-mono text-sm">{url}</dd>
       </dl>
-      <div className="mt-6 rounded-lg bg-secondary p-4">
+      <div className="surface-panel mt-6 rounded-lg border border-border bg-card p-4">
         <p className="text-sm font-medium">{t("connect.switch")}</p>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">
           {t("accountUi.switchServerHint")}

@@ -1,4 +1,4 @@
-import { ArrowLeft, Captions, Gauge, Languages, Play } from "lucide-react";
+import { ArrowLeft, Captions, Gauge, Play } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,8 +31,8 @@ import { compatibleVersions, preferredVersion } from "@/features/player/utils/ve
 import { setCaptionMode, setVideoTime } from "@/features/player/utils/video-dom";
 import {
   audioTracks,
-  matchesLanguage,
   selectAudioTrack,
+  spanishTrackIndex,
 } from "@/features/player/utils/native-tracks";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -65,14 +65,10 @@ export function WatchPage() {
   const [buffering, setBuffering] = useState(false);
   const [panel, setPanel] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
-  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [ended, setEnded] = useState(false);
   const [browserError, setBrowserError] = useState<unknown>(null);
-  const [hasCaptions, setHasCaptions] = useState(false);
   const [captions, setCaptions] = useState(false);
-  const [audioOptions, setAudioOptions] = useState<{ value: number; name: string }[]>([]);
-  const [audioIndex, setAudioIndex] = useState(0);
   const [subtitleIndex, setSubtitleIndex] = useState(-1);
   const media = detail.data?.data;
   const episodes =
@@ -84,14 +80,7 @@ export function WatchPage() {
   const episodeReady = kind !== "episode" || Boolean(current);
   const automaticAttempt = useRef("");
   const autoStart = useEffectEvent(() => {
-    if (
-      !validRoute ||
-      !profileId ||
-      !episodeReady ||
-      !versions.isSuccess ||
-      preferences.isPending ||
-      session.isPending
-    )
+    if (!validRoute || !profileId || !episodeReady || !versions.isSuccess || session.isPending)
       return;
     const active = session.source?.target;
     if (active?.id === id && active.kind === kind && active.profileId === profileId) return;
@@ -102,16 +91,7 @@ export function WatchPage() {
   });
   useEffect(() => {
     autoStart();
-  }, [
-    id,
-    kind,
-    profileId,
-    validRoute,
-    episodeReady,
-    versions.isSuccess,
-    preferences.isPending,
-    session.isPending,
-  ]);
+  }, [id, kind, profileId, validRoute, episodeReady, versions.isSuccess, session.isPending]);
   const previous = currentIndex > 0 ? episodes[currentIndex - 1] : undefined;
   const next = currentIndex >= 0 ? episodes[currentIndex + 1] : undefined;
   const candidates = compatibleVersions(versions.data?.data ?? [], null);
@@ -123,13 +103,7 @@ export function WatchPage() {
   );
   const back = mediaPath(type, mediaId);
   const show =
-    controls.paused ||
-    controls.visible ||
-    panel ||
-    speedMenuOpen ||
-    audioMenuOpen ||
-    ended ||
-    !session.source;
+    controls.paused || controls.visible || panel || speedMenuOpen || ended || !session.source;
 
   async function changeEpisode(episode: Episode) {
     countdown.cancel();
@@ -137,10 +111,7 @@ export function WatchPage() {
     const target: PlaybackTarget = { profileId, kind: "episode", id: episode.id };
     try {
       const result = await loadVersions(target);
-      const version = preferredVersion(
-        compatibleVersions(result.data, video.current),
-        preferences.data?.data.quality,
-      );
+      const version = preferredVersion(compatibleVersions(result.data, video.current));
       if (!version) throw new Error("INCOMPATIBLE_VIDEO");
       if (await session.start(target, version.id)) {
         setEnded(false);
@@ -160,7 +131,7 @@ export function WatchPage() {
 
   function start() {
     setBrowserError(null);
-    const version = preferredVersion(candidates, preferences.data?.data.quality);
+    const version = preferredVersion(candidates);
     if (version) void session.start(target, version.id);
     else setBrowserError(new Error("INCOMPATIBLE_VIDEO"));
   }
@@ -189,6 +160,10 @@ export function WatchPage() {
         preload="metadata"
         aria-label={media?.title ?? t("player.play")}
         onClick={controls.toggle}
+        onLoadStart={() => {
+          setSubtitleIndex(-1);
+          setCaptions(false);
+        }}
         onLoadedMetadata={(event) => {
           const element = event.currentTarget;
           element.playbackRate = playbackRate;
@@ -197,32 +172,16 @@ export function WatchPage() {
               session.source.position,
               Math.max(0, element.duration - 0.1),
             );
-          const preferred = preferences.data?.data.subtitles ?? "es";
-          const subtitles = Array.from(element.textTracks);
-          const selected = subtitles.findIndex((track) =>
-            matchesLanguage(track.language, preferred),
+          const tracks = Array.from(element.textTracks);
+          const subtitles = tracks.filter(
+            (track) => track.kind === "subtitles" || track.kind === "captions",
           );
-          subtitles.forEach((track, index) => setCaptionMode(track, index === selected));
-          setSubtitleIndex(Math.max(0, selected));
-          setHasCaptions(subtitles.length > 0);
-          setCaptions(selected >= 0);
-          const audio = audioTracks(element);
-          const custom = audio.findIndex((track) =>
-            matchesLanguage(track.language, preferences.data?.data.audio ?? "es"),
-          );
-          const defaultIndex = Math.max(
-            0,
-            audio.findIndex((track) => track.enabled),
-          );
-          const chosen = custom >= 0 ? custom : defaultIndex;
-          if (audio.length) selectAudioTrack(element, chosen);
-          setAudioIndex(chosen);
-          setAudioOptions(
-            audio.map((track, value) => ({
-              value,
-              name: track.label || track.language || String(value + 1),
-            })),
-          );
+          const selected = subtitles[spanishTrackIndex(subtitles)];
+          subtitles.forEach((track) => setCaptionMode(track, track === selected));
+          setSubtitleIndex(selected ? tracks.indexOf(selected) : -1);
+          setCaptions(Boolean(selected));
+          const audio = spanishTrackIndex(audioTracks(element));
+          if (audio >= 0) selectAudioTrack(element, audio);
           if (session.source?.autoPlay) void element.play().catch(() => undefined);
         }}
         onRateChange={(event) => setPlaybackRate(event.currentTarget.playbackRate)}
@@ -253,7 +212,7 @@ export function WatchPage() {
       />
       <header
         className={cn(
-          "absolute inset-x-0 top-0 z-10 flex items-start gap-3 bg-linear-to-b from-black/90 to-transparent p-4 transition-opacity motion-reduce:transition-none",
+          "absolute inset-x-0 top-0 z-10 flex items-start gap-3 bg-linear-to-b from-background/95 to-transparent p-4 transition-opacity motion-reduce:transition-none",
           !show && "pointer-events-none opacity-0",
         )}
       >
@@ -292,10 +251,7 @@ export function WatchPage() {
         <div className="absolute inset-0 grid place-items-center px-5">
           <div className="grid justify-items-center gap-3">
             <Feedback error={versions.error ?? detail.error ?? browserError ?? session.error} />
-            {versions.isPending ||
-            detail.isPending ||
-            preferences.isPending ||
-            session.isPending ? (
+            {versions.isPending || detail.isPending || session.isPending ? (
               <LoadingState className="min-h-0" />
             ) : (
               <Button
@@ -362,7 +318,7 @@ export function WatchPage() {
       ) : null}
       <div
         className={cn(
-          "absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black via-black/85 to-transparent px-4 pt-8 pb-3 transition-opacity motion-reduce:transition-none",
+          "absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-background via-background/85 to-transparent px-4 pt-8 pb-3 transition-opacity motion-reduce:transition-none",
           !show && "pointer-events-none opacity-0",
         )}
       >
@@ -380,39 +336,7 @@ export function WatchPage() {
               toggleEpisodes={() => setPanel(!panel)}
             />
           </div>
-          {audioOptions.length > 1 ? (
-            <DropdownMenu open={audioMenuOpen} onOpenChange={setAudioMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("account.audio")}
-                  title={t("account.audio")}
-                >
-                  <Languages aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" sideOffset={8} collisionPadding={8}>
-                <DropdownMenuLabel>{t("account.audio")}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={String(audioIndex)}
-                  onValueChange={(value) => {
-                    const index = Number(value);
-                    if (video.current) selectAudioTrack(video.current, index);
-                    setAudioIndex(index);
-                  }}
-                >
-                  {audioOptions.map(({ value, name }) => (
-                    <DropdownMenuRadioItem key={value} value={String(value)}>
-                      {name}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-          {hasCaptions ? (
+          {subtitleIndex >= 0 ? (
             <Button
               type="button"
               variant="ghost"
@@ -424,9 +348,10 @@ export function WatchPage() {
               onClick={() => {
                 const index = captions ? -1 : subtitleIndex;
                 if (video.current)
-                  Array.from(video.current.textTracks).forEach((track, i) =>
-                    setCaptionMode(track, index === i),
-                  );
+                  Array.from(video.current.textTracks).forEach((track, i) => {
+                    if (track.kind === "subtitles" || track.kind === "captions")
+                      setCaptionMode(track, index === i);
+                  });
                 setCaptions(!captions);
               }}
             >

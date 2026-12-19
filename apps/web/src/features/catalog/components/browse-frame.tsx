@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { Brand } from "@/components/shared/brand";
 import { HeroBackdrop } from "@/features/catalog/components/hero-backdrop";
 import type { MediaCard } from "@/features/catalog/types/catalog.types";
 import { mediaPath } from "@/features/catalog/utils/media-links";
@@ -27,10 +28,7 @@ export function BrowseFrame({
         {media ? (
           <HeroBackdrop backdrop={media.backdrop} poster={media.poster} />
         ) : (
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 -z-10 bg-linear-to-br from-primary/10 via-secondary to-background"
-          />
+          <div aria-hidden="true" className="surface-wash absolute inset-0 -z-10 bg-background" />
         )}
         <div
           className={cn(
@@ -39,13 +37,7 @@ export function BrowseFrame({
           )}
         >
           <div className="max-w-2xl space-y-5">
-            <img
-              src="/logo.webp"
-              alt="Zynema"
-              width={648}
-              height={216}
-              className="h-8 w-24 object-contain"
-            />
+            <Brand small decorative />
             <h1 className="text-5xl leading-none font-black tracking-tighter text-balance break-words sm:text-6xl lg:text-7xl">
               {title}
             </h1>

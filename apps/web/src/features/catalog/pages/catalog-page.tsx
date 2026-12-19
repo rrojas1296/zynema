@@ -1,7 +1,7 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { ArrowDownWideNarrow, CalendarDays, Check, Shapes, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { EMPTY_SELECT_VALUE, SelectField } from "@/components/shared/select-field";
 import { SelectItem } from "@/components/ui/select";
 import { BrowseFrame } from "@/features/catalog/components/browse-frame";
@@ -12,6 +12,45 @@ import { useFetchCatalog, useFetchGenres } from "@/features/catalog/hooks/use-ca
 import { useMetadataLocale } from "@/features/catalog/hooks/use-metadata-locale";
 import type { CatalogQuery, MediaType } from "@/features/catalog/types/catalog.types";
 import { useDebounce } from "@/hooks/use-debounce";
+import { cn } from "@/lib/utils";
+
+function FilterField({
+  id,
+  label,
+  icon: Icon,
+  selected,
+  className,
+  children,
+}: {
+  id: string;
+  label: string;
+  icon?: LucideIcon;
+  selected?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("min-w-0 space-y-2", className)}>
+      <label
+        htmlFor={id}
+        className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium text-muted-foreground"
+      >
+        {Icon ? <Icon aria-hidden="true" className="size-3.5 shrink-0" /> : null}
+        {label}
+        {selected ? <Check aria-hidden="true" className="size-3.5 shrink-0 text-emphasis" /> : null}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function filterControl(panel: boolean, selected: boolean) {
+  return cn(
+    "w-full",
+    panel ? "h-11 rounded-full hover:bg-accent" : "h-9",
+    panel && selected && "border-emphasis bg-secondary",
+  );
+}
 
 export function CatalogPage({ type }: { type?: MediaType }) {
   const { t } = useTranslation();
@@ -23,10 +62,11 @@ export function CatalogPage({ type }: { type?: MediaType }) {
   const [sort, setSort] = useState<CatalogQuery["sort"]>("recent");
   const [filter, setFilter] = useState<MediaType>();
   const [year, setYear] = useState("");
-  const delayedYear = useDebounce(year);
+  const [years] = useState(() => {
+    const currentYear = new Date().getFullYear();
+    return Array.from({ length: 51 }, (_, index) => String(currentYear - index));
+  });
   const q = useDebounce(search);
-  const validYear = /^\d{4}$/.test(year) && Number(year) >= 1870 && Number(year) <= 2200;
-  const invalidYear = year !== "" && !validYear;
   const genres = useFetchGenres(locale);
   const result = useFetchCatalog({
     locale,
@@ -35,12 +75,11 @@ export function CatalogPage({ type }: { type?: MediaType }) {
     page,
     genre: genre || undefined,
     sort,
-    year:
-      /^\d{4}$/.test(delayedYear) && Number(delayedYear) >= 1870 && Number(delayedYear) <= 2200
-        ? Number(delayedYear)
-        : undefined,
+    year: year ? Number(year) : undefined,
   });
   const active = Boolean(search || genre || year || (!type && filter) || sort !== "recent");
+  const filterPanel = Boolean(type);
+  const filterCount = Number(Boolean(genre)) + Number(Boolean(year)) + Number(sort !== "recent");
   const reset = () => {
     setSearch("");
     setGenre("");
@@ -58,8 +97,13 @@ export function CatalogPage({ type }: { type?: MediaType }) {
         defaultValue: "Find your next watch. Search titles or narrow the selection below.",
       })}
     >
-      <BrowseToolbar>
+      <BrowseToolbar
+        catalogFilters={
+          filterPanel ? { count: filterCount, canReset: active, onReset: reset } : undefined
+        }
+      >
         <BrowseSearch
+          inFilterPanel={filterPanel}
           value={search}
           onChange={(value) => {
             setSearch(value);
@@ -89,16 +133,16 @@ export function CatalogPage({ type }: { type?: MediaType }) {
             </SelectField>
           </div>
         ) : null}
-        <div className="min-w-0 space-y-2 xl:flex-1">
-          <label
-            htmlFor={`${id}-genre`}
-            className="block text-xs font-medium text-muted-foreground"
-          >
-            {t("nav.genres")}
-          </label>
+        <FilterField
+          id={`${id}-genre`}
+          label={t("nav.genres")}
+          icon={filterPanel ? Shapes : undefined}
+          selected={filterPanel && Boolean(genre)}
+          className={filterPanel ? undefined : "xl:flex-1"}
+        >
           <SelectField
             id={`${id}-genre`}
-            className="h-9 w-full"
+            className={filterControl(filterPanel, Boolean(genre))}
             value={genre}
             onValueChange={(value) => {
               setGenre(value);
@@ -112,33 +156,43 @@ export function CatalogPage({ type }: { type?: MediaType }) {
               </SelectItem>
             ))}
           </SelectField>
-        </div>
-        <div className="min-w-0 space-y-2 xl:w-24 xl:shrink-0">
-          <label htmlFor={`${id}-year`} className="block text-xs font-medium text-muted-foreground">
-            {t("catalog.year")}
-          </label>
-          <Input
+        </FilterField>
+        <FilterField
+          id={`${id}-year`}
+          label={t("catalog.year")}
+          icon={filterPanel ? CalendarDays : undefined}
+          selected={filterPanel && Boolean(year)}
+          className={filterPanel ? undefined : "xl:w-36 xl:shrink-0"}
+        >
+          <SelectField
             id={`${id}-year`}
-            className="h-9 w-full"
+            className={filterControl(filterPanel, Boolean(year))}
             value={year}
-            placeholder={t("browseUi.anyYear", { defaultValue: "Any year" })}
-            maxLength={4}
-            inputMode="numeric"
-            aria-invalid={invalidYear}
-            aria-describedby={invalidYear ? `${id}-year-help` : undefined}
-            onChange={(event) => {
-              setYear(event.target.value);
+            onValueChange={(value) => {
+              setYear(value);
               setPage(1);
             }}
-          />
-        </div>
-        <div className="min-w-0 space-y-2 xl:flex-1">
-          <label htmlFor={`${id}-sort`} className="block text-xs font-medium text-muted-foreground">
-            {t("catalog.sort")}
-          </label>
+          >
+            <SelectItem value={EMPTY_SELECT_VALUE}>
+              {t("browseUi.anyYear", { defaultValue: "Any year" })}
+            </SelectItem>
+            {years.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectField>
+        </FilterField>
+        <FilterField
+          id={`${id}-sort`}
+          label={t("catalog.sort")}
+          icon={filterPanel ? ArrowDownWideNarrow : undefined}
+          selected={filterPanel && sort !== "recent"}
+          className={filterPanel ? "col-span-2 lg:col-span-1" : "xl:flex-1"}
+        >
           <SelectField
             id={`${id}-sort`}
-            className="h-9 w-full"
+            className={filterControl(filterPanel, sort !== "recent")}
             value={sort}
             onValueChange={(value) => {
               if (value === "recent" || value === "rating" || value === "title") setSort(value);
@@ -149,26 +203,20 @@ export function CatalogPage({ type }: { type?: MediaType }) {
             <SelectItem value="rating">{t("catalog.rating")}</SelectItem>
             <SelectItem value="title">{t("catalog.title")}</SelectItem>
           </SelectField>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="col-span-2 h-9 justify-self-start xl:mt-6 xl:shrink-0"
-          disabled={!active}
-          onClick={reset}
-        >
-          {t("browseUi.resetAll", { defaultValue: "Reset search and filters" })}
-        </Button>
+        </FilterField>
+        {!filterPanel ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="col-span-2 h-9 justify-self-start xl:mt-6 xl:shrink-0"
+            disabled={!active}
+            onClick={reset}
+          >
+            {t("browseUi.resetAll", { defaultValue: "Reset search and filters" })}
+          </Button>
+        ) : null}
       </BrowseToolbar>
-      {invalidYear ? (
-        <p id={`${id}-year-help`} className="text-sm text-muted-foreground">
-          {t("browseUi.yearHelp", {
-            defaultValue:
-              "Enter a four-digit year from 1870 to 2200. Other values are not applied.",
-          })}
-        </p>
-      ) : null}
       {genres.error ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <p>
@@ -192,7 +240,7 @@ export function CatalogPage({ type }: { type?: MediaType }) {
         error={result.error}
         pending={result.isPending}
         fetching={result.isFetching}
-        updating={search !== q || year !== delayedYear}
+        updating={search !== q}
         page={page}
         onPageChange={setPage}
         onRetry={() => void result.refetch()}

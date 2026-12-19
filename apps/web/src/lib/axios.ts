@@ -1,7 +1,6 @@
 import axios from "axios";
-import { refreshSessionService } from "@/features/auth/services/refresh-session.service";
+import { refreshSession } from "@/features/auth/services/refresh-session.service";
 import { normalizeServerUrl } from "@/features/connection/utils/server-url";
-import { queryClient } from "@/lib/query-client";
 import { useAuthStore } from "@/stores/auth-store";
 import { useConnectionStore } from "@/stores/connection-store";
 
@@ -9,7 +8,6 @@ const requestOwners = new WeakMap<
   object,
   { url: string; revision: number; retried: boolean; accessToken: string | undefined }
 >();
-let refreshing: { revision: number; promise: Promise<void> } | undefined;
 
 export const api = axios.create({ timeout: 10_000, allowAbsoluteUrls: false });
 
@@ -38,7 +36,8 @@ api.interceptors.response.use(
       error.response?.status !== 401 ||
       !error.config ||
       error.config.signal?.aborted ||
-      error.config.url === "/auth/login"
+      error.config.url === "/auth/login" ||
+      error.config.url?.startsWith("/auth/web/")
     )
       throw error;
     const context = requestOwners.get(error.config);
@@ -55,28 +54,7 @@ api.interceptors.response.use(
       error.config.headers.set("X-Zynema-Replayed", "1");
       return api.request(error.config);
     }
-    if (!refreshing || refreshing.revision !== revision) {
-      const promise = refreshSessionService(context.url, session.refreshToken)
-        .then(({ data }) => {
-          if (useAuthStore.getState().revision === revision) useAuthStore.getState().rotate(data);
-        })
-        .catch((reason: unknown) => {
-          if (
-            axios.isAxiosError(reason) &&
-            reason.response?.status === 401 &&
-            useAuthStore.getState().revision === revision
-          ) {
-            useAuthStore.getState().clear();
-            queryClient.clear();
-          }
-          throw reason;
-        })
-        .finally(() => {
-          if (refreshing?.revision === revision) refreshing = undefined;
-        });
-      refreshing = { revision, promise };
-    }
-    await refreshing.promise;
+    await refreshSession(context.url, revision);
     if (useAuthStore.getState().revision !== revision || error.config.signal?.aborted) throw error;
     error.config.headers.set("X-Zynema-Replayed", "1");
     return api.request(error.config);

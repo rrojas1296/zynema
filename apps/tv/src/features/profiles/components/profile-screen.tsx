@@ -9,6 +9,7 @@ import { ProfilePortrait } from "@/features/profiles/components/profile-portrait
 import { CreateProfileDialog } from "@/features/profiles/components/create-profile-dialog";
 import { useCopy } from "@/features/settings/hooks/use-locales";
 import { Button } from "@/shared/components/button";
+import { openTvDialog } from "@/shared/platform/open-tv-dialog";
 
 export function ProfileScreen({
   root,
@@ -95,9 +96,7 @@ export function ProfileScreen({
                 type="button"
                 data-focus="create-profile"
                 className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.1rem] border border-dashed border-ui-line bg-ui-panel p-2.5 hover:bg-ui-selected focus:bg-ui-selected motion-safe:transition-colors"
-                onClick={() => {
-                  modal.current?.showModal();
-                }}
+                onClick={(event) => openTvDialog(modal.current, event.currentTarget)}
               >
                 <span className="grid aspect-square w-full place-items-center rounded-[.8rem] bg-ui-control text-ui-accent">
                   <Plus className="size-[clamp(1.6rem,3vw,2.8rem)]" aria-hidden="true" />

@@ -6,20 +6,26 @@ import { useTheme } from "@/hooks/use-theme";
 
 type HeroSize = { width: number; height: number };
 
+const ARTWORK_BOTTOM_GUTTER = 12;
+
 export function MediaHero({
   label,
+  compact = false,
   header,
   renderArtwork,
   children,
 }: {
   label?: string;
+  compact?: boolean;
   header: ReactNode;
   renderArtwork: (size: HeroSize) => ReactNode;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
-  const minHeight = Math.min(740, Math.max(420, Math.round(windowHeight * 0.82)));
+  const minHeight = compact
+    ? Math.min(490, Math.max(320, Math.round(windowHeight * 0.57)))
+    : Math.min(740, Math.max(420, Math.round(windowHeight * 0.82)));
   const [size, setSize] = useState<HeroSize | null>(null);
   return (
     <View
@@ -37,7 +43,16 @@ export function MediaHero({
         );
       }}
     >
-      {size && size.width > 0 && size.height > 0 ? renderArtwork(size) : null}
+      {size && size.width > 0 && size.height > ARTWORK_BOTTOM_GUTTER ? (
+        // Stop the artwork before the hero edge so native layer rounding cannot expose it below the fade.
+        <View
+          className="absolute left-0 right-0 top-0 overflow-hidden"
+          style={{ bottom: ARTWORK_BOTTOM_GUTTER }}
+          pointerEvents="box-none"
+        >
+          {renderArtwork({ width: size.width, height: size.height - ARTWORK_BOTTOM_GUTTER })}
+        </View>
+      ) : null}
       <SafeAreaView edges={["top", "left", "right"]} pointerEvents="box-none">
         <LinearGradient
           colors={[colors.background, `${colors.background}D9`, `${colors.background}00`]}
@@ -47,15 +62,16 @@ export function MediaHero({
         />
         {header}
       </SafeAreaView>
-      <View className="mt-28" pointerEvents="box-none">
+      <View className={compact ? "mt-12" : "mt-28"} pointerEvents="box-none">
         <LinearGradient
-          colors={[`${colors.background}00`, `${colors.background}F5`, colors.background]}
-          locations={[0, 0.7, 1]}
-          className="absolute -top-28 h-40 w-full"
-          pointerEvents="none"
-        />
-        <View
-          className="absolute bottom-0 left-0 right-0 top-12 bg-background"
+          colors={[
+            `${colors.background}00`,
+            `${colors.background}F5`,
+            colors.background,
+            colors.background,
+          ]}
+          locations={[0, 0.46, 0.66, 1]}
+          className="absolute -top-28 -bottom-1 left-0 right-0"
           pointerEvents="none"
         />
         <SafeAreaView edges={["left", "right"]} pointerEvents="box-none">

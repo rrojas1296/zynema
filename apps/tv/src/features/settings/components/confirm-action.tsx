@@ -1,6 +1,7 @@
 import { useId, useRef, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/shared/components/button";
+import { openTvDialog } from "@/shared/platform/open-tv-dialog";
 import { useCopy } from "../hooks/use-locales";
 
 export function ConfirmAction({
@@ -28,8 +29,8 @@ export function ConfirmAction({
         type="button"
         data-focus={focusKey}
         aria-disabled={disabled}
-        onClick={() => {
-          if (!disabled) dialog.current?.showModal();
+        onClick={(event) => {
+          if (!disabled) openTvDialog(dialog.current, event.currentTarget);
         }}
       >
         <span aria-hidden="true">{icon}</span>

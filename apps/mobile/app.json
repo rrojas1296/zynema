@@ -19,7 +19,7 @@
     "android": {
       "package": "app.zynema.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#0b0b0b",
+        "backgroundColor": "#131d2e",
         "foregroundImage": "./assets/images/zynema-icon.png"
       },
       "predictiveBackGestureEnabled": true,
@@ -30,9 +30,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0b0b0b",
+          "backgroundColor": "#090b11",
           "image": "./assets/images/zynema-icon.png",
-          "imageWidth": 100
+          "imageWidth": 152
         }
       ],
       ["expo-video", { "supportsBackgroundPlayback": false, "supportsPictureInPicture": false }],

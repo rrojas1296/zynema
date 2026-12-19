@@ -7,6 +7,7 @@ import { LogOut, Server, Settings, Users } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Screen } from "@/components/shared/screen";
 import { Text } from "@/components/ui/text";
+import { GradientPanel } from "@/components/ui/gradient-surface";
 import { Feedback } from "@/components/shared/feedback";
 import { ProfileAction } from "@/features/profile/components/profile-action";
 import { ProfileAvatar } from "@/features/profile/components/profile-avatar";
@@ -53,7 +54,7 @@ export function ProfileScreen() {
         <Text accessibilityRole="header" className="mb-8 text-3xl font-bold">
           {t("profile.title")}
         </Text>
-        <View className="mb-10 items-center gap-3">
+        <GradientPanel className="mb-6 items-center gap-3 px-4 py-6">
           <ProfileAvatar
             profileId={profileId ?? account?.id ?? "zynema"}
             name={profile?.name ?? account?.name ?? "Zynema"}
@@ -62,14 +63,14 @@ export function ProfileScreen() {
           />
           <Text className="text-2xl font-bold">{profile?.name ?? account?.name}</Text>
           <Text className="text-muted-foreground">{account?.email}</Text>
-        </View>
-        <View className="mb-6 gap-2 rounded-xl bg-secondary p-5">
+        </GradientPanel>
+        <GradientPanel className="mb-6 gap-2 p-5">
           <Text className="text-sm text-muted-foreground">{t("profile.server")}</Text>
           <Text className="text-lg font-semibold">{server?.name}</Text>
           <Text selectable className="text-sm text-muted-foreground">
             {server?.url}
           </Text>
-        </View>
+        </GradientPanel>
         {busy ? (
           <Feedback loading title={t("common.loading")} />
         ) : (

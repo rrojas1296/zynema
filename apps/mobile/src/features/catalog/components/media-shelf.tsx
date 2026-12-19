@@ -22,7 +22,7 @@ export function MediaShelf({
   return (
     <View className={cn("gap-3", home ? "py-3.5" : "py-3")}>
       <View className="flex-row items-center gap-2.5 px-4">
-        {home ? <View aria-hidden className="h-4 w-1 rounded-full bg-primary" /> : null}
+        {home ? <View aria-hidden className="h-4 w-1 rounded-full bg-emphasis/60" /> : null}
         <Text accessibilityRole="header" className="flex-1 text-xl font-bold tracking-tight">
           {title}
         </Text>

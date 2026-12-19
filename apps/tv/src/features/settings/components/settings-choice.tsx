@@ -28,7 +28,8 @@ export function SettingsChoice<T extends string>({
         {options.map((option) => (
           <label
             key={option}
-            className="relative grid min-h-12 min-w-0 flex-[1_1_min(100%,6.5rem)] cursor-pointer place-items-center rounded-brand border border-ui-line bg-ui-control px-3 py-2.5 text-center text-sm font-semibold wrap-anywhere hover:border-ui-accent has-checked:border-ui-accent has-checked:bg-ui-selected focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-focus"
+            data-selected={value === option}
+            className="relative grid min-h-12 min-w-0 flex-[1_1_min(100%,6.5rem)] cursor-pointer place-items-center rounded-brand border border-ui-line bg-ui-control px-3 py-2.5 text-center text-sm font-semibold wrap-anywhere hover:border-ui-accent data-[selected=true]:border-ui-accent data-[selected=true]:bg-ui-selected focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-focus"
           >
             <input
               type="radio"

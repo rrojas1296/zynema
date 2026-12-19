@@ -2,7 +2,7 @@
 
 ## Context
 
-Native Android/iOS companion for people connecting to their own Zynema server and watching their media library. The existing web client is the source of truth for brand assets, metadata, content groupings and vocabulary. No administrative dashboard, registration, synthetic catalog, or TMDB requests from the mobile client.
+Native Android/iOS companion for people connecting to their own Zynema server and watching their media library. The existing web client is the source of truth for metadata, content groupings and vocabulary. No administrative dashboard, registration, synthetic catalog, or TMDB requests from the mobile client.
 
 ## Visual system
 
@@ -22,7 +22,7 @@ Lists use virtualized media grids and horizontal shelves. Filters remain explici
 
 ## Assets
 
-`assets/images/zynema-logo.png` from web `public/logo.png`; icon from web `public/app-icon.png`; `zynema-app-icon.png` is a flattened 1024px derivative of the existing icon. Authentication photograph from web `src/assets/images/auth-background.jpg`. Media art comes from the connected server.
+The mobile mark and wordmark live in `assets/brand/` as SVGs. Run `bash apps/mobile/assets/brand/render-native-icons.sh` from the repository root after editing them (requires `rsvg-convert`, ImageMagick and Node.js). The script regenerates the SVG XML used in app screens, the PNGs required for the native launcher icon and splash screen, and the matching SVGs and icons in `apps/web/public/`. Authentication photograph from web `src/assets/images/auth-background.jpg`. Media art comes from the connected server.
 
 ## Validation boundary
 

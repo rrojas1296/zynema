@@ -10,7 +10,7 @@ interface Props {
 
 export function FormField({ id, label, error, children }: Props) {
   return (
-    <div className="grid gap-1.5 text-left">
+    <div className="flex flex-col gap-1.5 text-left">
       <Label.Root htmlFor={id} className="text-sm font-medium">
         {label}
       </Label.Root>

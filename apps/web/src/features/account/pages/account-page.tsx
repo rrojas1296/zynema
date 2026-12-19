@@ -5,13 +5,13 @@ import {
   House,
   SlidersHorizontal,
   ShieldCheck,
-  Monitor,
   UsersRound,
   Server,
   LogOut,
   LoaderCircle,
 } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
+import { Feedback } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { useLogoutUser } from "@/features/auth/hooks/use-logout-user";
 import { queryClient } from "@/lib/query-client";
@@ -22,7 +22,6 @@ const sections = [
   ["/account", "accountUi.overview", House],
   ["/account/preferences", "account.preferences", SlidersHorizontal],
   ["/account/security", "account.security", ShieldCheck],
-  ["/account/devices", "nav.devices", Monitor],
   ["/account/profiles", "nav.profiles", UsersRound],
   ["/account/server", "account.server", Server],
 ] as const;
@@ -47,7 +46,7 @@ export function AccountPage() {
       >
         {t("nav.skipToContent")}
       </a>
-      <header className="border-b border-border bg-background">
+      <header className="surface-header border-b border-border bg-background">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Link
             to="/home"
@@ -72,7 +71,7 @@ export function AccountPage() {
           </p>
         </div>
         <div className="grid min-w-0 gap-8 lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-12">
-          <aside className="min-w-0 lg:self-start">
+          <aside className="min-w-0 lg:self-start lg:rounded-xl lg:border lg:border-border lg:bg-sidebar lg:surface-sidebar lg:p-3">
             <div className="mb-5 flex items-center gap-3">
               <div
                 className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold"
@@ -114,10 +113,14 @@ export function AccountPage() {
               <Button
                 type="button"
                 variant="ghost"
-                className="justify-start text-muted-foreground lg:w-full"
+                className="justify-start text-destructive lg:w-full"
                 disabled={logout.isPending}
                 onClick={async () => {
-                  await logout.mutateAsync().catch(() => undefined);
+                  try {
+                    await logout.mutateAsync();
+                  } catch {
+                    return;
+                  }
                   useAuthStore.getState().clear();
                   queryClient.clear();
                   void i18n.changeLanguage("es");
@@ -134,6 +137,7 @@ export function AccountPage() {
                 )}
                 {t("auth.logout")}
               </Button>
+              <Feedback error={logout.error} />
             </div>
           </aside>
           <div

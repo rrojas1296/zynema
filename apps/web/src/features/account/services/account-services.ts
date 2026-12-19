@@ -24,7 +24,7 @@ export interface AccountSession {
   id: string;
   createdAt: string;
   expiresAt: string;
-  device: { name: string };
+  current: boolean;
 }
 
 export async function fetchPreferencesService(signal?: AbortSignal) {
@@ -49,10 +49,10 @@ export async function fetchDeviceService(
   );
   return data;
 }
-export async function fetchSessionsService(page: number, q: string, signal?: AbortSignal) {
+export async function fetchSessionsService(deviceId: string, page: number, signal?: AbortSignal) {
   const { data } = await api.get<HttpResponse<PaginatedResponse<AccountSession>>>(
     "/account/sessions",
-    { params: { page, q }, signal },
+    { params: { deviceId, page }, signal },
   );
   return data;
 }

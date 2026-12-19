@@ -21,7 +21,7 @@ export function AuthLayout() {
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-linear-to-b from-background/65 via-background/90 to-background"
+        className="absolute inset-0 -z-10 bg-linear-to-b from-secondary/65 via-background/90 to-background"
       />
       <motion.section
         initial={reducedMotion ? false : { opacity: 0 }}
@@ -36,7 +36,7 @@ export function AuthLayout() {
           <nav aria-label={t("authFlow.steps")} className="mb-8">
             <ol className="grid grid-cols-2 gap-4 text-sm">
               <li
-                className={`border-b-2 pb-3 ${connecting ? "border-primary text-foreground" : "border-border text-muted-foreground"}`}
+                className={`border-b-2 pb-3 ${connecting ? "border-emphasis text-foreground" : "border-border text-muted-foreground"}`}
               >
                 <Link
                   to="/connect"
@@ -53,7 +53,7 @@ export function AuthLayout() {
               </li>
               <li
                 aria-current={login ? "step" : undefined}
-                className={`flex min-h-8 items-center gap-2 border-b-2 pb-3 ${login ? "border-primary text-foreground" : "border-border text-muted-foreground"}`}
+                className={`flex min-h-8 items-center gap-2 border-b-2 pb-3 ${login ? "border-emphasis text-foreground" : "border-border text-muted-foreground"}`}
               >
                 <UserRound className="size-4" aria-hidden="true" />
                 {t("authFlow.accountStep")}

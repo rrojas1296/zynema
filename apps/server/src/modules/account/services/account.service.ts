@@ -76,13 +76,21 @@ export class AccountService {
     };
   }
 
-  async sessions(userId: string, { page, limit, q }: z.infer<typeof paginationSchema>) {
+  async sessions(
+    userId: string,
+    { page, limit, q, deviceId }: z.infer<typeof paginationSchema> & { deviceId?: string },
+    currentSessionId: string,
+  ) {
     const where = {
       userId,
       deleted: false,
       revokedAt: null,
       expiresAt: { gt: new Date() },
-      device: { name: { contains: q, mode: "insensitive" as const } },
+      ...(deviceId ? { deviceId } : {}),
+      device: {
+        ...(deviceId ? { deleted: false, revokedAt: null } : {}),
+        name: { contains: q, mode: "insensitive" as const },
+      },
     };
     const [items, total] = await this.db.$transaction([
       this.db.session.findMany({
@@ -94,7 +102,13 @@ export class AccountService {
       }),
       this.db.session.count({ where }),
     ]);
-    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+      items: items.map((item) => ({ ...item, current: item.id === currentSessionId })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async revokeSession(userId: string, id: string) {

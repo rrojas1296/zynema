@@ -34,14 +34,14 @@ export function SeasonPicker({
             {...(Platform.OS === "web"
               ? { "aria-pressed": active }
               : { accessibilityState: { selected: active } })}
-            variant={active ? "default" : inPlayer ? "ghost" : "outline"}
+            variant={active && !inPlayer ? "default" : "outline"}
             size="sm"
-            className={inPlayer && !active ? "border border-[#38333d] bg-[#201d24]" : undefined}
+            className={
+              inPlayer ? (active ? "border-emphasis bg-transparent" : "bg-transparent") : undefined
+            }
             onPress={() => onSelect(season.id)}
           >
-            <Text className={inPlayer ? "text-sm text-white" : "text-sm"}>
-              {t("season", { number: season.number })}
-            </Text>
+            <Text className="text-sm">{t("season", { number: season.number })}</Text>
           </Button>
         );
       })}

@@ -333,10 +333,7 @@ export const router = createBrowserRouter([
                   },
                   {
                     path: "devices",
-                    lazy: async () => ({
-                      Component: (await import("@/features/account/pages/account-devices-page"))
-                        .AccountDevicesPage,
-                    }),
+                    element: <Navigate to="/account/security" replace />,
                   },
                   {
                     path: "profiles",

@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import Slider from "@react-native-community/slider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { VideoView } from "expo-video";
 import {
   ArrowLeft,
+  Captions,
+  Gauge,
+  Monitor,
   Pause,
   Play,
   RotateCcw,
   RotateCw,
-  Settings2,
   SkipBack,
   SkipForward,
 } from "lucide-react-native";
 import { PlayerAction as Action } from "./player-action";
 import { PlayerFeedback } from "./player-feedback";
 import { PlayerEpisodeDialog } from "./player-episode-dialog";
-import { PlayerOptions } from "./player-options";
+import { PlayerOptions, type PlayerOptionsSection } from "./player-options";
 import { Text } from "@/components/ui/text";
+import { mobileGradients, palettes } from "@/constants/design-tokens";
 import { useSettingsStore } from "@/stores/settings-store";
 import { usePreferences } from "@/features/settings/hooks/use-preferences";
 import { usePreferredTracks } from "../hooks/use-preferred-tracks";
@@ -65,9 +69,11 @@ export function PlayerContent({
   const { player, session, state } = usePlayerSession(context);
   usePreferredTracks(session, state, preferences.data);
   const insets = useSafeAreaInsets();
+  // Keep the central controls at the screen midpoint even when only one side has a cutout.
+  const centerGutter = Math.max(24, insets.left, insets.right);
   const [visible, setVisible] = useState(true);
   const [interaction, setInteraction] = useState(0);
-  const [menu, setMenu] = useState<"options" | "episodes" | null>(null);
+  const [menu, setMenu] = useState<PlayerOptionsSection | "episodes" | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -174,6 +180,11 @@ export function PlayerContent({
     return () => clearTimeout(timer);
   }, [visible, state.playing, state.ended, state.error, state.busy, menu, scrubbing, interaction]);
 
+  function openOptions(section: PlayerOptionsSection) {
+    wake();
+    setMenu(section);
+  }
+
   async function leave() {
     if (leaving) return;
     setLeaving(true);
@@ -258,19 +269,18 @@ export function PlayerContent({
         </View>
       ) : null}
       {show ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              paddingTop: insets.top,
-              paddingLeft: Math.max(12, insets.left),
-              paddingRight: Math.max(12, insets.right),
-              paddingBottom: Math.max(8, insets.bottom),
-            },
-          ]}
-        >
-          <View className="flex-row items-center gap-3 bg-black/65 py-2">
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          {/* The bars span the screen; their controls use a fixed horizontal gutter. */}
+          <View
+            className="flex-row items-center gap-3 px-4 pb-2"
+            style={{ paddingTop: insets.top + 8 }}
+          >
+            <LinearGradient
+              colors={mobileGradients.playerTop}
+              locations={[0, 0.66, 1]}
+              className="absolute -bottom-8 left-0 right-0 top-0"
+              pointerEvents="none"
+            />
             <Action label={t("back")} onPress={() => void leave()} disabled={leaving}>
               <ArrowLeft size={24} color="white" />
             </Action>
@@ -286,7 +296,11 @@ export function PlayerContent({
               ) : null}
             </View>
           </View>
-          <View pointerEvents="box-none" className="flex-1 items-center justify-center">
+          <View
+            pointerEvents="box-none"
+            className="flex-1 items-center justify-center"
+            style={{ paddingHorizontal: centerGutter }}
+          >
             {error || unavailable ? (
               <View className="max-w-lg items-center gap-3 rounded-xl bg-[#0b0b0b]/90 p-4">
                 <PlayerFeedback title={unavailable ?? t(errorKey)} />
@@ -298,7 +312,7 @@ export function PlayerContent({
                   />
                 ) : null}
                 {candidates.length > 1 ? (
-                  <Action label={t("version")} onPress={() => setMenu("options")} />
+                  <Action label={t("version")} onPress={() => openOptions("quality")} />
                 ) : null}
               </View>
             ) : state.ended ? (
@@ -372,7 +386,13 @@ export function PlayerContent({
               </View>
             )}
           </View>
-          <View className="gap-1 bg-black/75 py-2">
+          <View className="gap-1 px-4 pt-2">
+            <LinearGradient
+              colors={mobileGradients.playerBottom}
+              locations={[0, 0.35, 1]}
+              className="absolute -top-8 bottom-0 left-0 right-0"
+              pointerEvents="none"
+            />
             {state.warning ? (
               <Text accessibilityLiveRegion="polite" className="px-2 text-xs text-white">
                 {t("progressFailed")}
@@ -386,7 +406,7 @@ export function PlayerContent({
                 value={Math.min(position, state.duration || 1)}
                 disabled={!ready}
                 step={0.1}
-                minimumTrackTintColor="#7407f0"
+                minimumTrackTintColor={palettes.dark.emphasis}
                 maximumTrackTintColor="#666"
                 thumbTintColor="#fafafa"
                 accessibilityLabel={t("seek")}
@@ -445,16 +465,39 @@ export function PlayerContent({
                   </>
                 ) : null}
               </View>
-              <View className="flex-row items-center gap-2">
+              <View
+                role="group"
+                accessibilityLabel={t("settings")}
+                className="max-w-full flex-row flex-wrap items-center gap-2"
+              >
+                {Platform.OS !== "web" ? (
+                  <Action
+                    label={t("tracks")}
+                    disabled={!ready}
+                    onPress={() => openOptions("tracks")}
+                  >
+                    <Captions size={18} color="white" aria-hidden />
+                    <Text className="shrink text-sm text-white">{t("tracks")}</Text>
+                  </Action>
+                ) : null}
                 <Action
-                  label={t("settings")}
-                  onPress={() => {
-                    wake();
-                    setMenu("options");
-                  }}
+                  label={`${t("speed")}: ${state.rate}×`}
+                  disabled={!ready}
+                  onPress={() => openOptions("speed")}
                 >
-                  <Settings2 size={24} color="white" />
+                  <Gauge size={18} color="white" aria-hidden />
+                  <Text className="text-sm text-white">{state.rate}×</Text>
                 </Action>
+                {candidates.length > 1 ? (
+                  <Action
+                    label={t("quality")}
+                    disabled={state.busy || leaving}
+                    onPress={() => openOptions("quality")}
+                  >
+                    <Monitor size={18} color="white" aria-hidden />
+                    <Text className="shrink text-sm text-white">{t("quality")}</Text>
+                  </Action>
+                ) : null}
               </View>
             </View>
           </View>
@@ -470,16 +513,18 @@ export function PlayerContent({
           onEpisode={navigateEpisode}
         />
       ) : null}
-      <PlayerOptions
-        visible={menu === "options" && Boolean(player)}
-        ready={Boolean(ready)}
-        leaving={leaving}
-        state={state}
-        session={session}
-        versions={candidates}
-        onClose={closeMenu}
-        onVersion={selectVersion}
-      />
+      {menu && menu !== "episodes" && player ? (
+        <PlayerOptions
+          section={menu}
+          ready={Boolean(ready)}
+          leaving={leaving}
+          state={state}
+          session={session}
+          versions={candidates}
+          onClose={closeMenu}
+          onVersion={selectVersion}
+        />
+      ) : null}
     </View>
   );
 }

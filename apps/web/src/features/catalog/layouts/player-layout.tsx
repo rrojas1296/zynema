@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Brand } from "@/components/shared/brand";
+import { Feedback } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLogoutUser } from "@/features/auth/hooks/use-logout-user";
@@ -67,7 +68,7 @@ export function PlayerLayout() {
           "fixed inset-x-0 top-0 z-40 text-white transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none",
           scrolled
             ? "bg-background/95 shadow-lg shadow-black/20 backdrop-blur-md"
-            : "bg-linear-to-b from-black/80 via-black/35 to-transparent",
+            : "bg-linear-to-b from-background/90 via-background/55 to-transparent",
         )}
       >
         <div className="mx-auto flex min-h-16 max-w-[100rem] flex-wrap items-center gap-x-6 px-5 sm:px-9 lg:min-h-20 lg:gap-x-10 lg:px-14">
@@ -109,7 +110,7 @@ export function PlayerLayout() {
                 className={({ isActive }) =>
                   cn(
                     "inline-flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    isActive ? "bg-white/15 text-white" : "text-white/80",
+                    isActive ? "bg-secondary/90 text-foreground" : "text-white/80",
                   )
                 }
               >
@@ -169,9 +170,14 @@ export function PlayerLayout() {
                 ) : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
+                  variant="destructive"
                   disabled={logout.isPending}
                   onSelect={async () => {
-                    await logout.mutateAsync().catch(() => undefined);
+                    try {
+                      await logout.mutateAsync();
+                    } catch {
+                      return;
+                    }
                     useAuthStore.getState().clear();
                     queryClient.clear();
                     void i18n.changeLanguage("es");
@@ -198,6 +204,7 @@ export function PlayerLayout() {
         tabIndex={-1}
         className="min-w-0 scroll-mt-32 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:scroll-mt-24"
       >
+        <Feedback error={logout.error} />
         <Outlet />
       </main>
     </>

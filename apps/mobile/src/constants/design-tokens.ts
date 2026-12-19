@@ -1,13 +1,14 @@
 export const palettes = {
   dark: {
-    background: "#0b0b0b",
-    foreground: "#fafafa",
-    primary: "#7407f0",
-    secondary: "#141414",
-    card: "#1c1c1c",
-    border: "#2b2b2b",
-    input: "#383838",
-    muted: "#a3a3a3",
+    background: "#090B11",
+    foreground: "#F4F4F6",
+    primary: "#293244",
+    secondary: "#131D2E",
+    card: "#161B24",
+    border: "#303641",
+    input: "#6F7580",
+    muted: "#AFB1BB",
+    emphasis: "#E1E1E7",
     destructive: "#ff8495",
     success: "#75dfa8",
     warning: "#f6c46c",
@@ -15,16 +16,26 @@ export const palettes = {
   light: {
     background: "#fafafa",
     foreground: "#141414",
-    primary: "#7407f0",
+    primary: "#293244",
     secondary: "#f0f0f0",
     card: "#ffffff",
     border: "#d5d5d5",
     input: "#c4c4c4",
     muted: "#595959",
+    emphasis: "#303641",
     destructive: "#b91c3b",
     success: "#137847",
     warning: "#875d08",
   },
+} as const;
+
+export const mobileGradients = {
+  screen: [palettes.dark.secondary, palettes.dark.background],
+  panel: ["#1C222D", "#11151D"],
+  auth: ["#131D2E91", "#0E121AEB", palettes.dark.background],
+  navigation: ["#11151DF7", "#090B11FC"],
+  playerTop: ["#090B11F5", "#090B11AB", "#090B1100"],
+  playerBottom: ["#090B1100", "#090B11C9", "#090B11FA"],
 } as const;
 
 export const designTokens = {

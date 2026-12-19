@@ -1,5 +1,6 @@
 import { ScrollView, View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { GradientPanel } from "@/components/ui/gradient-surface";
 import type { Details } from "../types/catalog.types";
 import { parseMetadata } from "../utils/metadata";
 import { CatalogImage } from "./catalog-image";
@@ -15,14 +16,14 @@ export function MediaMetadata({ detail }: { detail: Details }) {
   ];
   return (
     <View className="gap-5 py-4">
-      <View className="gap-2">
+      <GradientPanel className="gap-2 p-4">
         <Text accessibilityRole="header" className="text-xl font-bold">
           {t("overview")}
         </Text>
         <Text className="leading-6 text-muted-foreground">
           {detail.overview || t("noOverview")}
         </Text>
-      </View>
+      </GradientPanel>
       {detail.originalTitle !== detail.title ? (
         <View>
           <Text className="text-muted-foreground">{t("originalTitle")}</Text>

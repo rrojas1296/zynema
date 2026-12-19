@@ -4,6 +4,7 @@ import { Film } from "lucide-react-native";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
+import { GradientPanel, ScreenGradient } from "@/components/ui/gradient-surface";
 import { useTheme } from "@/hooks/use-theme";
 import { useHome } from "@/features/catalog/hooks/use-home";
 import { useCatalogScope } from "@/features/catalog/hooks/use-catalog-scope";
@@ -17,6 +18,7 @@ export function HomeScreen() {
   const { enabled, profileId, serverId } = useCatalogScope();
   return (
     <View className="flex-1 bg-background">
+      <ScreenGradient />
       <HomeFeed key={JSON.stringify([serverId, profileId])} enabled={enabled} />
     </View>
   );
@@ -57,8 +59,8 @@ function HomeFeed({ enabled }: { enabled: boolean }) {
       }
       ListEmptyComponent={
         data && !home.isError && !featured.length ? (
-          <View className="mx-4 items-center gap-4 rounded-2xl border border-border bg-card p-6">
-            <View className="rounded-2xl bg-secondary p-4">
+          <GradientPanel className="mx-4 items-center gap-4 p-6">
+            <View className="rounded-2xl bg-primary/25 p-4">
               <Film size={26} color={colors.foreground} aria-hidden />
             </View>
             <View className="gap-2">
@@ -69,7 +71,7 @@ function HomeFeed({ enabled }: { enabled: boolean }) {
                 {t("homeEmptyHint")}
               </Text>
             </View>
-          </View>
+          </GradientPanel>
         ) : (
           <CatalogStatus
             enabled={enabled}

@@ -16,6 +16,7 @@ export function CatalogHeading({ title, description }: { title: string; descript
 export function CatalogSectionHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View className="flex-row items-center gap-3">
+      <View aria-hidden className="h-4 w-1 rounded-full bg-emphasis/60" />
       <Text accessibilityRole="header" aria-level={2} className="shrink text-xl font-bold">
         {title}
       </Text>

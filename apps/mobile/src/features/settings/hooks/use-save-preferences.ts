@@ -7,18 +7,17 @@ import { useSettingsStore } from "@/stores/settings-store";
 
 export function useSavePreferences() {
   const server = useServerStore((state) => state.activeServer);
+  const key = [
+    ...queryKeys.scope(server ? JSON.stringify([server.id, server.url]) : undefined),
+    "preferences",
+  ];
   return useMutation({
     mutationFn: savePreferences,
-    onSuccess: (preferences) => {
+    onSuccess: async (preferences) => {
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
       const active = useServerStore.getState().activeServer;
       if (active?.id !== server?.id || active?.url !== server?.url) return;
-      queryClient.setQueryData(
-        [
-          ...queryKeys.scope(server ? JSON.stringify([server.id, server.url]) : undefined),
-          "preferences",
-        ],
-        preferences,
-      );
+      queryClient.setQueryData(key, preferences);
       useSettingsStore.getState().setLanguage(preferences.locale);
       useSettingsStore.getState().setAutoplay(preferences.autoplay);
       void queryClient.invalidateQueries({

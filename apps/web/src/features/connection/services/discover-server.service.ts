@@ -16,8 +16,9 @@ export type ServerIdentity = z.infer<typeof identity> & z.infer<typeof status>;
 export async function discoverServerService(
   url: string,
   signal?: AbortSignal,
+  timeout = 8_000,
 ): Promise<ServerIdentity> {
-  const discovery = axios.create({ baseURL: `${url}/api`, timeout: 8_000 });
+  const discovery = axios.create({ baseURL: `${url}/api`, timeout });
   const [health, info, setup] = await Promise.all([
     discovery.get<HttpResponse<{ healthy: boolean }>>("/health", { signal }),
     discovery.get<HttpResponse<unknown>>("/server/info", { signal }),

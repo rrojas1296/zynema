@@ -20,7 +20,7 @@ export function Sidebar({
       <aside
         id="admin-sidebar"
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar transition-[width] duration-200 motion-reduce:transition-none md:flex",
+          "surface-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar transition-[width] duration-200 motion-reduce:transition-none md:flex",
           collapsed ? "w-16" : "w-56",
         )}
       >
@@ -36,7 +36,7 @@ export function Sidebar({
           <Dialog.Title className="sr-only">{t("nav.admin")}</Dialog.Title>
           {mobileHeader}
           <div className="flex min-h-0 flex-1">
-            <div className="flex w-64 max-w-[calc(100vw-4rem)] flex-col border-r border-border bg-sidebar">
+            <div className="surface-sidebar flex w-64 max-w-[calc(100vw-4rem)] flex-col border-r border-border bg-sidebar">
               {children}
             </div>
             <Dialog.Close asChild>

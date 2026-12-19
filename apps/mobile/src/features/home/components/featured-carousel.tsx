@@ -12,7 +12,17 @@ import type { MediaCard } from "@/features/catalog/types/catalog.types";
 import { FeaturedMedia } from "./featured-media";
 import { HomeMasthead } from "./home-masthead";
 
-export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
+export function FeaturedCarousel({
+  items,
+  title,
+  label,
+  compact = false,
+}: {
+  items: readonly MediaCard[];
+  title?: string;
+  label?: string;
+  compact?: boolean;
+}) {
   const { t } = useCatalogTranslation();
   const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
@@ -45,8 +55,9 @@ export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
   if (!media) return null;
   return (
     <MediaHero
-      label={t("featured")}
-      header={<HomeMasthead />}
+      label={label ?? t("featured")}
+      compact={compact}
+      header={<HomeMasthead title={title} />}
       renderArtwork={(size) => (
         <ScrollView
           ref={scroll}
@@ -67,7 +78,7 @@ export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
         </ScrollView>
       )}
     >
-      <FeaturedMedia key={media.id} media={media} />
+      <FeaturedMedia key={media.id} media={media} label={label} />
       {items.length > 1 ? (
         <View className="mt-1 flex-row items-center justify-between" pointerEvents="box-none">
           <Button
@@ -86,7 +97,7 @@ export function FeaturedCarousel({ items }: { items: MediaCard[] }) {
                 key={id}
                 className={
                   index === activePage
-                    ? "h-1.5 w-5 rounded-full bg-primary"
+                    ? "h-1.5 w-5 rounded-full bg-emphasis"
                     : "h-1.5 w-1.5 rounded-full bg-muted-foreground/40"
                 }
               />

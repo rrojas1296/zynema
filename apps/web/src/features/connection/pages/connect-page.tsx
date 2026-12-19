@@ -9,6 +9,7 @@ import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLogoutUser } from "@/features/auth/hooks/use-logout-user";
+import { usesWebSession } from "@/features/auth/utils/web-session";
 import { discoveryKey, useCheckServer } from "@/features/connection/hooks/use-discover-server";
 import { normalizeServerUrl, serverUrlSchema } from "@/features/connection/utils/server-url";
 import { queryClient } from "@/lib/query-client";
@@ -25,7 +26,7 @@ export function ConnectPage() {
   const logout = useLogoutUser();
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { url: current ?? "" },
+    defaultValues: { url: current ?? window.location.origin },
   });
 
   async function connect({ url }: z.infer<typeof schema>) {
@@ -33,11 +34,16 @@ export function ConnectPage() {
     try {
       const origin = normalizeServerUrl(url);
       const server = await check.mutateAsync(origin);
-      if (useAuthStore.getState().session) await logout.mutateAsync().catch(() => undefined);
-      useAuthStore.getState().clear();
-      await queryClient.cancelQueries();
-      queryClient.clear();
-      useConnectionStore.getState().select(origin, server.id);
+      const previous = useConnectionStore.getState();
+      if (previous.url !== origin || previous.identity !== server.id) {
+        if (useAuthStore.getState().session || usesWebSession(previous.url)) {
+          await logout.mutateAsync().catch(() => undefined);
+        }
+        useAuthStore.getState().clear(true);
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        previous.select(origin, server.id);
+      }
       queryClient.setQueryData(discoveryKey(origin), server);
       await navigate(server.configured ? "/login" : "/setup/server", { replace: true });
     } catch (error) {

@@ -18,10 +18,12 @@ export function ProfileAction({
   const { colors } = useTheme();
   return (
     <Button variant="ghost" className="justify-start px-0 py-4" onPress={onPress}>
-      <Icon color={destructive ? colors.destructive : colors.muted} size={22} />
+      <View className="p-2">
+        <Icon color={destructive ? colors.destructive : colors.foreground} size={20} aria-hidden />
+      </View>
       <Text className={destructive ? "flex-1 text-destructive" : "flex-1"}>{label}</Text>
       <View>
-        <ChevronRight size={18} color={colors.muted} />
+        <ChevronRight size={18} color={colors.muted} aria-hidden />
       </View>
     </Button>
   );

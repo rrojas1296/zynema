@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { View } from "react-native";
-import { SlidersHorizontal } from "lucide-react-native";
+import { ArrowDownWideNarrow, CalendarDays, Shapes, SlidersHorizontal } from "lucide-react-native";
 import { SelectField } from "@/components/ui/select-field";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
@@ -9,12 +10,7 @@ import { useCatalogTranslation } from "../i18n";
 import type { CatalogFilters as Filters } from "../types/catalog.types";
 
 const sorts = ["recent", "rating", "title"] as const;
-const compactField = "min-w-0 shrink grow basis-[124px]";
-const currentYear = new Date().getFullYear();
-const years = [
-  ...Array.from({ length: currentYear - 1870 + 1 }, (_, index) => currentYear - index),
-  ...Array.from({ length: 2200 - currentYear }, (_, index) => currentYear + index + 1),
-].map((year) => ({ value: String(year), label: String(year) }));
+const YEARS_BACK = 50;
 
 export function CatalogFilters({
   value,
@@ -29,12 +25,22 @@ export function CatalogFilters({
   const { colors } = useTheme();
   const genres = useGenres();
   const closeLabel = t("closePicker");
+  const sort = value.sort ?? "recent";
+  const [years] = useState(() => {
+    const currentYear = new Date().getFullYear();
+    return Array.from({ length: YEARS_BACK + 1 }, (_, index) => {
+      const year = String(currentYear - index);
+      return { value: year, label: year };
+    });
+  });
   return (
-    <View className="gap-1">
+    <View className="gap-2">
       <View className="min-h-11 flex-row flex-wrap content-center items-center justify-between gap-x-2">
         <View className="flex-row items-center gap-2">
           <SlidersHorizontal size={16} color={colors.muted} aria-hidden />
-          <Text className="text-sm font-semibold">{t("filters")}</Text>
+          <Text accessibilityRole="header" className="text-base font-bold">
+            {t("filters")}
+          </Text>
         </View>
         {onClear ? (
           <Button variant="ghost" size="sm" onPress={onClear} className="px-2">
@@ -45,7 +51,8 @@ export function CatalogFilters({
       <View className="flex-row flex-wrap items-stretch gap-2">
         <SelectField
           compact
-          className={compactField}
+          className="max-w-full"
+          chip={{ icon: Shapes, active: Boolean(value.genre) }}
           label={t("genre")}
           closeLabel={closeLabel}
           value={value.genre ?? ""}
@@ -57,25 +64,21 @@ export function CatalogFilters({
         />
         <SelectField
           compact
-          className={compactField}
+          className="max-w-full"
+          chip={{ icon: CalendarDays, active: Boolean(value.year) }}
           label={t("year")}
           closeLabel={closeLabel}
           value={value.year?.toString() ?? ""}
           options={[{ value: "", label: t("anyYear") }, ...years]}
-          search={{
-            label: t("findYear"),
-            empty: t("noYears"),
-            keyboardType: "number-pad",
-            maxLength: 4,
-          }}
           onChange={(year) => onChange({ ...value, year: year ? Number(year) : undefined })}
         />
         <SelectField
           compact
-          className={compactField}
+          className="max-w-full"
+          chip={{ icon: ArrowDownWideNarrow, active: sort !== "recent" }}
           label={t("sort")}
           closeLabel={closeLabel}
-          value={value.sort ?? "recent"}
+          value={sort}
           options={sorts.map((sort) => ({ value: sort, label: t(sort) }))}
           onChange={(sort) => onChange({ ...value, sort })}
         />

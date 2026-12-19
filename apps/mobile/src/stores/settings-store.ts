@@ -6,17 +6,14 @@ import { z } from "zod";
 
 const languageSchema = z.enum(["es", "en", "pt"]);
 const preferencesSchema = z.object({
-  theme: z.enum(["dark", "light", "system"]).catch("dark"),
   language: languageSchema.catch("es"),
   autoplay: z.boolean().catch(true),
 });
 export type Language = z.infer<typeof languageSchema>;
-export type ThemePreference = "dark" | "light" | "system";
 interface SettingsState {
-  theme: ThemePreference;
+  theme: "dark";
   language: Language;
   autoplay: boolean;
-  setTheme: (theme: ThemePreference) => void;
   setLanguage: (language: Language) => void;
   setAutoplay: (autoplay: boolean) => void;
 }
@@ -27,7 +24,6 @@ export const useSettingsStore = create<SettingsState>()(
       theme: "dark",
       language: detected.success ? detected.data : "en",
       autoplay: true,
-      setTheme: (theme) => set({ theme }),
       setLanguage: (language) => set({ language }),
       setAutoplay: (autoplay) => set({ autoplay }),
     }),
@@ -35,7 +31,7 @@ export const useSettingsStore = create<SettingsState>()(
       name: "zynema.preferences.v1",
       storage: createJSONStorage(() => AsyncStorage),
       skipHydration: true,
-      partialize: ({ theme, language, autoplay }) => ({ theme, language, autoplay }),
+      partialize: ({ language, autoplay }) => ({ language, autoplay }),
       merge: (persisted, current) => {
         const parsed = preferencesSchema.safeParse(persisted);
         return parsed.success ? { ...current, ...parsed.data } : current;

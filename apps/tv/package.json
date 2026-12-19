@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:tizen6": "tsc -b && vite build --mode tizen6",
     "lint": "oxlint",
     "preview": "vite preview",
     "package:tizen": "pnpm build && node scripts/package.mjs tizen",
+    "stage:tizen6": "pnpm build:tizen6 && node scripts/package.mjs tizen6 --stage",
+    "package:tizen6": "pnpm build:tizen6 && node scripts/package.mjs tizen6",
     "package:webos": "pnpm build && node scripts/package.mjs webos"
   },
   "dependencies": {
@@ -24,6 +27,9 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "postcss": "^8.5.34",
+    "postcss-selector-parser": "^7.2.1",
+    "postcss-value-parser": "^4.2.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"

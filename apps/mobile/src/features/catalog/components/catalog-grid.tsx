@@ -30,8 +30,10 @@ function PosterGridSkeleton({ columns }: { columns: number }) {
             <View style={styles.poster}>
               <Skeleton className="absolute inset-0 rounded-2xl" />
             </View>
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="mt-6 h-3 w-1/3" />
+            <View className="min-h-[58px] gap-1">
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-3 w-1/3" />
+            </View>
           </View>
         ))}
       </View>
@@ -44,7 +46,7 @@ function PosterGridPagination() {
   const { colors } = useTheme();
   return (
     <View className="items-center py-4">
-      <ActivityIndicator accessibilityLabel={t("loading")} color={colors.primary} />
+      <ActivityIndicator accessibilityLabel={t("loading")} color={colors.emphasis} />
     </View>
   );
 }
@@ -62,6 +64,7 @@ export function CatalogGrid({
   fetchingNext,
   empty = true,
   presentation = "default",
+  edgeToEdgeHeader = false,
 }: {
   items: Card[];
   header?: ReactElement;
@@ -75,6 +78,7 @@ export function CatalogGrid({
   fetchingNext: boolean;
   empty?: boolean;
   presentation?: "default" | "posters";
+  edgeToEdgeHeader?: boolean;
 }) {
   const tabBarHeight = useBottomTabBarHeight();
   const { width, fontScale } = useWindowDimensions();
@@ -92,8 +96,18 @@ export function CatalogGrid({
       data={items}
       numColumns={columns}
       keyExtractor={(item) => item.id}
-      renderItem={({ item }) => (
-        <View className="flex-1">
+      renderItem={({ item, index }) => (
+        <View
+          className="flex-1"
+          style={
+            edgeToEdgeHeader
+              ? {
+                  paddingLeft: 4 + (index % columns === 0 ? left : 0),
+                  paddingRight: 4 + (index % columns === columns - 1 ? right : 0),
+                }
+              : undefined
+          }
+        >
           {posters ? (
             <CatalogPosterCard media={item} fontScale={fontScale} />
           ) : (
@@ -127,7 +141,12 @@ export function CatalogGrid({
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: LIST_PADDING, paddingBottom: tabBarHeight + 16 }}
+      contentInsetAdjustmentBehavior={edgeToEdgeHeader ? "never" : undefined}
+      automaticallyAdjustContentInsets={edgeToEdgeHeader ? false : undefined}
+      contentContainerStyle={{
+        padding: edgeToEdgeHeader ? 0 : LIST_PADDING,
+        paddingBottom: tabBarHeight + 16,
+      }}
     />
   );
 }

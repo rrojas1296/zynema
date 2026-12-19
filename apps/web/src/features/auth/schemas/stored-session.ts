@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+export const storedProfileSchema = z.object({
+  profileId: z.uuid().nullable(),
+  profileAccountId: z.uuid(),
+  serverUrl: z.url(),
+  serverIdentity: z.uuid().nullable(),
+});
+
 export const storedSessionSchema = z.object({
   session: z.object({
     account: z.object({

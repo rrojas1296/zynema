@@ -1,17 +1,24 @@
 import BottomSheet, {
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
+  type BottomSheetBackgroundProps,
 } from "@gorhom/bottom-sheet";
 import type { ReactNode } from "react";
-import { Modal, StyleSheet, useWindowDimensions, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useTheme } from "@/hooks/use-theme";
+import { mobileGradients } from "@/constants/design-tokens";
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   compact: { width: "100%", maxWidth: 576, alignSelf: "center" },
   background: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1 },
 });
+
+function SheetBackground({ style }: BottomSheetBackgroundProps) {
+  return <LinearGradient colors={mobileGradients.panel} style={style} pointerEvents="none" />;
+}
 
 function SheetHandle() {
   const { colors } = useTheme();
@@ -51,7 +58,14 @@ export function SelectSheet({
   const { height } = useWindowDimensions();
 
   return (
-    <Modal transparent animationType="none" onRequestClose={onClose}>
+    <Modal
+      transparent
+      animationType="none"
+      // Android requires both flags for the dialog to draw behind the navigation indicator.
+      statusBarTranslucent={Platform.OS === "android"}
+      navigationBarTranslucent={Platform.OS === "android"}
+      onRequestClose={onClose}
+    >
       <GestureHandlerRootView
         style={styles.root}
         accessibilityViewIsModal
@@ -69,6 +83,7 @@ export function SelectSheet({
           android_keyboardInputMode="adjustResize"
           onClose={onClose}
           backdropComponent={SheetBackdrop}
+          backgroundComponent={SheetBackground}
           style={draggable ? styles.compact : undefined}
           backgroundStyle={[
             styles.background,

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { Image } from "expo-image";
+import { ZynemaBrand } from "@/components/shared/zynema-brand";
 import { useRouter } from "expo-router";
 import { Check, Plus } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,7 +28,7 @@ import { useAuthStore } from "@/stores/auth-store";
 export function ProfilesScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const profiles = useProfiles();
   const create = useCreateProfile();
@@ -81,24 +81,7 @@ export function ProfilesScreen() {
       >
         <View className="w-full max-w-2xl items-center gap-6 self-center">
           <View className="items-center gap-2">
-            {isDark ? (
-              <Image
-                source={require("../../../../assets/images/zynema-logo.png")}
-                className="mb-3 h-10 w-32"
-                contentFit="contain"
-                accessibilityLabel="Zynema"
-              />
-            ) : (
-              <View className="mb-3 min-h-10 flex-row items-center gap-1">
-                <Image
-                  source={require("../../../../assets/images/zynema-icon.png")}
-                  className="h-7 w-7"
-                  contentFit="contain"
-                  aria-hidden
-                />
-                <Text className="text-xl font-bold tracking-tight">Zynema</Text>
-              </View>
-            )}
+            <ZynemaBrand width={172} className="mb-3" />
             <Text
               accessibilityRole="header"
               className="text-center text-3xl font-bold tracking-tight"
@@ -177,7 +160,7 @@ export function ProfilesScreen() {
                     <View
                       className={cn(
                         "relative aspect-square w-full rounded-[20px] border-2 p-0.5 size-28",
-                        selected ? "border-primary" : "border-transparent",
+                        selected ? "border-emphasis" : "border-transparent",
                       )}
                     >
                       <ProfileAvatar

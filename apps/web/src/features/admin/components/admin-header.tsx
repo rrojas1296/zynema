@@ -28,7 +28,7 @@ export function AdminHeader({
   const collapsed = useUiStore((state) => state.collapsed);
   const toggle = useUiStore((state) => state.toggleSidebar);
   return (
-    <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 py-3 sm:px-5 lg:px-9">
+    <header className="surface-header sticky top-0 z-30 flex min-h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 py-3 sm:px-5 lg:px-9">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
         {mobileDialog ? (
           <Dialog.Close asChild>

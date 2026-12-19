@@ -46,7 +46,7 @@ export function SelectContent({
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
-          "relative z-50 max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-border bg-popover text-popover-foreground",
+          "surface-panel relative z-50 max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-border bg-popover text-popover-foreground",
           className,
         )}
         {...props}

@@ -12,7 +12,7 @@ export function compatibleVersions(versions: VideoVersion[], video: HTMLVideoEle
   });
 }
 
-export function preferredVersion(versions: VideoVersion[], preferred = "auto") {
+export function preferredVersion(versions: VideoVersion[]) {
   const connection = (navigator as Navigator & { connection?: { downlink?: number } }).connection;
   const downlink = connection?.downlink;
   const budget = downlink ? downlink * 1_000_000 * 0.72 : Infinity;
@@ -20,13 +20,12 @@ export function preferredVersion(versions: VideoVersion[], preferred = "auto") {
   const sorted = [...versions].sort(
     (a, b) => (b.height ?? 0) - (a.height ?? 0) || (a.bitrate ?? 0) - (b.bitrate ?? 0),
   );
+  const smallestHeight = sorted.at(-1)?.height;
   return (
-    (preferred !== "auto"
-      ? sorted.find((version) => version.height === Number(preferred))
-      : undefined) ??
     sorted.find(
       (version) => (version.height ?? 0) <= viewport && (version.bitrate ?? 0) <= budget,
     ) ??
-    sorted.at(-1)
+    // If none fit the estimate, use the least expensive stream at the smallest resolution.
+    sorted.find((version) => version.height === smallestHeight)
   );
 }

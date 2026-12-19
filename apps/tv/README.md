@@ -38,7 +38,7 @@ La TV debe alcanzar el servidor y las URLs multimedia. Introduce el origen HTTPS
 
 ## Samsung y LG
 
-Objetivo inicial: **Samsung Tizen 9 / LG webOS TV 25 (modelos de 2025)**, con Chromium 120 y Tailwind v4. Es un objetivo de build, no una lista de televisores certificados. Modelos 2024 y anteriores quedan fuera del objetivo hasta validarlos. El reproductor usa `<video>` en ambas plataformas; AVPlay no está integrado. Verifica códecs y perfiles concretos por modelo. No se garantiza HEVC/HDR, selección de pistas ni HLS para cualquier archivo.
+El build normal apunta a **Samsung Tizen 9 / LG webOS TV 25 (modelos de 2025)**, con Chromium 120 y Tailwind v4. Para el **Samsung AU7000 de 2021 (UN55AU7000GXPE)** hay un build separado que apunta a [Tizen 6.0 / Chromium M76](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html). No es una lista de televisores certificados. El reproductor usa `<video>` en ambas plataformas; AVPlay no está integrado. Verifica códecs y perfiles concretos por modelo. No se garantiza HEVC/HDR, selección de pistas ni HLS para cualquier archivo.
 
 Primero puedes preparar los árboles de ambos paquetes sin instalar SDKs:
 
@@ -55,9 +55,15 @@ Los árboles se generan en `apps/tv/artifacts/`. Para generar artefactos instala
 # Tizen Studio CLI + Samsung TV Extension + perfil de certificados para el televisor
 ZYNEMA_TIZEN_PROFILE=MiPerfilSamsung pnpm --filter tv package:tizen
 
+# AU7000 / Tizen 6.0: prepara el árbol sin firmar o genera el .wgt firmado
+pnpm --filter tv stage:tizen6
+ZYNEMA_TIZEN_PROFILE=MiPerfilSamsung pnpm --filter tv package:tizen6
+
 # webOS TV CLI (ares-package); usa Developer Mode para instalar el .ipk en tu LG
 pnpm --filter tv package:webos
 ```
+
+La variante Tizen 6 genera `dist-tizen6/` y prepara `artifacts/tizen6/`. Usa un script clásico para cargar desde el widget, adapta el CSS de Tailwind al motor antiguo y fija `required_version="6.0"` solo en el manifiesto preparado. Comparte el ID de aplicación con el build Tizen 9: instala solo una variante en el mismo televisor. Para previsualizarla, usa `pnpm --filter tv preview --mode tizen6 --host 127.0.0.1`.
 
 Los identificadores de `platform/tizen/config.xml` y `platform/webos/appinfo.json` deben revisarse antes de publicar. Usa las instrucciones de [Samsung para TV físicas](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-device.html) y [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) para instalar. Comprueba mando y Atrás, teclado en pantalla, Magic Remote, suspensión, llamadas con Bearer y reproducción de archivos locales/S3 reales después de más de cinco minutos. No se han firmado, instalado ni certificado paquetes en hardware en este entorno.
 

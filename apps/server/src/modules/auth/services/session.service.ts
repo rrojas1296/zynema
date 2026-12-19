@@ -11,6 +11,18 @@ import {
   SessionTokensService,
 } from "./session-tokens.service.js";
 
+function refreshCredential(token: string) {
+  const [sessionId, secret, extra] = token.split(".");
+  if (
+    !z.uuid().safeParse(sessionId).success ||
+    !/^[\w-]{43}$/.test(secret ?? "") ||
+    extra !== undefined
+  ) {
+    throw new UnauthorizedException("UNAUTHORIZED");
+  }
+  return { id: sessionId, refreshHash: digestRefresh(secret) };
+}
+
 @Injectable()
 export class SessionService {
   constructor(
@@ -45,31 +57,37 @@ export class SessionService {
   }
 
   async refresh(token: string) {
-    const [sessionId, secret, extra] = token.split(".");
-    if (
-      !z.uuid().safeParse(sessionId).success ||
-      !/^[\w-]{43}$/.test(secret ?? "") ||
-      extra !== undefined
-    ) {
-      throw new UnauthorizedException("UNAUTHORIZED");
-    }
+    const { session } = await this.refreshWithExpiry(token);
+    return session;
+  }
+
+  async refreshWithExpiry(token: string) {
+    const credential = refreshCredential(token);
     const next = refreshSecret();
     const now = new Date();
-    const account = await this.db.$transaction(async (tx) => {
+    const { user, expiresAt } = await this.db.$transaction(async (tx) => {
       const session = await tx.session.findFirst({
-        where: { id: sessionId, ...activeSession(now) },
-        select: { user: { select: accountSelect }, deviceId: true },
+        where: { ...credential, ...activeSession(now) },
+        select: { user: { select: accountSelect }, deviceId: true, expiresAt: true },
       });
       if (!session) throw new UnauthorizedException("UNAUTHORIZED");
       const updated = await tx.session.updateMany({
-        where: { id: sessionId, refreshHash: digestRefresh(secret), ...activeSession(now) },
+        where: { ...credential, ...activeSession(now) },
         data: { refreshHash: digestRefresh(next) },
       });
       if (updated.count !== 1) throw new UnauthorizedException("UNAUTHORIZED");
       await tx.device.update({ where: { id: session.deviceId }, data: { lastSeenAt: now } });
-      return session.user;
+      return session;
     });
-    return this.tokens.issue(account, sessionId, next);
+    return { session: await this.tokens.issue(user, credential.id, next), expiresAt };
+  }
+
+  async revokeRefresh(token: string) {
+    const credential = refreshCredential(token);
+    await this.db.session.updateMany({
+      where: { ...credential, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   async authenticate(token: string) {

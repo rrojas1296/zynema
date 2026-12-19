@@ -19,7 +19,7 @@ export function Progress({
       {...props}
     >
       <ProgressPrimitive.Indicator
-        className="h-full w-full bg-primary"
+        className="h-full w-full bg-emphasis"
         style={{
           transform: `translateX(-${100 - (current === null ? 0 : (current / limit) * 100)}%)`,
         }}

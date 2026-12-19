@@ -7,14 +7,19 @@ import type {
   StoragePage,
 } from "@/features/storage/types/storage.types";
 import { api } from "@/lib/axios";
+import { useConnectionStore } from "@/stores/connection-store";
+import { usesWebSession, withWebSessionLock } from "@/features/auth/utils/web-session";
 import type { HttpResponse } from "@/types/http.types";
 
 export async function completeSetupService(payload: SetupRequest) {
-  const { data } = await api.post<HttpResponse<Session & { server: ServerIdentity }>>(
-    "/setup/complete",
-    payload,
-    { timeout: 30_000 },
-  );
+  const web = usesWebSession(useConnectionStore.getState().url);
+  const complete = () =>
+    api.post<HttpResponse<Session & { server: ServerIdentity }>>(
+      web ? "/setup/web/complete" : "/setup/complete",
+      payload,
+      { timeout: 30_000 },
+    );
+  const { data } = await (web ? withWebSessionLock(complete) : complete());
   return data;
 }
 

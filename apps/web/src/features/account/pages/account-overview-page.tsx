@@ -1,13 +1,12 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Monitor, SlidersHorizontal, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowUpRight, SlidersHorizontal, ShieldCheck, UsersRound } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
 
 const shortcuts = [
   ["/account/preferences", "account.preferences", "accountUi.preferencesHint", SlidersHorizontal],
   ["/account/security", "account.security", "accountUi.securityHint", ShieldCheck],
-  ["/account/devices", "nav.devices", "accountUi.devicesHint", Monitor],
   ["/account/profiles", "nav.profiles", "accountUi.profilesHint", UsersRound],
 ] as const;
 

@@ -22,7 +22,7 @@ export function Feedback({
       className="min-h-48 items-center justify-center gap-4 px-6 py-10"
       accessibilityLiveRegion="polite"
     >
-      {loading ? <ActivityIndicator color={colors.primary} size="large" /> : null}
+      {loading ? <ActivityIndicator color={colors.emphasis} size="large" /> : null}
       <Text className="text-center text-lg font-semibold">{title}</Text>
       {message ? <Text className="text-center text-muted-foreground">{message}</Text> : null}
       {onRetry ? (

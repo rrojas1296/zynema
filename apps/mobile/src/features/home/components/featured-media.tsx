@@ -10,7 +10,7 @@ import type { MediaCard } from "@/features/catalog/types/catalog.types";
 import { openMedia } from "@/features/catalog/utils/media-navigation";
 import { useTheme } from "@/hooks/use-theme";
 
-export function FeaturedMedia({ media }: { media: MediaCard }) {
+export function FeaturedMedia({ media, label }: { media: MediaCard; label?: string }) {
   const { t } = useCatalogTranslation();
   const { colors } = useTheme();
   const details = useMedia(media.type, media.id);
@@ -27,7 +27,7 @@ export function FeaturedMedia({ media }: { media: MediaCard }) {
   return (
     <View className="gap-3" pointerEvents="box-none">
       <View className="gap-1.5" pointerEvents="none">
-        <MediaHeroHeading media={media} label={t("featured")} />
+        <MediaHeroHeading media={media} label={label ?? t("featured")} />
         {media.overview ? (
           <Text numberOfLines={1} className="text-sm leading-5 text-muted-foreground">
             {media.overview}

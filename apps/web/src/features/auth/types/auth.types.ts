@@ -9,7 +9,8 @@ export interface Account {
 export interface Session {
   account: Account;
   accessToken: string;
-  refreshToken: string;
+  // Only the direct, cross-origin client receives this legacy credential.
+  refreshToken?: string;
 }
 
 export interface DeviceInput {

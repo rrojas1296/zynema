@@ -9,7 +9,7 @@ export function Input({ className, ...props }: TextInputProps) {
       placeholderTextColor={colors.muted}
       selectionColor={colors.primary}
       className={cn(
-        "min-h-12 rounded-xl border border-input bg-secondary px-4 py-3 text-base text-foreground",
+        "min-h-12 rounded-full border border-input bg-secondary px-4 py-3 text-base text-foreground",
         className,
       )}
       {...props}

@@ -8,7 +8,7 @@ module.exports = {
       colors: {
         background: "rgb(var(--background) / <alpha-value>)",
         foreground: "rgb(var(--foreground) / <alpha-value>)",
-        primary: { DEFAULT: "#7407f0", foreground: "#fafafa" },
+        primary: { DEFAULT: "rgb(var(--primary) / <alpha-value>)", foreground: "#fafafa" },
         secondary: {
           DEFAULT: "rgb(var(--secondary) / <alpha-value>)",
           foreground: "rgb(var(--foreground) / <alpha-value>)",
@@ -24,6 +24,7 @@ module.exports = {
         success: "rgb(var(--success) / <alpha-value>)",
         warning: "rgb(var(--warning) / <alpha-value>)",
         accent: "rgb(var(--card) / <alpha-value>)",
+        emphasis: "rgb(var(--emphasis) / <alpha-value>)",
       },
       borderRadius: { sm: "8px", md: "12px", lg: "16px" },
     },

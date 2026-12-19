@@ -15,7 +15,7 @@ export function ProgressBar({ percent }: { percent: number }) {
       accessibilityValue={{ min: 0, max: 100, now: value }}
       className="h-1.5 overflow-hidden rounded-full bg-muted"
     >
-      <View className="h-full bg-primary" style={{ width: `${value}%` }} />
+      <View className="h-full bg-emphasis" style={{ width: `${value}%` }} />
     </View>
   );
 }

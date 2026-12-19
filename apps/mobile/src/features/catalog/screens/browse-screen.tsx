@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Screen } from "@/components/shared/screen";
+import { View } from "react-native";
+import { ScreenGradient } from "@/components/ui/gradient-surface";
 import { useCatalog } from "../hooks/use-catalog";
 import { useCatalogScope } from "../hooks/use-catalog-scope";
 import { BrowseCatalogHeader } from "../components/browse-catalog-header";
@@ -19,9 +20,11 @@ export function BrowseScreen({ type }: { type: MediaType }) {
     ).values(),
   ];
   return (
-    <Screen>
+    <View className="flex-1 bg-background">
+      <ScreenGradient />
       <CatalogGrid
         presentation="posters"
+        edgeToEdgeHeader
         items={scope.enabled ? items : []}
         enabled={scope.enabled}
         loading={result.isPending}
@@ -52,6 +55,6 @@ export function BrowseScreen({ type }: { type: MediaType }) {
           />
         }
       />
-    </Screen>
+    </View>
   );
 }

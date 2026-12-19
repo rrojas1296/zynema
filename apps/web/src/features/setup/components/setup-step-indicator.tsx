@@ -19,7 +19,7 @@ export function SetupStepIndicator({ current, busy }: { current: SetupStep; busy
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-full border text-xs font-medium",
                   position === index
-                    ? "border-primary bg-primary text-primary-foreground"
+                    ? "border-emphasis bg-primary text-primary-foreground"
                     : completed
                       ? "border-border bg-accent text-foreground"
                       : "border-border text-muted-foreground",

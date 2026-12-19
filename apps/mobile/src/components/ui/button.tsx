@@ -6,11 +6,11 @@ import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "flex-row items-center justify-center gap-2 rounded-xl active:opacity-75",
+  "flex-row items-center justify-center gap-2 rounded-full active:opacity-75",
   {
     variants: {
       variant: {
-        default: "bg-primary",
+        default: "border border-input bg-primary",
         secondary: "bg-secondary",
         outline: "border border-border bg-background",
         ghost: "bg-transparent",

@@ -23,7 +23,10 @@ export function useUpdatePreferences() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: updatePreferencesService,
-    onSuccess: (data) => client.setQueryData(preferencesKey, data),
+    onSuccess: async (data) => {
+      await client.cancelQueries({ queryKey: preferencesKey, exact: true });
+      client.setQueryData(preferencesKey, data);
+    },
   });
 }
 export function useFetchDevices(q: string, page: number, admin = false) {
@@ -32,10 +35,10 @@ export function useFetchDevices(q: string, page: number, admin = false) {
     queryFn: ({ signal }) => fetchDeviceService({ q, page }, signal, admin),
   });
 }
-export function useFetchSessions(page: number, q: string) {
+export function useFetchSessions(deviceId: string, page: number) {
   return useQuery({
-    queryKey: [...sessionsKey, page, q],
-    queryFn: ({ signal }) => fetchSessionsService(page, q, signal),
+    queryKey: [...sessionsKey, deviceId, page],
+    queryFn: ({ signal }) => fetchSessionsService(deviceId, page, signal),
   });
 }
 export function useRevokeDevice(admin = false) {

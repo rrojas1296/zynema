@@ -34,7 +34,7 @@ export function MediaHero({
       <div className="mx-auto flex min-h-[42rem] max-w-[100rem] flex-col justify-end px-5 pt-44 pb-10 sm:min-h-[46rem] sm:px-9 sm:pt-48 sm:pb-12 lg:min-h-[min(54rem,92svh)] lg:px-14 lg:pt-40 lg:pb-14">
         <div className="max-w-2xl space-y-5 sm:space-y-6">
           <p className="flex items-center gap-3 text-[11px] font-semibold tracking-[0.24em] uppercase text-white/80">
-            <span aria-hidden="true" className="h-px w-8 bg-primary" />
+            <span aria-hidden="true" className="h-px w-8 bg-emphasis/60" />
             {label ?? t(media.type === "MOVIE" ? "nav.movies" : "nav.series")}
           </p>
           <Heading

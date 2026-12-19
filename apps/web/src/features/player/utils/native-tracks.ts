@@ -15,12 +15,11 @@ export function selectAudioTrack(video: HTMLVideoElement, index: number) {
   });
 }
 
-export function matchesLanguage(language: string, preference: string) {
-  const first = language.toLowerCase().split("-")[0] ?? "";
-  const alternatives: Record<string, readonly string[]> = {
-    es: ["es", "spa"],
-    en: ["en", "eng"],
-    pt: ["pt", "por"],
-  };
-  return alternatives[preference]?.includes(first) ?? false;
+const latinAmericanSpanish =
+  /^(?:es|spa)-(?:419|ar|bo|cl|co|cr|cu|do|ec|gt|hn|mx|ni|pa|pe|pr|py|sv|us|uy|ve)(?:-|$)/i;
+const spanish = /^(?:es|spa)(?:-|$)/i;
+
+export function spanishTrackIndex(tracks: readonly { language: string }[]) {
+  const latin = tracks.findIndex(({ language }) => latinAmericanSpanish.test(language));
+  return latin >= 0 ? latin : tracks.findIndex(({ language }) => spanish.test(language));
 }

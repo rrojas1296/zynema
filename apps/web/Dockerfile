@@ -13,7 +13,9 @@ COPY apps/web/ apps/web/
 RUN pnpm --filter web build
 
 FROM nginx:stable-alpine
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+ENV ZYNEMA_API_UPSTREAM=http://server:8000
+ENV NGINX_ENVSUBST_FILTER=^ZYNEMA_API_UPSTREAM$
+COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

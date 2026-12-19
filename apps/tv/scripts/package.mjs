@@ -1,40 +1,60 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const [platform, mode] = process.argv.slice(2);
-if (!["tizen", "webos"].includes(platform) || (mode && mode !== "--stage")) {
-  console.error("Uso: node scripts/package.mjs tizen|webos [--stage]");
+if (!["tizen", "tizen6", "webos"].includes(platform) || (mode && mode !== "--stage")) {
+  console.error("Uso: node scripts/package.mjs tizen|tizen6|webos [--stage]");
   process.exit(1);
 }
-const dist = resolve(root, "dist");
+const legacy = platform === "tizen6";
+const samsung = platform !== "webos";
+const dist = resolve(root, legacy ? "dist-tizen6" : "dist");
 if (!existsSync(resolve(dist, "index.html"))) {
-  console.error("Ejecuta pnpm build antes de preparar el paquete TV.");
+  console.error(
+    `Ejecuta pnpm ${legacy ? "build:tizen6" : "build"} antes de preparar el paquete TV.`,
+  );
   process.exit(1);
 }
 const stage = resolve(root, "artifacts", platform);
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 cpSync(dist, stage, { recursive: true });
-cpSync(resolve(root, "platform", platform), stage, { recursive: true });
-if (platform === "tizen")
+cpSync(resolve(root, "platform", samsung ? "tizen" : "webos"), stage, { recursive: true });
+if (samsung) {
   copyFileSync(resolve(root, "src/assets/brand/icon.png"), resolve(stage, "icon.png"));
+  if (legacy) {
+    const config = resolve(stage, "config.xml");
+    const manifest = readFileSync(config, "utf8");
+    if (!/required_version="[\d.]+"/.test(manifest))
+      throw new Error("Falta required_version en config.xml");
+    writeFileSync(config, manifest.replace(/required_version="[\d.]+"/, 'required_version="6.0"'));
+  }
+}
 if (mode === "--stage") {
   console.log(`Paquete sin firmar preparado en ${stage}`);
 } else {
   const profile = process.env.ZYNEMA_TIZEN_PROFILE;
-  if (platform === "tizen" && !profile) {
+  if (samsung && !profile) {
     console.error("Configura ZYNEMA_TIZEN_PROFILE con un perfil de certificados Samsung del SDK.");
     process.exit(1);
   }
-  const executable = platform === "tizen" ? "tizen" : "ares-package";
-  const args =
-    platform === "tizen"
-      ? ["package", "-t", "wgt", "-s", profile, "--", stage]
-      : [stage, "-o", resolve(root, "artifacts")];
+  const executable = samsung ? "tizen" : "ares-package";
+  const args = samsung
+    ? ["package", "-t", "wgt", "-s", profile, "--", stage]
+    : [stage, "-o", resolve(root, "artifacts")];
   const run = spawnSync(executable, args, { stdio: "inherit", cwd: stage });
   if (run.error) console.error(`No se pudo ejecutar ${executable}: ${run.error.message}`);
+  console.log({ erro: run.error });
   process.exitCode = run.status ?? 1;
 }

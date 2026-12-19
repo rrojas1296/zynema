@@ -42,6 +42,12 @@ El catálogo y el administrador comparten superficies gris oscuro neutras. El co
 - Cada cuenta nueva recibe un perfil con el nombre del usuario en la misma transacción, también ROOT. Se conserva el selector de perfiles y la edición posterior.
 - Home y detalles comparten hero cinematográfico, imágenes reales con fallback, carruseles accesibles y acciones por perfil. El dashboard usa métricas reales. Las referencias aportadas están en `docs/design-references/`; no son recursos de la aplicación ni se reproduce su marca.
 
+## Sesión del cliente web
+
+Para conservar la sesión al cerrar el navegador, abre Zynema por HTTPS (o `http://localhost` en desarrollo) y selecciona como servidor el mismo origen donde se sirve la web. Vite y la imagen web de Nginx reenvían `/api/` a un único backend configurado mediante `ZYNEMA_API_UPSTREAM` (solo origen, sin `/api` ni barra final). Vite usa `http://127.0.0.1:8000` por defecto; Docker Compose y la imagen de producción usan `http://server:8000`, con ambos contenedores en la misma red de Docker. Conserva la cabecera `Host` pública si colocas otro proxy delante.
+
+Si la web ya tenía guardada la URL directa del mismo servidor, cambia al origen de la web al comprobar su identidad. Vuelve a iniciar sesión una vez para crear la cookie; no se migran tokens antiguos. Las conexiones web directas a otro servidor siguen funcionando solo durante la vida de la pestaña, sin depender de cookies de terceros. Para que una de esas conexiones sea persistente, sirve la web y su API desde el mismo origen, configurando el proxy de ese despliegue.
+
 ## Configurar el servidor
 
 Requisitos: Node.js 24, pnpm 12.26, PostgreSQL compatible y FFprobe en `PATH` del servidor. El contenedor de desarrollo incluye FFprobe. Para una instalación nueva, copia [`apps/server/.env.development.example`](apps/server/.env.development.example) a `apps/server/.env.development` para Compose, sin sobrescribir credenciales existentes. Si ejecutas el servidor fuera de Docker, usa `apps/server/.env` o exporta las variables en el proceso, y usa el host PostgreSQL del entorno en lugar de `database`.
@@ -112,6 +118,8 @@ docker compose -f compose.dev.yaml up -d database
 docker compose -f compose.dev.yaml run --rm server pnpm exec prisma migrate deploy
 docker compose -f compose.dev.yaml up
 ```
+
+Para levantar solo el servidor y PostgreSQL, sin iniciar la web, usa `pnpm dev:backend` desde la raíz (`pnpm dev:backend -d` para dejarlos en segundo plano). Si la web ya está en ejecución, este comando no la detiene.
 
 Para trabajar sin Compose, usa terminales separadas tras aplicar la migración y generar el cliente:
 

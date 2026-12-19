@@ -1,5 +1,5 @@
-import { BrowseScreen } from "@/features/catalog/screens/browse-screen";
 import { useCatalogScope } from "@/features/catalog/hooks/use-catalog-scope";
+import { BrowseScreen } from "@/features/catalog/screens/browse-screen";
 
 export function MoviesScreen() {
   const scope = useCatalogScope();

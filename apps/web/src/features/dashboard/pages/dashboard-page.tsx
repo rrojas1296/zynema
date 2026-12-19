@@ -116,7 +116,7 @@ export function DashboardPage() {
             </h2>
             <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
               {catalogMetrics.map(([key, Icon, path]) => (
-                <div key={key} className="bg-secondary p-5 lg:p-6">
+                <div key={key} className="surface-panel bg-card p-5 lg:p-6">
                   <dt className="text-sm text-muted-foreground">
                     <Link
                       to={path}

@@ -4,6 +4,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
 import { AudioLines, Play, X } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
+import { GradientPanel } from "@/components/ui/gradient-surface";
+import { palettes } from "@/constants/design-tokens";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import { EpisodeThumbnail } from "@/features/shows/components/episode-thumbnail";
@@ -55,35 +57,26 @@ export const PlayerEpisodeDialog = memo(function PlayerEpisodeDialog({
             docked ? "items-end justify-center" : "items-center justify-end",
           )}
         >
-          <View
+          <GradientPanel
             accessibilityViewIsModal
             onAccessibilityEscape={onClose}
-            className={cn(
-              "w-full gap-3 rounded-2xl border border-[#38333d] bg-[#161419] p-3",
-              docked ? "h-full max-w-[480px]" : "h-5/6 max-w-xl",
-            )}
+            className={cn("w-full gap-3 p-3", docked ? "h-full max-w-[480px]" : "h-5/6 max-w-xl")}
           >
             <View className="flex-row items-center gap-3">
               <View className="min-w-0 flex-1 gap-1">
                 <Text
                   nativeID={headingId}
                   accessibilityRole="header"
-                  className="text-2xl font-bold text-white"
+                  className="text-2xl font-bold"
                 >
                   {t("episodes")}
                 </Text>
-                <Text numberOfLines={2} className="text-sm text-[#b8b2be]">
+                <Text numberOfLines={2} className="text-sm text-muted-foreground">
                   {title}
                 </Text>
               </View>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full bg-[#252228]"
-                accessibilityLabel={t("close")}
-                onPress={onClose}
-              >
-                <X size={22} color="white" aria-hidden />
+              <Button variant="ghost" size="icon" accessibilityLabel={t("close")} onPress={onClose}>
+                <X size={22} color={palettes.dark.foreground} aria-hidden />
               </Button>
             </View>
             <SeasonPicker
@@ -117,9 +110,7 @@ export const PlayerEpisodeDialog = memo(function PlayerEpisodeDialog({
                         onPress={() => onEpisode(item)}
                         className={cn(
                           "mb-2 min-h-12 flex-row items-center gap-3 rounded-xl border p-2 active:opacity-75",
-                          current
-                            ? "border-[#af75ff] bg-[#2c1c41]"
-                            : "border-[#38333d] bg-[#201d24]",
+                          current ? "border-emphasis bg-secondary" : "border-border bg-transparent",
                         )}
                       >
                         <EpisodeThumbnail
@@ -129,20 +120,20 @@ export const PlayerEpisodeDialog = memo(function PlayerEpisodeDialog({
                           inPlayer
                         />
                         <View className="min-w-0 flex-1 gap-0.5">
-                          <Text className="text-xs font-semibold tabular-nums text-[#b8b2be]">
+                          <Text className="text-xs font-semibold tabular-nums text-muted-foreground">
                             {number}
                           </Text>
-                          <Text className="text-sm font-semibold text-white">{name}</Text>
+                          <Text className="text-sm font-semibold">{name}</Text>
                           {current ? (
-                            <Text className="text-xs font-medium text-[#dabdff]">
+                            <Text className="text-xs font-medium text-emphasis">
                               {t("nowPlaying")}
                             </Text>
                           ) : null}
                         </View>
                         {current ? (
-                          <AudioLines size={18} color="#dabdff" aria-hidden />
+                          <AudioLines size={18} color={palettes.dark.emphasis} aria-hidden />
                         ) : (
-                          <Play size={18} color="white" aria-hidden />
+                          <Play size={18} color={palettes.dark.foreground} aria-hidden />
                         )}
                       </Pressable>
                     );
@@ -150,9 +141,11 @@ export const PlayerEpisodeDialog = memo(function PlayerEpisodeDialog({
                 />
               </View>
             ) : (
-              <Text className="px-2 py-3 text-sm text-[#b8b2be]">{t("noSeasonEpisodes")}</Text>
+              <Text className="px-2 py-3 text-sm text-muted-foreground">
+                {t("noSeasonEpisodes")}
+              </Text>
             )}
-          </View>
+          </GradientPanel>
         </View>
       </SafeAreaView>
     </EpisodeDialogSurface>

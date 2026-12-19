@@ -20,6 +20,8 @@ import type { AuthenticatedRequest } from "../../auth/utils/session-account.js";
 import { AccountService } from "../services/account.service.js";
 import { preferenceSchema } from "../schemas/preferences.schema.js";
 
+const sessionsQuery = paginationSchema.extend({ deviceId: z.uuid().optional() });
+
 @ApiTags("account")
 @ApiBearerAuth()
 @UseGuards(AuthGuard)
@@ -44,10 +46,14 @@ export class AccountController {
     return this.account.devices(principal.account.id, parse(paginationSchema, query));
   }
 
-  @DocumentedQuery(paginationSchema)
+  @DocumentedQuery(sessionsQuery)
   @Get("sessions")
   sessions(@Req() { principal }: AuthenticatedRequest, @Query() query: unknown) {
-    return this.account.sessions(principal.account.id, parse(paginationSchema, query));
+    return this.account.sessions(
+      principal.account.id,
+      parse(sessionsQuery, query),
+      principal.sessionId,
+    );
   }
 
   @Delete("devices/:id")

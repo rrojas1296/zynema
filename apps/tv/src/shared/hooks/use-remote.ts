@@ -8,17 +8,18 @@ export function useRemote(onBack: () => boolean) {
       const target = event.composedPath()[0];
       if (!(target instanceof HTMLElement) || event.isComposing) return;
       const editing = target.matches(
-        'input:not([type="checkbox"],[type="radio"],[type="range"]), textarea, select, [contenteditable="true"]',
+        'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]',
       );
       if (
         event.key === "Enter" &&
-        target.matches('[data-focus]:is(input[type="checkbox"], input[type="radio"])')
+        target.matches('input[data-focus][type="checkbox"], input[data-focus][type="radio"]')
       ) {
         event.preventDefault();
         if (!event.repeat) target.click();
         return;
       }
-      const modal = target.closest<HTMLDialogElement>("dialog:modal");
+      // All open dialogs in the TV app are opened with showModal().
+      const modal = target.closest<HTMLDialogElement>("dialog[open]");
       const hardwareBack = event.key === "BrowserBack" || [10009, 461].includes(event.keyCode);
       if (modal && event.key === "Escape") return; // Native dialog dismisses and restores focus.
       if (hardwareBack || (!editing && event.key === "Escape")) {
@@ -40,7 +41,7 @@ export function useRemote(onBack: () => boolean) {
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(direction)) return;
       if (
         target.matches("select") ||
-        ((editing || target.matches('input:is([type="radio"],[type="range"])')) &&
+        ((editing || target.matches('input[type="radio"],input[type="range"]')) &&
           /Left|Right/.test(direction))
       )
         return;

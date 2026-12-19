@@ -48,15 +48,13 @@ export function CatalogPosterCard({ media, fontScale }: { media: MediaCard; font
               </View>
             ) : null}
           </View>
-          <View className="gap-0.5 px-0.5">
-            <Text
-              numberOfLines={2}
-              className="text-sm font-semibold leading-5"
-              style={{ minHeight: 40 * fontScale }}
-            >
+          <View className="gap-0.5 px-0.5" style={{ minHeight: 56 * fontScale + 2 }}>
+            <Text numberOfLines={2} className="text-sm font-semibold leading-5">
               {media.title}
             </Text>
-            {metadata ? <Text className="text-xs text-muted-foreground">{metadata}</Text> : null}
+            {metadata ? (
+              <Text className="text-xs leading-4 text-muted-foreground">{metadata}</Text>
+            ) : null}
           </View>
         </Pressable>
       </Link>
