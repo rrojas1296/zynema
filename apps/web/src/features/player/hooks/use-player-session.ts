@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { isAxiosError } from "axios";
+import type { HttpResponse } from "@/types/http.types";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useEndPlayback,
@@ -16,6 +18,8 @@ interface ActiveSource extends PlaybackSource {
   autoPlay: boolean;
 }
 
+type RefreshResult = "replaced" | "kept" | "failed" | "cancelled";
+
 export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>) {
   const { mutateAsync: authorize, error, isPending } = useFetchPlayback();
   const { mutateAsync: update } = useSaveWatchProgress();
@@ -25,11 +29,22 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   const active = useRef<ActiveSource | null>(null);
   const switching = useRef(false);
   const mounted = useRef(false);
+  const refreshing = useRef<Promise<RefreshResult> | null>(null);
+  const generation = useRef(0);
+  const pendingPosition = useRef<number | null>(null);
+  const leaseTouched = useRef(0);
+  const position = useRef(0);
+  const wantsToPlay = useRef(false);
+  const recoveryBlocked = useRef(false);
+  const recoveryFailures = useRef(0);
+  const needsSource = useRef(false);
   const [source, setSource] = useState<ActiveSource | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
 
   function setActive(value: ActiveSource | null) {
     active.current = value;
+    pendingPosition.current = value?.position ?? null;
+    if (value) position.current = value.position;
     setSource(value);
   }
 
@@ -43,7 +58,9 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
       !Number.isFinite(current.currentTime)
     )
       return;
-    await update({ sessionId: session.sessionId, position: current.currentTime, completed }).catch(
+    const savedPosition =
+      pendingPosition.current ?? (current.error ? position.current : current.currentTime);
+    await update({ sessionId: session.sessionId, position: savedPosition, completed }).catch(
       () => undefined,
     );
   }
@@ -56,28 +73,40 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   async function start(target: PlaybackTarget, fileId: string, preserve = false) {
     if (switching.current) return false;
     switching.current = true;
+    const operation = ++generation.current;
     setFailure(null);
-    const previous = active.current;
-    const position = video.current?.currentTime;
-    const autoPlay = !preserve || !video.current?.paused;
+    recoveryBlocked.current = false;
+    recoveryFailures.current = 0;
+    needsSource.current = false;
     try {
+      await refreshing.current;
+      if (!mounted.current || generation.current !== operation) return false;
+      const previous = active.current;
+      const resumePosition =
+        pendingPosition.current ??
+        (video.current?.error ? position.current : video.current?.currentTime);
+      const autoPlay = !preserve || !video.current?.paused;
       if (previous) await save(false, true);
+      if (!mounted.current || generation.current !== operation) return false;
       const { data } = await authorize({ ...target, fileId, previousId: previous?.sessionId });
-      if (!mounted.current) {
+      if (!mounted.current || generation.current !== operation) {
         await finish(data.sessionId).catch(() => undefined);
         return false;
       }
+      leaseTouched.current = Date.now();
+      position.current = preserve && resumePosition !== undefined ? resumePosition : data.position;
+      wantsToPlay.current = autoPlay;
       setActive({
         ...data,
         target,
         fileId,
         autoPlay,
-        position: preserve && position !== undefined ? position : data.position,
+        position: preserve && resumePosition !== undefined ? resumePosition : data.position,
         expiresAt: Date.now() + data.expiresIn * 1000,
       });
       return true;
     } catch (reason) {
-      if (mounted.current) setFailure(reason);
+      if (mounted.current && generation.current === operation) setFailure(reason);
       return false;
     } finally {
       switching.current = false;
@@ -85,52 +114,152 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   }
 
   async function stop() {
+    generation.current++;
     const entry = active.current;
     if (!entry) return;
-    await save();
-    active.current = null;
+    const saved = save();
+    setActive(null);
+    await saved;
     await finish(entry.sessionId).catch(() => undefined);
     invalidate();
   }
 
-  const tick = useEffectEvent(async () => {
-    const entry = active.current;
-    if (!entry || switching.current) return;
-    const element = video.current;
-    // Renew on paused long-lived sources at play/seek if needed; avoid reloading an actively buffered video here.
-    try {
-      await heartbeat({ sessionId: entry.sessionId, renew: false });
-    } catch (reason) {
-      if (active.current === entry && mounted.current) setFailure(reason);
-      return;
+  // Heartbeats and user actions share one request, including at most one reauthorization.
+  async function refresh(renewSource: boolean): Promise<RefreshResult> {
+    if (renewSource) needsSource.current = true;
+    if (refreshing.current) {
+      const previous = active.current;
+      const result = await refreshing.current;
+      // A non-renewing heartbeat may finish while a failed range read needs a new URL.
+      if (result === "kept" && renewSource && previous && active.current === previous)
+        return refresh(true);
+      return result;
     }
-    if (!element?.paused && active.current === entry) await save();
+    const entry = active.current;
+    const element = video.current;
+    if (!entry || !element || switching.current) return "cancelled";
+    const isCurrent = () => mounted.current && active.current === entry && !switching.current;
+    const request = (async (): Promise<RefreshResult> => {
+      try {
+        let replacement: PlaybackSource | undefined;
+        let source;
+        try {
+          const result = await heartbeat({ sessionId: entry.sessionId, renew: renewSource });
+          source = result.data;
+        } catch (reason) {
+          const code = isAxiosError<HttpResponse<null>>(reason)
+            ? reason.response?.data?.message
+            : reason instanceof Error
+              ? reason.message
+              : undefined;
+          if (code !== "PLAYBACK_EXPIRED" || !isCurrent()) throw reason;
+          needsSource.current = true;
+          const result = await authorize({
+            ...entry.target,
+            fileId: entry.fileId,
+            previousId: entry.sessionId,
+          });
+          replacement = result.data;
+          if (!isCurrent()) {
+            await finish(replacement.sessionId).catch(() => undefined);
+            return "cancelled";
+          }
+          source = replacement;
+        }
+        if (!isCurrent()) return "cancelled";
+        if (renewSource && !source) throw new Error("INVALID_PLAYBACK_SOURCE");
+        leaseTouched.current = Date.now();
+        if (source || !needsSource.current) {
+          recoveryBlocked.current = false;
+          recoveryFailures.current = 0;
+          setFailure(null);
+        }
+        if (source) {
+          needsSource.current = false;
+          const resumePosition =
+            pendingPosition.current ?? (element.error ? position.current : element.currentTime);
+          setActive({
+            ...entry,
+            ...source,
+            sessionId: replacement?.sessionId ?? entry.sessionId,
+            position: Number.isFinite(resumePosition) ? resumePosition : position.current,
+            autoPlay: wantsToPlay.current && !element.ended && !document.hidden,
+            expiresAt: Date.now() + source.expiresIn * 1000,
+          });
+        }
+        return source ? "replaced" : "kept";
+      } catch (reason) {
+        if (isCurrent()) {
+          const status = isAxiosError(reason) ? reason.response?.status : undefined;
+          const code = isAxiosError<HttpResponse<null>>(reason)
+            ? reason.response?.data?.message
+            : reason instanceof Error
+              ? reason.message
+              : undefined;
+          recoveryFailures.current++;
+          const terminal =
+            (status !== undefined &&
+              status >= 400 &&
+              status < 500 &&
+              status !== 408 &&
+              status !== 429) ||
+            [
+              "STREAM_LIMIT",
+              "FORBIDDEN",
+              "UNAUTHORIZED",
+              "NOT_FOUND",
+              "INVALID_PLAYBACK_SOURCE",
+            ].includes(code ?? "");
+          recoveryBlocked.current = terminal || recoveryFailures.current >= 3;
+          setFailure(reason);
+        }
+        return "failed";
+      }
+    })();
+    refreshing.current = request;
+    try {
+      return await request;
+    } finally {
+      if (refreshing.current === request) refreshing.current = null;
+    }
+  }
+
+  const tick = useEffectEvent(async () => {
+    if (!active.current || switching.current || recoveryBlocked.current || document.hidden) return;
+    // A healthy stream is never reloaded just because its URL expires.
+    await refresh(needsSource.current);
+    if (!video.current?.paused) await save();
   });
 
   async function renew(force = false) {
     const entry = active.current;
-    const element = video.current;
-    if (!entry || !element || switching.current || (!force && entry.expiresAt > Date.now() + 5_000))
-      return;
-    switching.current = true;
-    try {
-      const { data } = await heartbeat({ sessionId: entry.sessionId, renew: true });
-      if (data && mounted.current && active.current === entry)
-        setActive({
-          ...entry,
-          ...data,
-          position: element.currentTime || entry.position,
-          autoPlay: true,
-          expiresAt: Date.now() + data.expiresIn * 1000,
-        });
-    } catch (reason) {
-      if (mounted.current) setFailure(reason);
-    } finally {
-      switching.current = false;
-    }
+    if (!entry || switching.current) return "cancelled" as const;
+    if (
+      !force &&
+      !needsSource.current &&
+      entry.expiresAt > Date.now() + 45_000 &&
+      Date.now() - leaseTouched.current < 55_000
+    )
+      return "kept" as const;
+    recoveryBlocked.current = false;
+    recoveryFailures.current = 0;
+    return refresh(true);
+  }
+
+  async function recover() {
+    const entry = active.current;
+    if (
+      !entry ||
+      (!needsSource.current &&
+        entry.expiresAt > Date.now() + 45_000 &&
+        Date.now() - leaseTouched.current < 55_000)
+    )
+      return "not-needed" as const;
+    return renew(true);
   }
 
   const endOnUnmount = useEffectEvent((position: number | undefined) => {
+    generation.current++;
     const entry = active.current;
     if (entry) {
       active.current = null;
@@ -148,17 +277,37 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   useEffect(() => {
     mounted.current = true;
     const element = video.current;
-    let position = element?.currentTime;
     const monitor = () => {
-      position = element?.currentTime;
+      if (
+        element &&
+        pendingPosition.current === null &&
+        !element.error &&
+        Number.isFinite(element.currentTime)
+      )
+        position.current = element.currentTime;
+    };
+    const playing = () => {
+      wantsToPlay.current = true;
+    };
+    const paused = () => {
+      if (!element?.error) wantsToPlay.current = false;
+    };
+    const foreground = () => {
+      if (!document.hidden) void tick();
     };
     element?.addEventListener("timeupdate", monitor);
+    element?.addEventListener("play", playing);
+    element?.addEventListener("pause", paused);
+    document.addEventListener("visibilitychange", foreground);
     const timer = window.setInterval(() => void tick(), 20_000);
     return () => {
       mounted.current = false;
       element?.removeEventListener("timeupdate", monitor);
+      element?.removeEventListener("play", playing);
+      element?.removeEventListener("pause", paused);
+      document.removeEventListener("visibilitychange", foreground);
       window.clearInterval(timer);
-      endOnUnmount(position);
+      endOnUnmount(position.current);
     };
   }, [video]);
 
@@ -170,6 +319,10 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
     save,
     stop,
     renew,
+    recover,
+    ready() {
+      pendingPosition.current = null;
+    },
     error: failure ?? error,
     isPending,
   };

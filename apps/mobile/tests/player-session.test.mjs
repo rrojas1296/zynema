@@ -143,8 +143,14 @@ test("an expired range read during a heartbeat is recovered after that heartbeat
   assert.equal(player.playing, true);
 });
 
-test("returning after lease expiry reauthorizes once and preserves the paused position", async (t) => {
+test("returning after lease expiry reauthorizes even with hours left on the URL and preserves pause", async (t) => {
   const { session, api, player, moveTo, state } = setup(t);
+  api.authorize.mock.mockImplementationOnce(async () => ({
+    sessionId: "first",
+    url: "/stream/first",
+    expiresIn: 14_400,
+    position: 5,
+  }));
   await session.start(target, version);
   moveTo(141);
   session.setBackground(true);
@@ -155,7 +161,7 @@ test("returning after lease expiry reauthorizes once and preserves the paused po
   api.authorize.mock.mockImplementationOnce(async () => ({
     sessionId: "second",
     url: "/stream/second",
-    expiresIn: 300,
+    expiresIn: 14_400,
     position: 100,
   }));
   session.setBackground(false);

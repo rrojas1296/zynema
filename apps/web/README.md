@@ -1,4 +1,14 @@
-# React + TypeScript + Vite
+# Zynema Web
+
+## Reproducción y recuperación
+
+La [política compartida de reproducción](../../docs/playback.md) documenta los enlaces de duración adaptativa (doble de la duración del archivo, entre 2 y 10 horas), el lease de 75 segundos y las diferencias entre web, mobile y TV.
+
+La web mantiene un stream sano sin recargarlo por tiempo. Renueva al reanudar/buscar cuando hace falta y puede reautorizar una sesión vencida preservando posición y play/pausa, incluso al volver de una pestaña suspendida.
+
+Pruebas de lógica desde la raíz: `node --test apps/web/tests/player-session.test.mjs` (Node 24; arnés de hooks, sin navegador real).
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

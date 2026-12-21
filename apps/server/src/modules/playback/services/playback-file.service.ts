@@ -6,6 +6,7 @@ import { ENVIRONMENT } from "../../../config/environment.js";
 import type { Environment } from "../../../config/environment.js";
 import { LocalStorageProvider } from "../../storage/providers/local-storage.provider.js";
 import { StorageService } from "../../storage/services/storage.service.js";
+import { sourceLifetime } from "../utils/source-lifetime.js";
 
 interface FileLocation {
   id: string;
@@ -13,6 +14,7 @@ interface FileLocation {
   key: string;
   size: bigint;
   mimeType: string;
+  inspection: unknown;
 }
 const audience = "zynema:local-stream:v1";
 const streamClaims = z.object({ sub: z.uuid(), file: z.uuid() });
@@ -29,6 +31,7 @@ export class PlaybackFileService {
   }
 
   createSource(file: FileLocation, playbackId: string) {
+    const expiresIn = sourceLifetime(file.inspection);
     return this.storage.operateSaved(file.storageId, async (provider) => {
       if (provider instanceof LocalStorageProvider) {
         const path = await provider.existingPath(file.key);
@@ -38,14 +41,14 @@ export class PlaybackFileService {
           .setProtectedHeader({ alg: "HS256" })
           .setSubject(playbackId)
           .setAudience(audience)
-          .setExpirationTime("5m")
+          .setExpirationTime(Math.floor(Date.now() / 1000) + expiresIn)
           .sign(this.secret);
-        return { url: `/api/streaming/local?ticket=${encodeURIComponent(ticket)}`, expiresIn: 300 };
+        return { url: `/api/streaming/local?ticket=${encodeURIComponent(ticket)}`, expiresIn };
       }
       const stat = await provider.stat(file.key);
       if (!stat.ContentLength || BigInt(stat.ContentLength) !== file.size)
         throw new ConflictException("FILE_CHANGED");
-      return { url: await provider.playbackUrl(file.key, 300), expiresIn: 300 };
+      return { url: await provider.playbackUrl(file.key, expiresIn), expiresIn };
     });
   }
 

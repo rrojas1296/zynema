@@ -172,6 +172,7 @@ export function WatchPage() {
               session.source.position,
               Math.max(0, element.duration - 0.1),
             );
+          session.ready();
           const tracks = Array.from(element.textTracks);
           const subtitles = tracks.filter(
             (track) => track.kind === "subtitles" || track.kind === "captions",
@@ -199,9 +200,10 @@ export function WatchPage() {
         onStalled={() => setBuffering(true)}
         onError={() => {
           setBuffering(false);
-          if (session.source && session.source.expiresAt <= Date.now() + 5_000)
-            void session.renew(true);
-          else if (session.source) setBrowserError(new Error("INCOMPATIBLE_VIDEO"));
+          if (session.source)
+            void session.recover().then((result) => {
+              if (result === "not-needed") setBrowserError(new Error("INCOMPATIBLE_VIDEO"));
+            });
         }}
         onEnded={() => {
           setBuffering(false);

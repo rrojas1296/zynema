@@ -26,6 +26,14 @@ Flechas y Enter simulan el mando; Escape equivale a Atrás fuera de los campos d
 
 El MVP incluye discovery, login como dispositivo `TV`, cambio obligatorio de contraseña, perfiles, Inicio, catálogo de películas y series, búsqueda, temporadas, favoritos y reproductor HTML5 con reanudación, seek, progreso sincronizado y renovación de URL. En **Configuración** se sincronizan con la cuenta el idioma de la interfaz y de los metadatos, el audio, los subtítulos y la reproducción automática del siguiente episodio (con cuenta atrás cancelable). El audio y los subtítulos se aplican si hay pistas compatibles disponibles en el reproductor del televisor. El reproductor de TV prefiere la versión 720p cuando está disponible y es compatible; si no, usa una alternativa del servidor. No cambia la preferencia de calidad de la cuenta. También se puede cambiar de perfil o servidor, cerrar sesión y consultar el servidor y la plataforma. La dirección del último servidor y el ID de instalación se guardan localmente.
 
+### Enlaces de reproducción y suspensión
+
+La [política compartida](../../docs/playback.md) aplica a Samsung y LG: el servidor emite enlaces por el doble de la duración inspeccionada, con mínimo de 2 horas y máximo de 10. TV consume `expiresIn` y no cambia un stream sano por rutina. El lease sigue siendo de 75 segundos, con heartbeat cada 20 segundos.
+
+Al ocultarse, el reproductor pausa y guarda progreso. Al reanudar o buscar, comprueba también el tiempo desde el último heartbeat: si la sesión venció, intenta reautorizar una vez, conservando posición y pausa. La recuperación tras suspensión depende de esa interacción, no de una reautorización inmediata al volver a primer plano.
+
+Pruebas unitarias sin navegador: `node --test apps/tv/tests/playback-session.test.mjs` desde la raíz, con Node 24. Cubren stream sano tras caducar, sesión vencida con URL de larga duración y seek pausado. No sustituyen pruebas en hardware.
+
 ### Sesión recordada
 
 Al iniciar sesión, **Mantener sesión en este televisor** permite que Zynema restaure la cuenta al recargar o reabrir la app. Se guarda únicamente el token rotativo de renovación, cifrado con AES-GCM en IndexedDB; ni la contraseña ni el token de acceso se persisten. Antes de restaurar se valida que el servidor conserva la misma URL e identidad. Volverás al selector de perfiles sin escribir las credenciales otra vez.

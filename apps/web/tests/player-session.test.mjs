@@ -1,0 +1,356 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { registerHooks, stripTypeScriptTypes } from "node:module";
+import { test } from "node:test";
+
+// Exercise the real hook logic with deterministic hook slots, media events and network calls.
+// This does not emulate React scheduling or a browser decoder.
+const moduleUrl = new URL("../src/features/player/hooks/use-player-session.ts", import.meta.url);
+const names = [
+  "useEffect",
+  "useEffectEvent",
+  "useRef",
+  "useState",
+  "isAxiosError",
+  "useQueryClient",
+  "useEndPlayback",
+  "useFetchPlayback",
+  "usePlaybackHeartbeat",
+  "useSaveWatchProgress",
+  "useConnectionStore",
+];
+const loader = registerHooks({
+  load(url, context, nextLoad) {
+    if (url !== moduleUrl.href) return nextLoad(url, context);
+    const outputText = stripTypeScriptTypes(readFileSync(moduleUrl, "utf8"));
+    return {
+      format: "module",
+      shortCircuit: true,
+      source:
+        `const { ${names.join(", ")} } = globalThis.__webPlayerHooks;\n` +
+        outputText.replace(/^import[\s\S]*?from ["'][^"']+["'];\n/gm, ""),
+    };
+  },
+});
+let harness;
+globalThis.__webPlayerHooks = Object.fromEntries(
+  names.map((name) => [name, (...args) => harness[name](...args)]),
+);
+const { usePlayerSession } = await import(moduleUrl.href);
+loader.deregister();
+
+const target = { kind: "movie", id: "movie", profileId: "profile" };
+const expired = { isAxiosError: true, response: { data: { message: "PLAYBACK_EXPIRED" } } };
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+
+function setup(t, expiresIn = 14400) {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const slots = [];
+  const effects = [];
+  const listeners = new Map();
+  const visibility = new Map();
+  let index = 0;
+  let interval;
+  let initial = true;
+  const video = {
+    currentTime: 0,
+    paused: false,
+    ended: false,
+    error: null,
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    removeEventListener: (name) => listeners.delete(name),
+  };
+  const source = { sessionId: "first", url: "/first", expiresIn, position: 12 };
+  const api = {
+    authorize: t.mock.fn(async () => ({ data: source })),
+    heartbeat: t.mock.fn(async ({ renew }) => ({
+      data: renew ? { url: "/renewed", expiresIn } : null,
+    })),
+    save: t.mock.fn(async () => {}),
+    end: t.mock.fn(async () => {}),
+  };
+  globalThis.document = {
+    hidden: false,
+    addEventListener: (name, fn) => visibility.set(name, fn),
+    removeEventListener: (name) => visibility.delete(name),
+  };
+  globalThis.window = {
+    setInterval: (fn) => {
+      interval = fn;
+      return 1;
+    },
+    clearInterval() {},
+  };
+  harness = {
+    useRef(value) {
+      const slot = index++;
+      return (slots[slot] ??= { current: value });
+    },
+    useState(value) {
+      const slot = index++;
+      if (!(slot in slots)) slots[slot] = value;
+      return [
+        slots[slot],
+        (next) => {
+          slots[slot] = next;
+        },
+      ];
+    },
+    useEffect(fn) {
+      if (initial) effects.push(fn);
+    },
+    useEffectEvent: (fn) => fn,
+    isAxiosError: (error) => error?.isAxiosError === true,
+    useQueryClient: () => ({ invalidateQueries() {} }),
+    useEndPlayback: () => ({ mutateAsync: api.end }),
+    useFetchPlayback: () => ({ mutateAsync: api.authorize }),
+    usePlaybackHeartbeat: () => ({ mutateAsync: api.heartbeat }),
+    useSaveWatchProgress: () => ({ mutateAsync: api.save }),
+    useConnectionStore: (select) => select({ url: "https://zynema.example" }),
+  };
+  const ref = { current: video };
+  const render = function useTestRender() {
+    index = 0;
+    const state = usePlayerSession(ref);
+    initial = false;
+    return state;
+  };
+  let state = render();
+  const cleanups = effects.map((effect) => effect());
+  let mounted = true;
+  const unmount = () => {
+    if (mounted) {
+      mounted = false;
+      cleanups.forEach((fn) => fn());
+    }
+  };
+  t.after(unmount);
+  return {
+    api,
+    video,
+    render,
+    unmount,
+    start: async () => {
+      await state.start(target, "file");
+      state = render();
+      video.currentTime = state.source.position;
+      state.ready();
+      return state;
+    },
+    move(position) {
+      video.currentTime = position;
+      listeners.get("timeupdate")?.();
+    },
+    tick: async () => {
+      interval();
+      await flush();
+    },
+    foreground: async () => {
+      visibility.get("visibilitychange")();
+      await flush();
+    },
+    emit: (event) => listeners.get(event)?.(),
+  };
+}
+
+test("healthy playback is not reloaded when its URL expires", async (t) => {
+  const h = setup(t, 300);
+  await h.start();
+  t.mock.timers.setTime(302000);
+  await h.tick();
+  assert.deepEqual(h.api.heartbeat.mock.calls[0].arguments[0], {
+    sessionId: "first",
+    renew: false,
+  });
+  assert.equal(h.render().source.url, "/first");
+});
+
+test("foreground replaces an expired lease even with hours left on the URL, preserving pause and position", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.move(145);
+  h.video.paused = true;
+  h.emit("pause");
+  t.mock.timers.setTime(100000);
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    throw expired;
+  });
+  h.api.authorize.mock.mockImplementation(async () => ({
+    data: { sessionId: "second", url: "/second", expiresIn: 14400, position: 10 },
+  }));
+  await h.foreground();
+  const state = h.render();
+  assert.equal(state.source.sessionId, "second");
+  assert.equal(state.source.position, 145);
+  assert.equal(state.source.autoPlay, false);
+  assert.equal(h.api.authorize.mock.callCount(), 2);
+  assert.equal(h.api.authorize.mock.calls[1].arguments[0].previousId, "first");
+});
+
+test("seek to zero is preserved when renewing, including while paused", async (t) => {
+  const h = setup(t, 300);
+  const state = await h.start();
+  h.video.paused = true;
+  h.emit("pause");
+  h.move(0);
+  t.mock.timers.setTime(260000);
+  await state.renew();
+  assert.equal(h.render().source.position, 0);
+  assert.equal(h.render().source.autoPlay, false);
+});
+
+test("media error recovers the last valid position after native time reset", async (t) => {
+  const h = setup(t, 300);
+  const state = await h.start();
+  h.move(250);
+  h.video.error = { code: 2 };
+  h.video.currentTime = 0;
+  h.emit("timeupdate");
+  t.mock.timers.setTime(302000);
+  assert.equal(await state.recover(), "replaced");
+  assert.equal(h.render().source.position, 250);
+  await h.render().save();
+  assert.equal(h.api.save.mock.calls.at(-1).arguments[0].position, 250);
+});
+
+test("concurrent renewal shares a heartbeat and failed reauthorization does not loop", async (t) => {
+  const h = setup(t, 300);
+  const state = await h.start();
+  const pending = deferred();
+  h.api.heartbeat.mock.mockImplementation(() => pending.promise);
+  h.api.authorize.mock.mockImplementation(async () => {
+    throw new Error("STREAM_LIMIT");
+  });
+  t.mock.timers.setTime(302000);
+  const first = state.renew(true);
+  const second = state.renew(true);
+  pending.resolve(Promise.reject(expired));
+  await Promise.all([first, second]);
+  assert.equal(h.api.heartbeat.mock.callCount(), 1);
+  assert.equal(h.api.authorize.mock.callCount(), 2);
+  assert.equal(h.render().error.message, "STREAM_LIMIT");
+  await h.tick();
+  assert.equal(h.api.heartbeat.mock.callCount(), 1);
+});
+
+test("late replacement after stop is ended, never installed", async (t) => {
+  const h = setup(t);
+  const state = await h.start();
+  const pending = deferred();
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    throw expired;
+  });
+  h.api.authorize.mock.mockImplementation(() => pending.promise);
+  const recovery = state.renew(true);
+  await flush();
+  await state.stop();
+  pending.resolve({ data: { sessionId: "late", url: "/late", expiresIn: 14400, position: 0 } });
+  await recovery;
+  assert.equal(h.render().source, null);
+  assert.ok(h.api.end.mock.calls.some((call) => call.arguments[0] === "late"));
+});
+
+test("stop cancels a start waiting for an in-flight heartbeat", async (t) => {
+  const h = setup(t);
+  const state = await h.start();
+  const pending = deferred();
+  h.api.heartbeat.mock.mockImplementation(() => pending.promise);
+  const heartbeat = state.renew(true);
+  const switching = state.start({ ...target, id: "next" }, "next-file");
+  await state.stop();
+  pending.resolve({ data: null });
+  await heartbeat;
+  assert.equal(await switching, false);
+  assert.equal(h.render().source, null);
+  assert.equal(h.api.authorize.mock.callCount(), 1);
+});
+
+test("transient heartbeat failure can recover on the next heartbeat", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.api.heartbeat.mock.mockImplementationOnce(async () => {
+    throw new Error("NETWORK");
+  });
+  await h.tick();
+  assert.equal(h.render().error.message, "NETWORK");
+  await h.tick();
+  assert.equal(h.api.heartbeat.mock.callCount(), 2);
+  assert.equal(h.render().error, undefined);
+});
+
+test("recover reports a failed renewal rather than a replaced source", async (t) => {
+  const h = setup(t, 300);
+  const state = await h.start();
+  t.mock.timers.setTime(302000);
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    throw new Error("NETWORK");
+  });
+  assert.equal(await state.recover(), "failed");
+  assert.equal(h.render().source.url, "/first");
+});
+
+test("a media renewal requested during an ordinary heartbeat runs after it", async (t) => {
+  const h = setup(t, 300);
+  const state = await h.start();
+  const pending = deferred();
+  h.api.heartbeat.mock.mockImplementationOnce(() => pending.promise);
+  t.mock.timers.setTime(302000);
+  const ticking = h.tick();
+  const recovery = state.recover();
+  pending.resolve({ data: null });
+  await ticking;
+  assert.equal(await recovery, "replaced");
+  assert.equal(h.api.heartbeat.mock.callCount(), 2);
+  assert.equal(h.api.heartbeat.mock.calls[1].arguments[0].renew, true);
+});
+
+test("a failed media renewal is retried as a source renewal, not just a heartbeat", async (t) => {
+  const h = setup(t, 300);
+  const state = await h.start();
+  h.move(250);
+  h.video.error = { code: 2 };
+  h.video.currentTime = 0;
+  t.mock.timers.setTime(302000);
+  h.api.heartbeat.mock.mockImplementationOnce(async () => {
+    throw new Error("NETWORK");
+  });
+  assert.equal(await state.recover(), "failed");
+  await h.tick();
+  assert.equal(h.api.heartbeat.mock.calls[1].arguments[0].renew, true);
+  assert.equal(h.render().source.url, "/renewed");
+  assert.equal(h.render().source.position, 250);
+});
+
+test("temporary reauthorization failure can retry on the next interval", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    throw expired;
+  });
+  h.api.authorize.mock.mockImplementationOnce(async () => {
+    throw new Error("NETWORK");
+  });
+  await h.tick();
+  assert.equal(h.render().error.message, "NETWORK");
+  await h.tick();
+  assert.equal(h.api.authorize.mock.callCount(), 3);
+  assert.equal(h.render().error, undefined);
+});
+
+test("transient recovery retries are bounded to three failed intervals", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    throw new Error("NETWORK");
+  });
+  for (let i = 0; i < 5; i++) await h.tick();
+  assert.equal(h.api.heartbeat.mock.callCount(), 3);
+  assert.equal(h.render().error.message, "NETWORK");
+});

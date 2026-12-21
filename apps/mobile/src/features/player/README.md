@@ -35,10 +35,14 @@ no relee una posición atrasada de la respuesta de autorización.
 
 ### Streaming y expiración
 
+Política vigente para todas las versiones: [reproducción, enlaces y sesiones](../../../../../docs/playback.md).
+
 - Local: URL relativa `/api/streaming/local?ticket=...`, JWT firmado para archivo + sesión,
-  audiencia propia y caducidad de 300 s. Cada GET/HEAD valida ticket, sesión viva y archivo.
+  audiencia propia y validez del doble de la duración inspeccionada, entre 2 y 10 horas.
+  Si la duración no es válida se usan 2 horas. Cada GET/HEAD valida ticket, sesión viva y archivo.
   Responde `Accept-Ranges: bytes`, 206/416, Content-Type y `private, no-store`.
-- S3/externo: URL directa presignada de 300 s, tras comprobar el tamaño del archivo.
+- S3/externo: URL directa presignada con la misma validez adaptativa, tras comprobar el tamaño del archivo.
+  El cliente respeta `expiresIn`; no asume una duración fija. Credenciales temporales o permisos del proveedor pueden acortar su validez efectiva.
   No se envían Authorization, cookies de la API, accessToken ni refreshToken a esa URL.
   Las credenciales propias de la firma de la URL sí forman parte del contrato de streaming.
   Revocar una sesión no revoca instantáneamente una URL S3 ya emitida: su caducidad es del backend.

@@ -25,6 +25,12 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Política de reproducción
+
+La [documentación compartida de reproducción](../../docs/playback.md) describe la validez adaptativa de enlaces local/S3 (doble de la duración inspeccionada, entre 2 y 10 horas), el lease de 75 segundos y la recuperación en web, mobile y TV.
+
+Pruebas específicas desde la raíz: `pnpm --filter server test:playback`.
+
 ## Project setup
 
 ```bash
