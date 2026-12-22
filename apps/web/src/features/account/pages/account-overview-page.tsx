@@ -38,7 +38,7 @@ export function AccountOverviewPage() {
           <li key={path}>
             <Link
               to={path}
-              className="group -mx-3 flex items-center gap-3 rounded-md px-3 py-4 outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              className="group -mx-3 flex items-center gap-3 rounded-md px-3 py-4 outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
               <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div className="min-w-0 flex-1">

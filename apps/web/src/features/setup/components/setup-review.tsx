@@ -73,7 +73,7 @@ export function SetupReview() {
           </section>
         ))}
       </div>
-      <p className="flex items-start gap-2 rounded-md bg-secondary p-3 text-sm leading-6 text-muted-foreground">
+      <p className="surface-panel flex items-start gap-2 rounded-md bg-card p-3 text-sm leading-6 text-muted-foreground">
         <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-success" />
         {t("setup.initialProfileHint")}
       </p>

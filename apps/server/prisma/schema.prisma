@@ -65,7 +65,6 @@ model User {
   passwordChangedAt  DateTime?
   maxProfiles        Int             @default(4)
   maxDevices         Int             @default(5)
-  maxStreams         Int             @default(2)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
   deleted            Boolean         @default(false)
@@ -93,18 +92,19 @@ model UserPreference {
 }
 
 model Profile {
-  id        String            @id @default(uuid()) @db.Uuid
-  userId    String            @db.Uuid
-  user      User              @relation(fields: [userId], references: [id])
-  name      String
-  avatar    String?
-  favorites Favorite[]
-  progress  WatchProgress[]
-  playback  PlaybackSession[]
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  deleted   Boolean           @default(false)
-  deletedAt DateTime?
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @db.Uuid
+  user           User              @relation(fields: [userId], references: [id])
+  name           String
+  avatar         String?
+  avatarGradient String[]          @default(["#312e81", "#6d28d9", "#a21caf"])
+  favorites      Favorite[]
+  progress       WatchProgress[]
+  playback       PlaybackSession[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deleted        Boolean           @default(false)
+  deletedAt      DateTime?
 
   @@index([userId, deleted])
 }

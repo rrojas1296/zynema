@@ -14,7 +14,6 @@ const settings = z.object({
     .optional(),
   maxProfiles: z.number().int().min(1).max(20),
   maxDevices: z.number().int().min(1).max(50),
-  maxStreams: z.number().int().min(1).max(20),
 });
 
 export const newUserSchema = settings.extend({

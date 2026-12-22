@@ -40,7 +40,12 @@ export function AccountProfilesPage() {
           {profiles.data.data.map((profile) => (
             <li key={profile.id} className="flex flex-wrap items-center justify-between gap-4 py-5">
               <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
-                <ProfileAvatar profileId={profile.id} name={profile.name} avatar={profile.avatar} />
+                <ProfileAvatar
+                  profileId={profile.id}
+                  name={profile.name}
+                  avatar={profile.avatar}
+                  avatarGradient={profile.avatarGradient}
+                />
                 <div className="min-w-0">
                   <p className="break-words text-sm font-medium">{profile.name}</p>
                   {profile.id === activeProfileId ? (

@@ -152,6 +152,7 @@ export function ProfileFormPage({ withinAccount = false }: { withinAccount?: boo
               profileId={id ?? "new-profile"}
               name={name}
               avatar={avatar}
+              avatarGradient={current?.avatarGradient}
               file={file}
               fileError={fileError}
               urlError={form.formState.errors.avatar ? t("errors.INVALID_URL") : undefined}

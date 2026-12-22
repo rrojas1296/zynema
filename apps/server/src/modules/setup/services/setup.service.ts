@@ -9,6 +9,7 @@ import {
   sessionExpiryMs,
   SessionTokensService,
 } from "../../auth/services/session-tokens.service.js";
+import { profileIdentity } from "../../profiles/utils/profile-identity.js";
 import { StorageService } from "../../storage/services/storage.service.js";
 import type { setupSchema } from "../schemas/setup.schemas.js";
 
@@ -41,7 +42,7 @@ export class SetupService {
           role: "ROOT",
           passwordChangedAt: new Date(),
           preferences: { create: {} },
-          profiles: { create: { name: admin.name } },
+          profiles: { create: profileIdentity({ name: admin.name }) },
         },
         select: accountSelect,
       });

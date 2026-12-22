@@ -2,6 +2,7 @@ import { Link } from "expo-router";
 import { Check, Play } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { GradientPanel, SurfaceGradient } from "@/components/ui/gradient-surface";
 import { useTheme } from "@/hooks/use-theme";
 import { useCatalogTranslation } from "@/features/catalog/i18n";
 import type { Episode, Progress } from "@/features/catalog/types/catalog.types";
@@ -32,7 +33,7 @@ export function EpisodeRow({
       ? t("progress", { percent })
       : null;
   return (
-    <View className="mb-3 gap-3 rounded-2xl border border-border bg-card p-3">
+    <GradientPanel radius={16} className="mb-3 gap-3 p-3">
       <Link href={playbackHref("episode", episode.id, mediaId, title)} asChild>
         <Pressable
           className="min-h-12 flex-row items-center gap-3 rounded-xl active:opacity-75"
@@ -59,6 +60,7 @@ export function EpisodeRow({
             ) : null}
           </View>
           <View aria-hidden className="size-9 items-center justify-center rounded-full bg-primary">
+            <SurfaceGradient selected radius={9999} />
             <Play size={16} color="#fafafa" fill="#fafafa" />
           </View>
         </Pressable>
@@ -66,6 +68,6 @@ export function EpisodeRow({
       {episode.overview ? (
         <Text className="text-sm leading-5 text-muted-foreground">{episode.overview}</Text>
       ) : null}
-    </View>
+    </GradientPanel>
   );
 }

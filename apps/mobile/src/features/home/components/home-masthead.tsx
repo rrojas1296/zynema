@@ -38,9 +38,9 @@ export function HomeMasthead({
       </View>
       {showSearch ? (
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
-          className="rounded-full bg-background/80"
+          className="border-0 bg-transparent"
           accessibilityLabel={t("search")}
           onPress={() => router.navigate("/(tabs)/search")}
         >

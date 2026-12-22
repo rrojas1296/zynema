@@ -30,7 +30,6 @@ const schema = z.object({
   role: z.enum(["USER", "ADMIN"]),
   maxProfiles: z.number().int().min(1).max(20),
   maxDevices: z.number().int().min(1).max(50),
-  maxStreams: z.number().int().min(1).max(20),
   suspended: z.boolean(),
   mustChangePassword: z.boolean(),
   expiration: z.string(),
@@ -44,7 +43,6 @@ const defaults: Form = {
   role: "USER",
   maxProfiles: 4,
   maxDevices: 5,
-  maxStreams: 2,
   suspended: false,
   mustChangePassword: true,
   expiration: "",
@@ -188,11 +186,12 @@ export function AdminUserFormPage() {
           <AdminSection
             title={t("adminUi.userLimits", { defaultValue: "Usage limits" })}
             description={t("adminUi.userLimitsDescription", {
-              defaultValue: "Profile, device, and simultaneous stream limits apply independently.",
+              defaultValue:
+                "Set the profile and device limits. Each existing profile adds one concurrent stream to the account.",
             })}
           >
-            <div className="grid gap-4 sm:grid-cols-3">
-              {(["maxProfiles", "maxDevices", "maxStreams"] as const).map((name) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(["maxProfiles", "maxDevices"] as const).map((name) => (
                 <FormField key={name} id={name} label={t(`users.${name}`)}>
                   <Input
                     id={name}

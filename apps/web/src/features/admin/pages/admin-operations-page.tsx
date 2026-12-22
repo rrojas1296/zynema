@@ -110,7 +110,7 @@ export function AdminOperationsPage({ view }: { view: "activity" | "processing" 
                       <span className="min-w-0 flex-1 basis-48 break-all font-medium">
                         {item.originalName}
                       </span>
-                      <span className="rounded-md bg-secondary px-2 py-1 text-xs text-muted-foreground">
+                      <span className="rounded-md bg-accent px-2 py-1 text-xs text-muted-foreground">
                         {t(`status.${item.status}`)}
                       </span>
                     </div>
@@ -129,7 +129,7 @@ export function AdminOperationsPage({ view }: { view: "activity" | "processing" 
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <pre
-                            className="mt-3 max-h-96 overflow-auto rounded-lg bg-secondary p-4 text-xs leading-6"
+                            className="surface-panel mt-3 max-h-96 overflow-auto rounded-lg bg-card p-4 text-xs leading-6"
                             tabIndex={0}
                             aria-label={t("adminUi.systemInspectionDetails", {
                               defaultValue: "Inspection details",

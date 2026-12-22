@@ -8,6 +8,14 @@ La web mantiene un stream sano sin recargarlo por tiempo. Renueva al reanudar/bu
 
 Pruebas de lógica desde la raíz: `node --test apps/web/tests/player-session.test.mjs` (Node 24; arnés de hooks, sin navegador real).
 
+## Identidad de perfiles
+
+El avatar usa los colores `avatarGradient` guardados en DB, también en administración y en la vista previa de edición. Cambiar el nombre o la foto no recolorea el perfil. [Contrato, migración y pruebas entre plataformas](../../docs/profiles.md).
+
+## Paleta y superficies
+
+La [guía de superficies web](DESIGN.md) documenta los degradados grafito compartidos y el uso acotado del azul oscuro para acciones y selecciones. Incluye las pruebas de contraste y el fixture visual para `playwright-cli`.
+
 ## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

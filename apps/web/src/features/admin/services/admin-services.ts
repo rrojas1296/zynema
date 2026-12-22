@@ -10,7 +10,6 @@ export interface UserFields {
   mustChangePassword: boolean;
   maxProfiles: number;
   maxDevices: number;
-  maxStreams: number;
   expiresAt?: string | null;
 }
 export interface UserSummary extends UserFields {

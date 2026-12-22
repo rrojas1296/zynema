@@ -89,7 +89,7 @@ export function AppProviders({ children }: PropsWithChildren) {
                 colors: {
                   ...navigationTheme.colors,
                   background: colors.background,
-                  card: colors.secondary,
+                  card: colors.card,
                   text: colors.foreground,
                   primary: colors.primary,
                   border: colors.border,

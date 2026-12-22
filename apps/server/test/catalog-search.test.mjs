@@ -11,6 +11,34 @@ import { PrismaService } from "../node_modules/.cache/catalog-tests/prisma/servi
 const url = process.env.CATALOG_TEST_DATABASE_URL;
 
 test(
+  "catalog search migration installs all three generated title columns",
+  { skip: !url && "Set CATALOG_TEST_DATABASE_URL to a migrated test database" },
+  async () => {
+    const db = new PrismaService({ DATABASE_URL: url });
+    try {
+      const columns = await db.$queryRaw`
+        SELECT table_name AS "tableName", is_generated AS "generated", generation_expression AS "expression"
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND column_name = 'searchTitle'
+          AND table_name IN ('Media', 'MediaTranslation', 'EpisodeTranslation')
+        ORDER BY table_name
+      `;
+      assert.deepEqual(
+        columns.map(({ tableName }) => tableName),
+        ["EpisodeTranslation", "Media", "MediaTranslation"],
+        "Apply prisma migrate deploy: migration 20261219000000_catalog_search_titles is required",
+      );
+      for (const column of columns) {
+        assert.equal(column.generated, "ALWAYS");
+        assert.match(column.expression, /catalog_fold_title/);
+      }
+    } finally {
+      await db.$disconnect();
+    }
+  },
+);
+
+test(
   "catalog searches titles without accents and keeps availability, locale and filters",
   {
     skip: !url && "Set CATALOG_TEST_DATABASE_URL to a migrated test database",
@@ -105,6 +133,19 @@ test(
         assert.equal(result.items[0].id, movieId);
         assert.equal(result.items[0].title, "¿Qué pasó ayer?");
       }
+      const tvQuery = catalogSchema.parse({
+        q: "que paso",
+        locale: "es",
+        profileId,
+        page: 1,
+        limit: 24,
+      });
+      const tvResult = await catalog.list(tvQuery);
+      assert.deepEqual(
+        tvResult.items.map(({ id }) => id),
+        [movieId],
+      );
+      assert.equal(tvResult.limit, 24);
       assert.equal((await list("increible")).items[0].id, seriesId);
       assert.equal((await list("ultimo capitulo")).items[0].id, seriesId);
       assert.equal((await list("que paso", { year: 2010 })).total, 0);

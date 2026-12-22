@@ -130,7 +130,7 @@ export function EpisodeMetadataFields({
           {selected && details ? (
             <div
               role="status"
-              className="flex flex-col gap-3 rounded-lg bg-secondary/40 p-4 sm:flex-row"
+              className="surface-panel flex flex-col gap-3 rounded-lg bg-card p-4 sm:flex-row"
             >
               {selected.still ? (
                 <img

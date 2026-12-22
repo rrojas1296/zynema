@@ -13,6 +13,7 @@ import { Feedback } from "@/components/shared/feedback";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { GradientPanel, SurfaceGradient } from "@/components/ui/gradient-surface";
 import { ProfileAvatar } from "@/features/profile/components/profile-avatar";
 import { useProfiles, useCreateProfile } from "@/features/profile/hooks/use-profiles";
 import {
@@ -95,7 +96,7 @@ export function ProfilesScreen() {
             ) : null}
           </View>
           {showForm ? (
-            <View className="w-full max-w-sm gap-4 rounded-2xl border border-border bg-card p-4">
+            <GradientPanel radius={16} className="w-full max-w-sm gap-4 p-4">
               <View className="gap-2">
                 <Text className="text-sm font-medium">{t("profiles.name")}</Text>
                 <Controller
@@ -132,7 +133,7 @@ export function ProfilesScreen() {
               <Button variant="ghost" disabled={pending} onPress={closeForm}>
                 <Text>{t("common.cancel")}</Text>
               </Button>
-            </View>
+            </GradientPanel>
           ) : profiles.isPending ? (
             <Feedback title={t("common.loading")} loading />
           ) : profiles.isError ? (
@@ -167,6 +168,7 @@ export function ProfilesScreen() {
                         profileId={profile.id}
                         name={profile.name}
                         avatar={profile.avatar}
+                        avatarGradient={profile.avatarGradient}
                         className="h-full w-full"
                       />
                       {selected ? (
@@ -174,6 +176,7 @@ export function ProfilesScreen() {
                           aria-hidden
                           className="absolute bottom-1.5 right-1.5 rounded-full border-2 border-background bg-primary p-1"
                         >
+                          <SurfaceGradient selected radius={9999} />
                           <Check size={14} color="#fff" aria-hidden />
                         </View>
                       ) : null}
@@ -191,9 +194,12 @@ export function ProfilesScreen() {
                 accessibilityLabel={t("profiles.add")}
                 onPress={() => setShowForm(true)}
               >
-                <View className=" aspect-square size-28 items-center justify-center rounded-2xl border border-dashed border-input bg-secondary/60">
+                <GradientPanel
+                  radius={16}
+                  className="aspect-square size-28 items-center justify-center border-dashed border-input"
+                >
                   <Plus size={32} color={colors.muted} aria-hidden />
-                </View>
+                </GradientPanel>
                 <Text className="text-center text-sm font-medium text-muted-foreground">
                   {t("profiles.add")}
                 </Text>

@@ -15,6 +15,7 @@ interface Props {
   profileId: string;
   name: string;
   avatar: string;
+  avatarGradient?: readonly string[];
   file: File | null;
   fileError?: ProfilePhotoError;
   urlError?: string;
@@ -29,6 +30,7 @@ export function ProfileAvatarField({
   profileId,
   name,
   avatar,
+  avatarGradient,
   file,
   fileError,
   urlError,
@@ -70,6 +72,7 @@ export function ProfileAvatarField({
           profileId={profileId}
           name={name}
           avatar={image}
+          avatarGradient={avatarGradient}
           label={t("profilePhoto.preview", { defaultValue: "Profile photo preview" })}
           className="size-28 text-4xl sm:size-32 sm:text-5xl"
         />

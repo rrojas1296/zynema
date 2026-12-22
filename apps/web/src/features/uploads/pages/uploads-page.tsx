@@ -141,7 +141,7 @@ export function UploadsPage() {
         </FormField>
       ) : null}
       <div
-        className="space-y-2 rounded-lg border border-dashed bg-secondary p-4"
+        className="surface-panel space-y-2 rounded-lg border border-dashed bg-card p-4"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();

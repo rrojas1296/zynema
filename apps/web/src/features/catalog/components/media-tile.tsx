@@ -20,7 +20,7 @@ export function MediaTile({
       to={mediaPath(item.type, item.id)}
       className="group block min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
     >
-      <div className="relative overflow-hidden rounded-xl bg-secondary">
+      <div className="relative overflow-hidden rounded-xl bg-card">
         <CatalogImage
           src={poster ? item.poster : (episode?.still ?? item.backdrop)}
           fallbackSrc={

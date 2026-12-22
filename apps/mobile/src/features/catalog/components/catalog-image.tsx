@@ -2,6 +2,7 @@ import { Image } from "expo-image";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { SurfaceGradient } from "@/components/ui/gradient-surface";
 import { cn } from "@/lib/utils";
 import { useCatalogTranslation } from "../i18n";
 
@@ -37,6 +38,7 @@ export function CatalogImage({
         />
       ) : (
         <View className="flex-1 items-center justify-center p-2">
+          <SurfaceGradient />
           {fallback ?? (
             <Text className="text-center text-xs text-muted-foreground">{t("noImage")}</Text>
           )}

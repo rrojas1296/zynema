@@ -6,6 +6,7 @@ export const profileSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   avatar: z.string().nullable(),
+  avatarGradient: z.array(z.string()).optional(),
 });
 export type Profile = z.infer<typeof profileSchema>;
 export const createProfileSchema = z.object({ name: z.string().trim().min(1).max(50) });

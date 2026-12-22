@@ -60,7 +60,7 @@ function HomeFeed({ enabled }: { enabled: boolean }) {
       ListEmptyComponent={
         data && !home.isError && !featured.length ? (
           <GradientPanel className="mx-4 items-center gap-4 p-6">
-            <View className="rounded-2xl bg-primary/25 p-4">
+            <View className="rounded-2xl bg-card p-4">
               <Film size={26} color={colors.foreground} aria-hidden />
             </View>
             <View className="gap-2">

@@ -1,0 +1,38 @@
+async (page) => {
+  // Real web avatar component; run via playwright-cli against a Vite dev server.
+  // Fixture colors deliberately override the UUID fallback; no backend writes.
+  await page.route('https://profile-photo.zynema.invalid/**', (route) => route.fulfill({ status: 404, body: 'Not found' }));
+  await page.goto(new URL('/connect', page.url()).href);
+  await page.locator('main').waitFor();
+  await page.evaluate(async () => {
+    const dependency = (name) => performance.getEntriesByType('resource').find((entry) => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, { ProfileAvatar }] = await Promise.all([import(dependency('react.js')), import(dependency('react-dom_client.js')), import('/src/features/profiles/components/profile-avatar.tsx')]);
+    document.getElementById('root').style.display = 'none';
+    const host = document.createElement('main');
+    document.body.append(host);
+    const root = ReactDOM.createRoot(host);
+    const h = React.createElement;
+    window.__renderProfileIdentity = (name = 'Administrador') => root.render(h('section', { className: 'mx-auto flex min-h-screen max-w-3xl flex-wrap items-center justify-center gap-10 p-8' },
+      ...[{ key: 'saved', name, avatar: null }, { key: 'broken', name: 'Foto no disponible', avatar: 'https://profile-photo.zynema.invalid/broken.jpg' }, { key: 'legacy', name: 'Servidor anterior', avatar: null }].map((profile) => h('div', { key: profile.key, id: profile.key, className: 'grid justify-items-center gap-3 text-center' },
+        h(ProfileAvatar, { profileId: '00000000-0000-4000-8000-000000000001', name: profile.name, avatar: profile.avatar, avatarGradient: profile.key === 'legacy' ? undefined : ['#134e4a', '#0f766e', '#155e75'], className: 'size-28 text-4xl' }),
+        h('p', null, profile.name)
+      ))
+    ));
+    window.__renderProfileIdentity();
+  });
+  await page.waitForFunction(() => document.querySelector('#broken span[style]') && !document.querySelector('#broken img'));
+  const expected = 'linear-gradient(135deg, rgb(19, 78, 74), rgb(15, 118, 110), rgb(21, 94, 117))';
+  for (const id of ['saved', 'broken']) {
+    const gradient = await page.locator(`#${id} span[style]`).evaluate((node) => getComputedStyle(node).backgroundImage);
+    if (gradient !== expected) throw new Error(`Saved gradient ignored: ${id}: ${gradient}`);
+  }
+  await page.evaluate(() => window.__renderProfileIdentity('Administrador renombrado'));
+  await page.getByText('Administrador renombrado').waitFor();
+  if (await page.locator('#saved span[style]').evaluate((node) => getComputedStyle(node).backgroundImage) !== expected) throw new Error('Rename changed gradient');
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    if (!await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) throw new Error('Avatar fixture overflows');
+    await page.screenshot({ path: `.playwright-cli/profile-gradient-web-${width}.png`, scale: 'css' });
+  }
+  return { status: 'ok', checks: ['saved gradient', 'photo failure', 'rename', 'legacy fallback', '375/1280'] };
+}

@@ -170,7 +170,7 @@ export function AdminMediaDetailsPage() {
                               </Button>
                             </CollapsibleTrigger>
                             <CollapsibleContent className="min-w-0">
-                              <pre className="mt-2 max-h-80 max-w-full overflow-auto rounded-md border bg-secondary p-3 text-xs">
+                              <pre className="surface-panel mt-2 max-h-80 max-w-full overflow-auto rounded-md border bg-card p-3 text-xs">
                                 {JSON.stringify(file.inspection, null, 2)}
                               </pre>
                             </CollapsibleContent>

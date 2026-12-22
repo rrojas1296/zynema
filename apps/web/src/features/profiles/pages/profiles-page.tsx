@@ -41,6 +41,7 @@ export function ProfilesPage() {
                 profileId={profile.id}
                 name={profile.name}
                 avatar={profile.avatar}
+                avatarGradient={profile.avatarGradient}
                 className="size-28 text-4xl ring-2 ring-transparent ring-offset-4 ring-offset-background transition-[box-shadow] group-hover:ring-foreground group-focus-visible:ring-foreground motion-reduce:transition-none"
               />
               <span className="w-full truncate text-sm font-medium" title={profile.name}>
@@ -54,7 +55,7 @@ export function ProfilesPage() {
             to="/profiles/new"
             className="group grid w-full gap-3 rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground motion-reduce:transition-none"
           >
-            <span className="grid size-28 place-items-center rounded-lg border border-dashed border-border bg-secondary/30 ring-2 ring-transparent ring-offset-4 ring-offset-background transition-[background-color,box-shadow] group-hover:bg-secondary group-hover:ring-foreground group-focus-visible:ring-foreground motion-reduce:transition-none">
+            <span className="grid size-28 place-items-center rounded-lg border border-dashed border-border bg-card ring-2 ring-transparent ring-offset-4 ring-offset-background transition-[background-color,box-shadow] group-hover:bg-accent group-hover:ring-foreground group-focus-visible:ring-foreground motion-reduce:transition-none">
               <Plus className="size-10" aria-hidden="true" />
             </span>
             <span className="text-sm font-medium">{t("profiles.add")}</span>

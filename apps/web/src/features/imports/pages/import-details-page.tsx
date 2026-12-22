@@ -40,7 +40,7 @@ export function ImportDetailsPage() {
               <li key={item.id} className="space-y-3 py-4 first:pt-0">
                 <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-6">
                   <p className="min-w-0 break-all text-sm font-medium">{item.key}</p>
-                  <span className="shrink-0 rounded-md bg-secondary px-2 py-1 text-xs font-medium">
+                  <span className="shrink-0 rounded-md bg-accent px-2 py-1 text-xs font-medium">
                     {t(`status.${item.status}`)}
                   </span>
                 </div>

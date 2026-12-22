@@ -39,7 +39,8 @@ El catálogo y el administrador comparten superficies gris oscuro neutras. El co
 - **Importar desde almacenamiento:** registra hasta cinco archivos ya presentes en una ubicación guardada, sin subirlos ni moverlos. Admite títulos nuevos por archivo o un destino existente; los episodios usan una serie común. Historial en `/admin/media/imports`.
 - Las rutas antiguas `/admin/movies`, `/admin/series` y `/admin/imports`, incluidos sus detalles, redirigen a Media conservando identificadores y consultas.
 - Las subidas muestran progreso individual/total, inspección, cancelación y reintento de pendientes. El cliente elige el ID de sesión antes de crearla; una cancelación espera la creación en curso. Si la limpieza falla, conserva el ID y permite reintentar antes de reemplazar esa sesión. Una respuesta perdida se reconcilia con el estado real para no volver a subir un archivo ya `READY`. La cola no se recupera automáticamente tras cerrar la pestaña; configura también el ciclo de vida multipart del proveedor.
-- Cada cuenta nueva recibe un perfil con el nombre del usuario en la misma transacción, también ROOT. Se conserva el selector de perfiles y la edición posterior.
+- El cupo de reproducciones simultáneas por cuenta es el número de perfiles existentes (no eliminados), sin ajuste independiente. `maxProfiles` solo limita cuántos perfiles se pueden crear; ver [regla y despliegue de reproducción](docs/playback.md).
+- Cada cuenta nueva recibe un perfil con el nombre del usuario en la misma transacción, también ROOT. Se conserva el selector de perfiles y la edición posterior. Su degradado se guarda en DB y es compartido por web, Android y TV; ver [identidad visual de perfiles y migración](docs/profiles.md).
 - Home y detalles comparten hero cinematográfico, imágenes reales con fallback, carruseles accesibles y acciones por perfil. El dashboard usa métricas reales. Las referencias aportadas están en `docs/design-references/`; no son recursos de la aplicación ni se reproduce su marca.
 
 ## Sesión del cliente web
@@ -97,7 +98,7 @@ Las imágenes se entregan mediante URLs públicas de Cloudinary, no como archivo
 
 ## PostgreSQL, migraciones y arranque manual
 
-**Estos comandos son para el propietario. No se ejecutó ninguna migración ni se levantaron servicios durante el desarrollo.** Para una base existente, revisa el destino y toma un respaldo. Usa un rol dedicado propietario del esquema para migraciones; no uses un superusuario para la aplicación en producción.
+**Aplica las migraciones al instalar y al actualizar el servidor, antes de servir la nueva versión.** Para `20261222010000_profile_based_stream_limit`, detén las instancias antiguas antes de migrar: se elimina `User.maxStreams`, que esas versiones todavía consultan. También puedes desplegar primero el servidor actualizado y retirar después la columna; ver el [procedimiento de compatibilidad](docs/playback.md#cambio-de-política-de-reproducciones). Generar Prisma Client, compilar o reiniciar el contenedor no actualiza el esquema de PostgreSQL. Para una base existente, revisa el destino y toma un respaldo. Usa un rol dedicado propietario del esquema para migraciones; no uses un superusuario para la aplicación en producción.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -131,6 +132,22 @@ pnpm --filter web dev
 Abre `http://localhost:5173/connect`, introduce `http://localhost:8000` (o la dirección real del servidor), configura el ROOT con tu token e indica una ubicación de almacenamiento. Los clientes remotos acceden al servidor por su URL pública, no por el nombre del servicio Docker. Si el cliente usa HTTPS, publica también el API con HTTPS; el navegador puede bloquear HTTP local por contenido mixto o políticas de red privada.
 
 Para preparar SQL de futuras migraciones sin conexión, compara dos copias de esquema con `pnpm --filter server exec prisma migrate diff --from-schema prisma/antes.prisma --to-schema prisma/schema.prisma --script`. Guarda y revisa el SQL antes de aplicar; conserva también las restricciones escritas a mano (ROOT único, targets exclusivos y tipos inmutables). No se necesitan seeders: el onboarding crea el primer usuario y su perfil.
+
+### Búsqueda devuelve 500 después de actualizar
+
+Si el catálogo abre pero buscar texto falla, revisa las migraciones y los logs de PostgreSQL. El error `column Media.searchTitle does not exist` indica que falta `20261219000000_catalog_search_titles`, que añade las columnas generadas de búsqueda sin tildes en `Media`, `MediaTranslation` y `EpisodeTranslation`.
+
+Con el servidor de Compose ya iniciado, tras respaldar la base:
+
+```bash
+docker compose -f compose.dev.yaml exec server pnpm exec prisma migrate status
+docker compose -f compose.dev.yaml exec server pnpm exec prisma migrate deploy
+docker compose -f compose.dev.yaml exec server pnpm exec prisma migrate status
+```
+
+Para Nest directo o despliegue, usa los mismos comandos Prisma con `pnpm --filter server exec` y el `DATABASE_URL` del entorno correcto. `migrate deploy` aplica las migraciones pendientes; no uses `migrate reset` ni `db push` como reparación. La migración conserva los títulos originales y calcula las columnas de búsqueda para los registros existentes. No requiere reconstruir TV.
+
+La regresión se comprueba con `CATALOG_TEST_DATABASE_URL` apuntando a una base desechable con las migraciones aplicadas y `pnpm --filter server test:catalog`: verifica las tres columnas generadas y consultas con los parámetros de TV (`q`, `locale`, `profileId`, `page`, `limit=24`). No ejecutar estas pruebas de fixtures sobre una base de producción.
 
 ### Transición de TMDB y perfiles existentes
 

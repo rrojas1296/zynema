@@ -6,12 +6,13 @@ import { StyleSheet, useWindowDimensions, View, type ColorValue } from "react-na
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobileGradients } from "@/constants/design-tokens";
+import { SurfaceGradient } from "@/components/ui/gradient-surface";
 
 const dock = {
   border: "#303641",
   active: "#F4F4F6",
   inactive: "#AFB1BB",
-  indicator: "#131D2E",
+  indicator: "#20242C",
   indicatorBorder: "#A7A8B1",
 } as const;
 
@@ -26,6 +27,7 @@ function tabIcon(Icon: typeof House) {
     size: number;
   }) => (
     <View aria-hidden style={[styles.iconPill, focused && styles.activePill]}>
+      {focused ? <SurfaceGradient selected radius={15} /> : null}
       <Icon
         color={color ?? undefined}
         size={Math.min(size, 21)}

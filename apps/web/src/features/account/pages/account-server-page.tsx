@@ -25,7 +25,7 @@ export function AccountServerPage() {
         </p>
       ) : null}
       <div className="flex items-center gap-3 border-b border-border pb-5">
-        <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-secondary">
+        <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-accent">
           <Server className="size-5 text-muted-foreground" aria-hidden="true" />
         </div>
         <div className="min-w-0">

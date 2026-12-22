@@ -17,7 +17,16 @@ const styles = StyleSheet.create({
 });
 
 function SheetBackground({ style }: BottomSheetBackgroundProps) {
-  return <LinearGradient colors={mobileGradients.panel} style={style} pointerEvents="none" />;
+  return (
+    <LinearGradient
+      colors={mobileGradients.panel}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      locations={[0, 0.72]}
+      style={style}
+      pointerEvents="none"
+    />
+  );
 }
 
 function SheetHandle() {

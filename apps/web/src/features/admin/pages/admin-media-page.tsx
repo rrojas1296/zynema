@@ -151,7 +151,7 @@ export function AdminMediaPage() {
               {t("adminUi.mediaUpdating", { defaultValue: "Updating media…" })}
             </p>
           ) : null}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="surface-panel overflow-hidden rounded-xl border border-border bg-card">
             {!records.isPending && !records.isError && data?.items.length === 0 ? (
               <div className="grid justify-items-center gap-3 px-5 py-16 text-center">
                 <Film className="size-8 text-muted-foreground" aria-hidden="true" />
@@ -167,7 +167,7 @@ export function AdminMediaPage() {
             {data?.items.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-160 text-left text-sm">
-                  <thead className="border-b bg-secondary/40 text-xs font-medium text-muted-foreground">
+                  <thead className="border-b bg-accent/40 text-xs font-medium text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-5 py-3">
                         {t("catalog.title")}
@@ -194,7 +194,7 @@ export function AdminMediaPage() {
                             className="flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             to={`/admin/media/${item.id}`}
                           >
-                            <span className="grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-sm bg-secondary">
+                            <span className="grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-sm bg-card">
                               {item.poster ? (
                                 <img
                                   src={item.poster}

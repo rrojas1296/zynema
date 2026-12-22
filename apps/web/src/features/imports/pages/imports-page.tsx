@@ -66,7 +66,7 @@ export function ImportsPage() {
                 {t(item.type === "MOVIE" ? "nav.movies" : "nav.series")} ·{" "}
                 {new Date(item.createdAt).toLocaleString(i18n.language)}
               </Link>
-              <span className="shrink-0 rounded-md bg-secondary px-2 py-1 text-xs font-medium">
+              <span className="shrink-0 rounded-md bg-accent px-2 py-1 text-xs font-medium">
                 {t(`status.${item.status}`)}
               </span>
             </li>

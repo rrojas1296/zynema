@@ -59,7 +59,7 @@ El inventario exacto de endpoints integrados está en `README.md`. **No se neces
 - Un único propietario del VideoPlayer por foco, con release explícito tras retirar listeners/timers. Generaciones y contexto evitan efectos de respuestas tardías.
 - Streaming directo en el player nativo, sin descargar/blobs del archivo en JavaScript ni reenviar bearer a almacenamiento. HTTP multimedia solo hereda consentimiento del mismo origen local del servidor; no se aceptan downgrades remotos silenciosos.
 - Heartbeat/progreso cada 20 s; renovación de URL dentro de los 45 s previos al vencimiento. Se recuperan posición, pausa/play, velocidad y pistas elegidas tras reemplazar la fuente.
-- Cambio de episodio retira primero el lease actual para evitar competir con el límite de una reproducción por cuenta.
+- Cambio de episodio retira primero el lease actual para no consumir otra plaza. El cupo de reproducciones de la cuenta es el número de perfiles existentes, no un límite fijo de una reproducción por cuenta.
 - Fullscreen se implementa dentro de la pantalla con controles propios y landscape, no con el fullscreen nativo que puede alterar el ciclo de JS/controles. La vista normal es vertical y se restaura el bloqueo de orientación al salir.
 - Las preferencias seleccionan una versión real hasta la altura preferida (o la menor disponible) y pistas por idioma disponible. Auto conserva el orden del backend. Los cambios manuales de pistas se conservan durante la renovación de fuente.
 - Calidad de archivo no equivale a forzar niveles ABR de HLS. No se inventan pistas, variantes ni capacidades de decodificación.

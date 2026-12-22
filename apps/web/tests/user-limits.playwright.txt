@@ -1,0 +1,76 @@
+async page => {
+  // Run via playwright-cli against Vite. Real forms; all user HTTP requests mocked.
+  const origin = new URL(page.url()).origin;
+  const writes = [];
+  const user = { id: 'fixture', name: 'Ada', email: 'ada@example.test', role: 'USER', maxProfiles: 5, maxDevices: 7, suspended: false, mustChangePassword: true, expiresAt: null };
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: { message: 'Fixture only', status: 404 } }));
+  await page.route('**/users**', async route => {
+    const request = route.request();
+    if (['POST', 'PATCH', 'DELETE'].includes(request.method())) writes.push({ method: request.method(), input: request.postDataJSON() });
+    await route.fulfill({ json: { message: 'OK', status: 200, data: user } });
+  });
+  await page.goto(`${origin}/connect`);
+  await page.locator('main').waitFor();
+  await page.evaluate(async user => {
+    const dependency = name => performance.getEntriesByType('resource').find(entry => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, router, { QueryClientProvider }, { queryClient }, { useAuthStore }, { useConnectionStore }, { AdminUserFormPage }, { default: i18n }] = await Promise.all([
+      import(dependency('react.js')), import(dependency('react-dom_client.js')), import(dependency('react-router.js')),
+      import(dependency('@tanstack_react-query.js')), import('/src/lib/query-client.ts'), import('/src/stores/auth-store.ts'), import('/src/stores/connection-store.ts'),
+      import('/src/features/admin/pages/admin-user-form-page.tsx'), import(dependency('i18next.js')),
+    ]);
+    await import('/src/lib/i18n.ts');
+    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+    queryClient.setQueryData(['admin', 'users', user.id], { message: 'OK', status: 200, data: user });
+    useConnectionStore.setState({ url: location.origin });
+    useAuthStore.setState({ checked: true, session: { accessToken: 'fixture', account: { id: 'fixture-root', name: 'Root', email: 'root@example.test', role: 'ROOT', mustChangePassword: false } } });
+    document.getElementById('root').style.display = 'none';
+    const host = document.createElement('main');
+    host.id = 'user-limits-fixture';
+    host.className = 'mx-auto max-w-5xl p-4 sm:p-8';
+    document.body.append(host);
+    const h = React.createElement;
+    const memory = router.createMemoryRouter([
+      { path: '/admin/users/new', element: h(AdminUserFormPage) },
+      { path: '/admin/users/:id/edit', element: h(AdminUserFormPage) },
+      { path: '/admin/users', element: h('div', { id: 'saved-fixture' }, 'Saved') },
+    ], { initialEntries: ['/admin/users/new'] });
+    window.__userLimits = { router: memory, i18n };
+    ReactDOM.createRoot(host).render(h(QueryClientProvider, { client: queryClient }, h(router.RouterProvider, { router: memory })));
+  }, user);
+  const results = [];
+  for (const route of ['/admin/users/new', '/admin/users/fixture/edit']) {
+    await page.evaluate(route => window.__userLimits.router.navigate(route), route);
+    await page.locator('#maxProfiles').waitFor();
+    for (const locale of ['es', 'en', 'pt']) {
+      await page.evaluate(locale => window.__userLimits.i18n.changeLanguage(locale), locale);
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const geometry = await page.locator('#user-limits-fixture').evaluate(host => ({
+          ids: [...host.querySelectorAll('input[type="number"]')].map(input => input.id),
+          overflow: document.documentElement.scrollWidth > innerWidth,
+        }));
+        if (JSON.stringify(geometry.ids) !== JSON.stringify(['maxProfiles', 'maxDevices']) || geometry.overflow) throw new Error(JSON.stringify({ route, locale, width, ...geometry }));
+        if (locale === 'es') await page.screenshot({ path: `.playwright-cli/user-limits-${route.endsWith('new') ? 'create' : 'edit'}-${width}.png`, fullPage: true, scale: 'css' });
+        results.push({ route, locale, width });
+      }
+    }
+  }
+  await page.evaluate(() => window.__userLimits.router.navigate('/admin/users/new'));
+  await page.locator('#user-name').fill('Test user');
+  await page.locator('#user-email').fill('test@example.test');
+  await page.locator('#new-password').fill('A-long-test-password-123!');
+  await page.locator('#confirm-password').fill('A-long-test-password-123!');
+  await page.locator('#maxProfiles').fill('5');
+  await page.locator('#maxDevices').fill('7');
+  await page.locator('#user-limits-fixture button[type="submit"]').click();
+  await page.locator('#saved-fixture').waitFor();
+  await page.evaluate(() => window.__userLimits.router.navigate('/admin/users/fixture/edit'));
+  await page.locator('#maxProfiles').waitFor();
+  await page.locator('#user-limits-fixture button[type="submit"]').click();
+  await page.locator('#saved-fixture').waitFor();
+  if (writes.length !== 2 || writes[0].method !== 'POST' || writes[1].method !== 'PATCH') throw new Error(`Unexpected writes: ${JSON.stringify(writes)}`);
+  for (const { input } of writes) {
+    if ('maxStreams' in input || input.maxProfiles !== 5 || input.maxDevices !== 7) throw new Error(`Wrong payload: ${JSON.stringify(input)}`);
+  }
+  return { status: 'ok', viewports: results.length, mockedWrites: writes.map(write => write.method), independentStreamSetting: false };
+}

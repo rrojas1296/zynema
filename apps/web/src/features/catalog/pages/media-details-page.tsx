@@ -58,8 +58,8 @@ export function MediaDetailsPage({ type }: { type: MediaType }) {
             className="min-h-[32rem] animate-pulse space-y-5 pt-48 motion-reduce:animate-none"
           >
             <span className="sr-only">{t("common.loading")}</span>
-            <div className="h-12 w-2/3 max-w-lg rounded bg-secondary" />
-            <div className="h-24 max-w-xl rounded bg-secondary" />
+            <div className="h-12 w-2/3 max-w-lg rounded bg-muted" />
+            <div className="h-24 max-w-xl rounded bg-muted" />
           </div>
         ) : null}
       </div>

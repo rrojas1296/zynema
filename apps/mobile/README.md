@@ -2,6 +2,8 @@
 
 Cliente nativo Android/iOS del monorepo Zynema. Conserva el proyecto Expo inicializado y consume el mismo backend que `apps/web`, sin modificar contratos ni incorporar el dashboard administrativo.
 
+Los avatares usan los tres colores `avatarGradient` guardados por el servidor, idénticos a web y TV, incluso como respaldo de una foto fallida. [Contrato de perfiles, migración y pruebas](../../docs/profiles.md).
+
 ## Entorno
 
 - Node y pnpm según el `package.json` raíz (pnpm 12.26.0).
@@ -36,6 +38,21 @@ Estos comandos **sí generan/compilan proyectos nativos** y se proporcionan excl
 
 `pnpm --filter mobile dev:go` ofrece una vía de exploración en Expo Go si el SDK del cliente es compatible. No sustituye a un development build para validar plugins nativos, splash, iconos, seguridad de red u orientación.
 
+## Superficies y paleta
+
+La [guía visual](DESIGN.md) documenta las superficies grafito: degradados lineales oscuros para pantallas, paneles, formularios y controles, sin fondos azules. Las selecciones usan un grafito ligeramente más claro, sin depender solo del color.
+
+Verificación desde la raíz:
+
+```sh
+node --test apps/mobile/tests/*.test.mjs
+pnpm --filter mobile lint
+pnpm --filter mobile typecheck
+pnpm --filter mobile exec expo export --platform android --output-dir /tmp/zynema-android-surfaces
+```
+
+El export valida el bundle Android y sus assets; no genera un APK ni valida el renderizado nativo. Las pruebas de tema comprueban tokens/contraste y contratos básicos de los componentes desde su código, no gestos o layout en un dispositivo.
+
 ## Probar en un dispositivo físico
 
 1. Instala un development build compatible con SDK 58 en el teléfono. En iOS, configura firma/dispositivo con tu cuenta desde Xcode; en Android, habilita depuración USB si usas compilación local.
@@ -46,7 +63,7 @@ Estos comandos **sí generan/compilan proyectos nativos** y se proporcionan excl
 6. Verifica segundo plano, botón Atrás, orientación, cierre de sesión y cambio entre dos servidores. La caché y la sesión anterior no deben reaparecer.
 7. Repite en Android e iOS; revisa también texto grande, VoiceOver/TalkBack, red desconectada y expiración de sesión.
 
-No se afirma validación física: solo comprobaciones estáticas en esta etapa.
+No se afirma validación física: para la actualización de superficies se ejecutaron comprobaciones estáticas, pruebas Node y un export Android, sin ejecutar la app en un dispositivo.
 
 ### Servidores personales con HTTP local
 

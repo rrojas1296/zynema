@@ -102,7 +102,7 @@ export function AdminNavigation() {
                         cn(
                           "flex h-9 min-w-9 items-center gap-3 rounded-md border border-transparent px-2.5 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
                           isActive || (label === "media" && legacyMedia)
-                            ? "border-input bg-secondary font-medium text-foreground"
+                            ? "surface-selected border-input font-medium text-foreground"
                             : "text-muted-foreground hover:text-foreground",
                         )
                       }

@@ -1,5 +1,5 @@
 :root {
-  /* Match the mobile dark palette. Keep the neutral signal distinct from button fill. */
+  /* Graphite surfaces; dark blue is reserved for actions and explicit selections. */
   --background: #090b11;
   --foreground: #f4f4f6;
   --primary: #293244;
@@ -12,7 +12,7 @@
   --popover-foreground: var(--foreground);
   --border: #303641;
   --input: #6f7580;
-  --muted: var(--secondary);
+  --muted: var(--accent);
   --muted-foreground: #afb1bb;
   --accent: #191e28;
   --accent-foreground: var(--foreground);
@@ -26,10 +26,11 @@
   --gradient-space: ;
   --surface-wash: linear-gradient(
     155deg var(--gradient-space),
-    var(--secondary),
+    var(--accent),
     var(--background) 78%
   );
   --surface-panel: linear-gradient(145deg var(--gradient-space), var(--accent), var(--card) 72%);
+  --surface-selected: linear-gradient(145deg var(--gradient-space), #1c2636, var(--secondary) 78%);
   --surface-sidebar: linear-gradient(
     to bottom var(--gradient-space),
     var(--card),
@@ -55,6 +56,11 @@
 
 @utility surface-panel {
   background-image: var(--surface-panel);
+}
+
+@utility surface-selected {
+  background-color: var(--secondary);
+  background-image: var(--surface-selected);
 }
 
 @utility surface-sidebar {

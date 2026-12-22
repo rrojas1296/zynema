@@ -96,15 +96,12 @@ export function DashboardPage() {
             className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3"
           >
             {catalogMetrics.map(([key]) => (
-              <div
-                key={key}
-                className="h-36 animate-pulse bg-secondary motion-reduce:animate-none"
-              />
+              <div key={key} className="h-36 animate-pulse bg-muted motion-reduce:animate-none" />
             ))}
           </div>
           <div
             aria-hidden="true"
-            className="h-56 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none"
+            className="h-56 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
           />
         </div>
       ) : null}
@@ -185,7 +182,7 @@ export function DashboardPage() {
               aria-labelledby="dashboard-imports"
               className="min-w-0 overflow-hidden rounded-lg border border-border"
             >
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary px-4 py-3">
+              <header className="surface-panel flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
                 <h2
                   id="dashboard-imports"
                   className="flex items-center gap-2 text-sm font-semibold"
@@ -206,7 +203,7 @@ export function DashboardPage() {
                     <li key={item.id}>
                       <Link
                         to={`/admin/media/imports/${item.id}`}
-                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       >
                         <span className="flex items-center gap-2">
                           {item.type === "MOVIE" ? (
@@ -237,7 +234,7 @@ export function DashboardPage() {
               aria-labelledby="dashboard-activity"
               className="min-w-0 overflow-hidden rounded-lg border border-border"
             >
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary px-4 py-3">
+              <header className="surface-panel flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
                 <h2
                   id="dashboard-activity"
                   className="flex items-center gap-2 text-sm font-semibold"

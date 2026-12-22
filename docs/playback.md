@@ -41,6 +41,19 @@ La sesión conserva un **lease de 75 segundos**. Los clientes envían heartbeats
 
 Suspender una pestaña, app o televisor puede impedir los heartbeats. Ampliar el enlace **no** evita que venza el lease en ese caso.
 
+## Reproducciones simultáneas según perfiles existentes
+
+El límite de **nuevas autorizaciones** de reproducción por cuenta es siempre el número actual de perfiles no eliminados de esa cuenta. No hay un ajuste independiente de reproducciones, ni se utiliza `maxProfiles` (que solo limita cuántos perfiles se pueden crear).
+
+- Una cuenta con 5 perfiles existentes admite hasta 5 reproducciones simultáneas en total. Si solo tiene 2 perfiles creados, admite 2 aunque el máximo configurable de perfiles sea 5 o 20.
+- El cupo se comparte entre perfiles y dispositivos; no impone una reproducción exclusiva por perfil. ROOT, ADMIN y USER siguen la misma regla.
+- Crear o eliminar un perfil ajusta el cupo para la siguiente autorización, incluida una recuperación que deba abrir una sesión nueva. No se guarda un contador de capacidad que pueda quedar desactualizado.
+- Borrar un perfil invalida sus propias sesiones por la comprobación de perfil existente. **No se expulsan otras reproducciones ya admitidas**: si se elimina un perfil sin uso y el número de streams restantes supera temporalmente el cupo reducido, no se admiten más hasta que se libere capacidad. Heartbeat no reevalúa ese cupo.
+- Solo consumen cupo las sesiones de reproducción no eliminadas, no terminadas y no vencidas, con perfil y sesión de autenticación activos. Un reproductor pausado que siga renovando su lease también ocupa una plaza.
+- Al llegar al cupo, la API conserva el error `STREAM_LIMIT`. El reemplazo de un lease propio mediante `previousId` libera su plaza dentro de la misma transacción; un reemplazo rechazado revierte ese cambio.
+
+Autorización, creación y eliminación de perfiles toman primero el mismo bloqueo de fila de usuario. El servidor vuelve a comprobar el perfil dentro del bloqueo, para no admitir una reproducción sobre un perfil eliminado durante la solicitud.
+
 ## Comportamiento de los clientes
 
 Los tres conservan un stream sano y renuevan al reanudar/buscar si al enlace le quedan **45 segundos o menos**, o intentan recuperar un fallo compatible con vencimiento. Un cambio de fuente restaura la posición local; no debe retroceder al progreso atrasado del servidor.
@@ -81,7 +94,18 @@ Los tres conservan un stream sano y renuevan al reanudar/buscar si al enlace le 
 2. Publicar/reconstruir la web para obtener también su mejora de recuperación.
 3. Mobile y TV ya consumen `expiresIn` y tienen recuperación de sesión; no necesitan un cambio de contrato ni una publicación solo para aprovechar la nueva duración. No se modificaron sus motores de reproducción.
 
-No hay migración de base de datos, dependencias nuevas ni cambios en el formato de respuestas.
+La ampliación de validez de enlaces, por sí sola, no necesita migración ni cambia el formato de sus respuestas.
+
+### Cambio de política de reproducciones
+
+La migración `20261222010000_profile_based_stream_limit` elimina únicamente la columna obsoleta `User.maxStreams`. No borra cuentas, perfiles, gradientes, historial ni archivos. Los valores anteriores de ese ajuste dejan de utilizarse; no se copian al número de perfiles.
+
+1. Hacer una copia de seguridad y preparar el servidor y la web actualizados.
+2. **Detener las instancias del servidor antiguo antes de eliminar la columna**, o desplegar primero el servidor nuevo, que funciona tanto con la columna sobrante como sin ella. Un binario antiguo sigue consultándola y no es compatible con la migración aplicada.
+3. Regenerar Prisma y compilar el servidor con el esquema actualizado; aplicar `prisma migrate deploy` con el procedimiento habitual de la instalación y arrancar/reiniciar el servidor nuevo. No usar `db push` ni resetear la base.
+4. Publicar la web actualizada para retirar el campo de los formularios de creación y edición de usuarios y mostrar la explicación correcta. Mobile y TV usan la política del servidor sin necesitar una nueva versión.
+
+El contrato de usuarios ya no exige ni devuelve `maxStreams`; si un cliente antiguo todavía lo envía, Zod lo descarta como cualquier clave desconocida y no modifica el cupo. `maxProfiles` y `maxDevices` siguen siendo configurables.
 
 ## Verificación
 
@@ -96,7 +120,21 @@ node --test apps/tv/tests/playback-session.test.mjs
 
 Se cubren límites y duración inválida, coincidencia entre validez anunciada y ticket local/firma S3, streams sanos tras caducar la URL, recuperación de lease con URL de larga duración, pausa/posición, seek a cero y concurrencia/salida en web. Los tests web usan un arnés de hooks determinista, no el scheduler real de React. Los tests TV usan el propietario real de sesión con un motor simulado; los móviles no cargan Expo Video nativo.
 
-### Resultado de la validación de este cambio
+### Pruebas del cupo por perfiles
+
+`pnpm --filter server test:playback` también ejecuta los tests de admisión con dobles de transacción. Para las pruebas reales de PostgreSQL, usar **solo una base desechable con todas las migraciones aplicadas**:
+
+```sh
+PLAYBACK_TEST_DATABASE_URL=postgresql://... pnpm --filter server test:playback
+```
+
+Cubren perfiles eliminados y ajenos, capacidad real frente a máximos configurables, las tres funciones de cuenta, altas/bajas de perfiles, dos autorizaciones concurrentes para la última plaza, reemplazos y rollback, sesiones inactivas y esperas reales por el bloqueo durante altas/bajas de perfiles. Se usan los servicios reales con PostgreSQL, pero no se descarga ni decodifica un video.
+
+`apps/web/tests/user-limits.playwright.txt`, ejecutado con `playwright-cli` sobre el servidor Vite, monta los formularios reales de crear/editar usuario. Comprueba 375/1280 px y ES/EN/PT, los dos campos configurables restantes y que los envíos POST/PATCH no incluyan el ajuste eliminado. Todas las peticiones de usuario están interceptadas: no crea ni modifica cuentas reales.
+
+Esta política pasó 20 tests de reproducción del servidor (incluidos los casos PostgreSQL en una base desechable con las siete migraciones), 9 de autenticación, 48 tests de clientes, lint/build de servidor y web y las 12 combinaciones de formulario/idioma/tamaño del navegador. No incluye reproducción en dispositivos físicos.
+
+### Resultado histórico de la validación de validez de enlaces
 
 - 29 tests aprobados: servidor (3), web (16, incluyendo 3 de dirección de servidor), mobile (7) y TV (3).
 - Lint aprobado en servidor, web, mobile y TV; comprobación de formato y `git diff --check` sin errores.

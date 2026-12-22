@@ -51,7 +51,7 @@ export function StorageExplorer({
     <section aria-label={t("storage.browse")} className="grid min-w-0 gap-4 text-left">
       <nav
         aria-label={t("adminUi.storagePath", { defaultValue: "Folder path" })}
-        className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-secondary p-2 text-xs"
+        className="surface-panel flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-card p-2 text-xs"
       >
         <Button type="button" size="sm" variant="ghost" onClick={() => browse("")}>
           {t("storage.base")}

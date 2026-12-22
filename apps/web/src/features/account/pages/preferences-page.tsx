@@ -98,7 +98,7 @@ export function PreferencesPage() {
                   />
                   <span
                     lang={value}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground peer-checked:border-emphasis peer-checked:bg-secondary peer-checked:font-semibold peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+                    className="inline-flex min-h-12 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground peer-checked:border-emphasis peer-checked:surface-selected peer-checked:font-semibold peer-checked:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
                   >
                     {label}
                   </span>

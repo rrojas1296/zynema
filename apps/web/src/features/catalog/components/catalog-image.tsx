@@ -18,7 +18,7 @@ export function CatalogImage({
   const [failed, setFailed] = useState<string[]>([]);
   const source = [src, fallbackSrc].find((url) => url && !failed.includes(url));
   return (
-    <div className={cn("relative grid overflow-hidden place-items-center bg-secondary", className)}>
+    <div className={cn("relative grid overflow-hidden place-items-center bg-card", className)}>
       <Film aria-hidden="true" className="size-8 text-muted-foreground/60" />
       {source ? (
         <img

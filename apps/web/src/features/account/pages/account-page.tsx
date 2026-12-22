@@ -100,7 +100,9 @@ export function AccountPage() {
                   className={({ isActive }) =>
                     cn(
                       "inline-flex h-10 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
-                      isActive ? "bg-accent font-medium text-foreground" : "text-muted-foreground",
+                      isActive
+                        ? "surface-selected font-medium text-foreground"
+                        : "text-muted-foreground",
                     )
                   }
                 >

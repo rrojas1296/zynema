@@ -9,6 +9,7 @@ import { Prisma } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { hashPassword, validatePassword } from "../../auth/utils/password.js";
 import type { Account } from "../../auth/utils/session-account.js";
+import { profileIdentity } from "../../profiles/utils/profile-identity.js";
 import type {
   editUserSchema,
   newUserSchema,
@@ -24,7 +25,6 @@ const fields = {
   expiresAt: true,
   maxProfiles: true,
   maxDevices: true,
-  maxStreams: true,
   mustChangePassword: true,
   createdAt: true,
   deletedAt: true,
@@ -91,7 +91,7 @@ export class UsersService {
             ...data,
             passwordHash,
             preferences: { create: {} },
-            profiles: { create: { name: data.name } },
+            profiles: { create: profileIdentity({ name: data.name }) },
           },
           select: fields,
         });

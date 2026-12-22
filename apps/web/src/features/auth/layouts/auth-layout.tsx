@@ -21,7 +21,7 @@ export function AuthLayout() {
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-linear-to-b from-secondary/65 via-background/90 to-background"
+        className="absolute inset-0 -z-10 bg-linear-to-b from-background/65 via-background/90 to-background"
       />
       <motion.section
         initial={reducedMotion ? false : { opacity: 0 }}

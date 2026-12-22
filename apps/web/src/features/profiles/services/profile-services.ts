@@ -5,6 +5,7 @@ export interface Profile {
   id: string;
   name: string;
   avatar: string | null;
+  avatarGradient?: string[];
 }
 export interface ProfileInput {
   name: string;

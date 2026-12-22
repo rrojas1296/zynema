@@ -71,7 +71,7 @@ export function PlayerLayout() {
             : "bg-linear-to-b from-background/90 via-background/55 to-transparent",
         )}
       >
-        <div className="mx-auto flex min-h-16 max-w-[100rem] flex-wrap items-center gap-x-6 px-5 sm:px-9 lg:min-h-20 lg:gap-x-10 lg:px-14">
+        <div className="mx-auto flex min-h-16 max-w-[100rem] flex-wrap items-center gap-x-2 px-4 sm:gap-x-6 sm:px-9 lg:min-h-20 lg:gap-x-10 lg:px-14">
           <Link
             to="/home"
             aria-label="Zynema"
@@ -110,7 +110,7 @@ export function PlayerLayout() {
                 className={({ isActive }) =>
                   cn(
                     "inline-flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                    isActive ? "bg-secondary/90 text-foreground" : "text-white/80",
+                    isActive ? "surface-selected text-foreground" : "text-white/80",
                   )
                 }
               >
@@ -135,19 +135,21 @@ export function PlayerLayout() {
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="group h-11 min-w-0 gap-2 px-2 text-white hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10"
+                  className="group size-11 min-w-0 shrink-0 gap-2 px-0 text-white hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10 sm:w-auto sm:px-2"
+                  aria-label={t("nav.account")}
                   title={account?.name ?? t("nav.account")}
                 >
-                  <span className="max-w-24 truncate text-sm md:max-w-36">
+                  <UserRound aria-hidden="true" className="size-5 sm:hidden" />
+                  <span className="hidden max-w-24 truncate text-sm sm:inline md:max-w-36">
                     {account?.name ?? t("nav.account")}
                   </span>
                   <ChevronDown
                     aria-hidden="true"
-                    className="size-3.5 shrink-0 text-white/70 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                    className="hidden size-3.5 shrink-0 text-white/70 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none sm:block"
                   />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 max-w-[calc(100vw-2rem)]">
+              <DropdownMenuContent align="end" className="w-48 max-w-[calc(100vw-2rem)] sm:w-56">
                 <DropdownMenuItem asChild>
                   <Link to="/account">
                     <UserRound aria-hidden="true" />

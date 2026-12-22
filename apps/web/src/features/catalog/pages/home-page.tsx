@@ -23,7 +23,7 @@ export function HomePage() {
     >
       <h1 className="sr-only">{t("nav.home")}</h1>
       {home.isPending ? (
-        <div role="status" className="bg-secondary motion-safe:animate-pulse">
+        <div role="status" className="bg-card motion-safe:animate-pulse">
           <span className="sr-only">{t("common.loading")}</span>
           <div
             aria-hidden="true"

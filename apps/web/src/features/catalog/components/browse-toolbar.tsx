@@ -25,7 +25,7 @@ export function BrowseToolbar({
               {t("browseUi.filters")}
             </h2>
             {catalogFilters.count > 0 ? (
-              <span className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-emphasis">
+              <span className="surface-selected rounded-full border border-border px-2.5 py-1 text-xs font-medium text-emphasis">
                 {t("browseUi.activeFilters", { count: catalogFilters.count })}
               </span>
             ) : null}
@@ -49,7 +49,7 @@ export function BrowseToolbar({
     );
   }
   return (
-    <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 rounded-lg border border-white/10 bg-secondary/80 p-4 md:grid-cols-4 xl:flex xl:gap-4 xl:p-5">
+    <div className="surface-panel grid grid-cols-2 items-start gap-x-3 gap-y-4 rounded-lg border border-border bg-card p-4 md:grid-cols-4 xl:flex xl:gap-4 xl:p-5">
       {children}
     </div>
   );

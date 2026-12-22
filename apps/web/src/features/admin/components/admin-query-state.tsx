@@ -28,7 +28,7 @@ export function AdminQueryState({
     return (
       <p
         role="status"
-        className="flex items-center gap-2 rounded-lg bg-secondary px-4 py-8 text-sm text-muted-foreground"
+        className="surface-panel flex items-center gap-2 rounded-lg bg-card px-4 py-8 text-sm text-muted-foreground"
       >
         <LoaderCircle className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
         {t("common.loading")}

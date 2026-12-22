@@ -288,7 +288,7 @@ export function MediaUploadPage() {
             aria-current={stage === step ? "step" : undefined}
             className={
               stage === step
-                ? "rounded-lg border border-border bg-secondary p-3 font-medium text-foreground"
+                ? "surface-selected rounded-lg border border-border p-3 font-medium text-foreground"
                 : "rounded-lg border border-transparent p-3 text-muted-foreground"
             }
           >
@@ -310,7 +310,7 @@ export function MediaUploadPage() {
             })}
           >
             <div
-              className="grid justify-items-center gap-3 rounded-xl border border-dashed border-border bg-secondary/40 px-5 py-8 text-center"
+              className="surface-panel grid justify-items-center gap-3 rounded-xl border border-dashed border-border bg-card px-5 py-8 text-center"
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
@@ -567,7 +567,7 @@ export function MediaUploadPage() {
         </p>
       ) : null}
       {stage === "result" ? (
-        <p role="status" className="rounded-lg bg-secondary p-4 text-sm">
+        <p role="status" className="surface-panel rounded-lg bg-card p-4 text-sm">
           {t("adminUi.ingestUploadResult", {
             defaultValue:
               "{{ready}} of {{total}} files ready. Review file statuses above before retrying unfinished uploads or starting a new batch.",

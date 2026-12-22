@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
 import { AudioLines, Play, X } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
-import { GradientPanel } from "@/components/ui/gradient-surface";
+import { GradientPanel, SurfaceGradient } from "@/components/ui/gradient-surface";
 import { palettes } from "@/constants/design-tokens";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -113,6 +113,7 @@ export const PlayerEpisodeDialog = memo(function PlayerEpisodeDialog({
                           current ? "border-emphasis bg-secondary" : "border-border bg-transparent",
                         )}
                       >
+                        {current ? <SurfaceGradient selected radius={12} /> : null}
                         <EpisodeThumbnail
                           uri={item.still}
                           title={name}

@@ -75,9 +75,16 @@ export class PlaybackService {
           userId,
           AND: [activeSession(now), { user: { mustChangePassword: false } }],
         },
-        select: { user: { select: { maxStreams: true } } },
+        select: {
+          user: { select: { _count: { select: { profiles: { where: { deleted: false } } } } } },
+        },
       });
       if (!session) throw new ForbiddenException("FORBIDDEN");
+      const profile = await tx.profile.findFirst({
+        where: { id: profileId, userId, deleted: false },
+        select: { id: true },
+      });
+      if (!profile) throw new NotFoundException("PROFILE_NOT_FOUND");
       if (input.previousId) {
         await tx.playbackSession.updateMany({
           where: { id: input.previousId, profileId, sessionId: principal.sessionId, endedAt: null },
@@ -93,7 +100,7 @@ export class PlaybackService {
           session: activeSession(now),
         },
       });
-      if (count >= session.user.maxStreams) throw new ForbiddenException("STREAM_LIMIT");
+      if (count >= session.user._count.profiles) throw new ForbiddenException("STREAM_LIMIT");
       await tx.playbackSession.create({
         data: {
           id: playbackId,

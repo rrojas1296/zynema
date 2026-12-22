@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { Pressable } from "react-native";
 import { cva, type VariantProps } from "class-variance-authority";
 import { TextClassContext } from "@/components/ui/text";
+import { SurfaceGradient } from "@/components/ui/gradient-surface";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -24,7 +25,7 @@ const buttonVariants = cva(
 
 type ButtonProps = ComponentProps<typeof Pressable> & VariantProps<typeof buttonVariants>;
 
-export function Button({ className, variant = "default", size, ...props }: ButtonProps) {
+export function Button({ className, variant = "default", size, children, ...props }: ButtonProps) {
   return (
     <TextClassContext.Provider
       value={cn(
@@ -40,7 +41,16 @@ export function Button({ className, variant = "default", size, ...props }: Butto
         accessibilityRole="button"
         className={cn(buttonVariants({ variant, size }), props.disabled && "opacity-50", className)}
         {...props}
-      />
+      >
+        {(state) => (
+          <>
+            {variant === "default" || variant === "secondary" ? (
+              <SurfaceGradient selected={variant === "default"} radius={9999} />
+            ) : null}
+            {typeof children === "function" ? children(state) : children}
+          </>
+        )}
+      </Pressable>
     </TextClassContext.Provider>
   );
 }

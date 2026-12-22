@@ -1,0 +1,103 @@
+async page => {
+  // Run with playwright-cli against the web Vite development server (source modules required).
+  // The real components use in-memory fixtures; no live account or backend writes are needed.
+  const origin = new URL(page.url()).origin;
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${origin}/connect`);
+  await page.locator('main').waitFor();
+  await page.waitForFunction(() => {
+    const section = document.querySelector('main section');
+    return section && getComputedStyle(section).opacity === '1';
+  });
+  await page.screenshot({ path: '.playwright-cli/surfaces-auth-mobile.png', fullPage: true, scale: 'css' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: '.playwright-cli/surfaces-auth-desktop.png', fullPage: true, scale: 'css' });
+  await page.evaluate(async () => {
+    const dependency = (name) => performance.getEntriesByType('resource').find((entry) => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, router, { QueryClientProvider }, { queryClient }, { useAuthStore }, { AdminLayout }, { DashboardPage }, { AccountPage }, { PreferencesPage }, { PlayerLayout }, { BrowseFrame }, { BrowseToolbar }, { Input }] = await Promise.all([
+      import(dependency('react.js')),
+      import(dependency('react-dom_client.js')),
+      import(dependency('react-router.js')),
+      import(dependency('@tanstack_react-query.js')),
+      import('/src/lib/query-client.ts'),
+      import('/src/stores/auth-store.ts'),
+      import('/src/features/admin/layouts/admin-layout.tsx'),
+      import('/src/features/dashboard/pages/dashboard-page.tsx'),
+      import('/src/features/account/pages/account-page.tsx'),
+      import('/src/features/account/pages/preferences-page.tsx'),
+      import('/src/features/catalog/layouts/player-layout.tsx'),
+      import('/src/features/catalog/components/browse-frame.tsx'),
+      import('/src/features/catalog/components/browse-toolbar.tsx'),
+      import('/src/components/ui/input.tsx'),
+    ]);
+    await import('/src/lib/i18n.ts');
+    const h = React.createElement;
+    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+    queryClient.setQueryData(['admin', 'dashboard'], {
+      message: 'OK', status: 200,
+      data: { movies: 0, series: 1, episodes: 1, users: 2, devices: 3, streams: 0, bytes: '1600000000', pending: 0, errors: 0, recentImports: [], activity: [] },
+    });
+    queryClient.setQueryData(['account', 'preferences'], {
+      message: 'OK', status: 200,
+      data: { locale: 'es', metadataLocale: 'es', audio: 'es', subtitles: 'es', autoplay: true, quality: 'auto' },
+    });
+    document.getElementById('root').style.display = 'none';
+    useAuthStore.setState({ checked: true, profileId: 'preview-profile', session: { accessToken: 'preview', account: { id: 'preview', name: 'María Rodríguez', email: 'preview@example.test', role: 'ADMIN', mustChangePassword: false } } });
+    const host = document.createElement('div');
+    host.id = 'surface-preview';
+    document.body.append(host);
+    const catalog = h(BrowseFrame, { title: 'Películas', description: 'Explora tu biblioteca de películas.' }, h(BrowseToolbar, null, h('label', { className: 'space-y-2 text-sm' }, 'Buscar', h(Input, { placeholder: 'Título de la película' }))));
+    window.__surfacesRouter = router.createMemoryRouter([
+      { path: '/admin', element: h(AdminLayout), children: [{ index: true, element: h(DashboardPage) }] },
+      { path: '/account', element: h(AccountPage), children: [{ path: 'preferences', element: h(PreferencesPage) }] },
+      { element: h(PlayerLayout), children: [{ path: '/movies', element: catalog }] },
+    ], { initialEntries: ['/admin'] });
+    ReactDOM.createRoot(host).render(h(QueryClientProvider, { client: queryClient }, h(router.RouterProvider, { router: window.__surfacesRouter })));
+  });
+  const results = [];
+  for (const [route, name, selector] of [
+    ['/admin', 'dashboard', '#dashboard-media'],
+    ['/account/preferences', 'preferences', '#preferences-title'],
+    ['/movies', 'catalog', '#surface-preview h1'],
+  ]) {
+    await page.evaluate(route => window.__surfacesRouter.navigate(route), route);
+    await page.locator(selector).waitFor();
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({ path: `.playwright-cli/surfaces-${name}-${width}.png`, fullPage: true, scale: 'css' });
+      const result = await page.evaluate(() => {
+        const panels = [...document.querySelectorAll('#surface-preview .surface-panel')];
+        const selected = document.querySelector('#surface-preview .surface-selected');
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          panels: panels.length,
+          gradients: panels.every(el => getComputedStyle(el).backgroundImage.startsWith('linear-gradient(')),
+          selectedGradient: !selected || getComputedStyle(selected).backgroundImage.startsWith('linear-gradient('),
+        };
+      });
+      if (result.overflow || !result.panels || !result.gradients || !result.selectedGradient) throw new Error(`${name} at ${width}: ${JSON.stringify(result)}`);
+      if (name === 'preferences') {
+        const checked = await page.locator('input[name="locale"]:checked').evaluate(el => getComputedStyle(el.nextElementSibling).backgroundImage);
+        const unchecked = await page.locator('input[name="locale"]:not(:checked)').first().evaluate(el => getComputedStyle(el.nextElementSibling).backgroundImage);
+        if (!checked.startsWith('linear-gradient(') || unchecked !== 'none') throw new Error('Preference selection styling did not compile correctly');
+      }
+      results.push({ screen: name, width, ...result });
+    }
+  }
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    const menu = page.getByRole('menu');
+    await menu.waitFor();
+    const result = await menu.evaluate(el => ({
+      gradient: getComputedStyle(el).backgroundImage.startsWith('linear-gradient('),
+      fits: el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth,
+      items: el.querySelectorAll('[role="menuitem"]').length,
+    }));
+    if (!result.gradient || !result.fits || result.items !== 4) throw new Error(`Account menu at ${width}: ${JSON.stringify(result)}`);
+    await page.screenshot({ path: `.playwright-cli/surfaces-menu-${width}.png`, fullPage: true, scale: 'css' });
+    await page.keyboard.press('Escape');
+    results.push({ screen: 'account-menu', width, ...result });
+  }
+  return { passed: true, results };
+}

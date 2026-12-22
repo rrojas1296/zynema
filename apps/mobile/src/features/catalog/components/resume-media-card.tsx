@@ -1,6 +1,7 @@
 import { Info, Play } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { GradientPanel } from "@/components/ui/gradient-surface";
 import { useTheme } from "@/hooks/use-theme";
 import { useCatalogTranslation } from "../i18n";
 import type { MediaCard } from "../types/catalog.types";
@@ -15,7 +16,7 @@ export function ResumeMediaCard({ media }: { media: MediaCard }) {
   const canPlay = media.type === "MOVIE" || !!episode;
   const detailsLabel = `${t("details")}: ${media.title}`;
   return (
-    <View className="gap-2 rounded-2xl border border-border bg-secondary p-2">
+    <GradientPanel radius={16} className="gap-2 p-2">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={canPlay ? `${t("resumePlayback")}: ${media.title}` : detailsLabel}
@@ -63,6 +64,6 @@ export function ResumeMediaCard({ media }: { media: MediaCard }) {
         </View>
         <Info size={17} color={colors.muted} aria-hidden />
       </Pressable>
-    </View>
+    </GradientPanel>
   );
 }

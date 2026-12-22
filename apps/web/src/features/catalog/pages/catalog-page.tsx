@@ -48,7 +48,7 @@ function filterControl(panel: boolean, selected: boolean) {
   return cn(
     "w-full",
     panel ? "h-11 rounded-full hover:bg-accent" : "h-9",
-    panel && selected && "border-emphasis bg-secondary",
+    panel && selected && "surface-selected border-emphasis",
   );
 }
 

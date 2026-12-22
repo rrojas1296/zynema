@@ -4,9 +4,9 @@ import { Keyboard, Platform, StyleSheet, TextInput, View, type TextInputProps } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, ChevronDown, X, type LucideIcon } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
+import { SurfaceGradient } from "@/components/ui/gradient-surface";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/hooks/use-theme";
-import { mobileGradients } from "@/constants/design-tokens";
 import { cn } from "@/lib/utils";
 import { SelectSheet } from "./select-sheet";
 
@@ -18,7 +18,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    marginBottom: 12,
     borderWidth: 1,
     borderRadius: 9999, // Matches the shared Input's rounded-full shape.
     fontSize: 16,
@@ -109,6 +108,7 @@ export function SelectField<Value extends string>({
           setOpen(true);
         }}
       >
+        {compact || chip ? <SurfaceGradient selected={chip?.active} radius={9999} /> : null}
         {chip && ChipIcon ? (
           <>
             <ChipIcon size={16} color={colors.foreground} aria-hidden />
@@ -126,10 +126,9 @@ export function SelectField<Value extends string>({
           <BottomSheetFlatList<SelectOption<Value>>
             data={choices}
             keyboardShouldPersistTaps="handled"
-            stickyHeaderIndices={[0]}
             contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(12, bottom) }}
             ListHeaderComponent={
-              <View style={{ backgroundColor: mobileGradients.panel[0] }}>
+              <View>
                 <View className="flex-row items-center justify-between gap-3">
                   <Text accessibilityRole="header" className="flex-1 text-xl font-bold">
                     {label}
@@ -137,6 +136,7 @@ export function SelectField<Value extends string>({
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="border-0 bg-transparent"
                     accessibilityLabel={closeLabel}
                     onPress={close}
                   >
@@ -144,24 +144,27 @@ export function SelectField<Value extends string>({
                   </Button>
                 </View>
                 {search ? (
-                  <SheetSearchInput
-                    accessibilityLabel={search.label}
-                    placeholder={search.label}
-                    placeholderTextColor={colors.muted}
-                    selectionColor={colors.primary}
-                    value={query}
-                    onChangeText={setQuery}
-                    keyboardType={search.keyboardType}
-                    maxLength={search.maxLength}
-                    style={[
-                      styles.search,
-                      {
-                        backgroundColor: colors.secondary,
-                        borderColor: colors.input,
-                        color: colors.foreground,
-                      },
-                    ]}
-                  />
+                  <View className="relative mb-3">
+                    <SurfaceGradient radius={9999} />
+                    <SheetSearchInput
+                      accessibilityLabel={search.label}
+                      placeholder={search.label}
+                      placeholderTextColor={colors.muted}
+                      selectionColor={colors.emphasis}
+                      value={query}
+                      onChangeText={setQuery}
+                      keyboardType={search.keyboardType}
+                      maxLength={search.maxLength}
+                      style={[
+                        styles.search,
+                        {
+                          backgroundColor: "transparent",
+                          borderColor: colors.input,
+                          color: colors.foreground,
+                        },
+                      ]}
+                    />
+                  </View>
                 ) : null}
               </View>
             }
@@ -175,7 +178,7 @@ export function SelectField<Value extends string>({
               const checked = option.value === value;
               return (
                 <Button
-                  variant={checked ? "secondary" : "ghost"}
+                  variant={checked ? "default" : "ghost"}
                   className="justify-between px-3"
                   accessibilityRole="radio"
                   accessibilityState={{ checked }}

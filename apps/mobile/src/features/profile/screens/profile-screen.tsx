@@ -59,6 +59,7 @@ export function ProfileScreen() {
             profileId={profileId ?? account?.id ?? "zynema"}
             name={profile?.name ?? account?.name ?? "Zynema"}
             avatar={profile?.avatar}
+            avatarGradient={profile?.avatarGradient}
             className="h-24 w-24"
           />
           <Text className="text-2xl font-bold">{profile?.name ?? account?.name}</Text>

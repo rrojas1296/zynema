@@ -50,6 +50,7 @@ export function AdminUserProfilesPage() {
                     profileId={profile.id}
                     name={profile.name}
                     avatar={profile.avatar}
+                    avatarGradient={profile.avatarGradient}
                     className="size-10 text-sm"
                   />
                   <span className="min-w-0 break-words text-sm font-medium">{profile.name}</span>

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "docker compose -f compose.dev.yaml up",
     "dev:backend": "docker compose -f compose.dev.yaml up server database",
+    "dev:web": "docker compose -f compose.dev.yaml up web",
     "dev:tv": "pnpm --filter tv dev",
     "dev:mobile": "pnpm --filter mobile dev:go",
     "lint": "pnpm -r lint",

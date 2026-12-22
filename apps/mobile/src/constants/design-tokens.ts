@@ -2,11 +2,11 @@ export const palettes = {
   dark: {
     background: "#090B11",
     foreground: "#F4F4F6",
-    primary: "#293244",
-    secondary: "#131D2E",
-    card: "#161B24",
+    primary: "#292D35",
+    secondary: "#191E28",
+    card: "#11151D",
     border: "#303641",
-    input: "#6F7580",
+    input: "#7D838E",
     muted: "#AFB1BB",
     emphasis: "#E1E1E7",
     destructive: "#ff8495",
@@ -31,8 +31,9 @@ export const palettes = {
 
 export const mobileGradients = {
   screen: [palettes.dark.secondary, palettes.dark.background],
-  panel: ["#1C222D", "#11151D"],
-  auth: ["#131D2E91", "#0E121AEB", palettes.dark.background],
+  panel: [palettes.dark.secondary, palettes.dark.card],
+  selected: [palettes.dark.primary, "#20242C"],
+  auth: ["#090B1191", "#11151DEB", palettes.dark.background],
   navigation: ["#11151DF7", "#090B11FC"],
   playerTop: ["#090B11F5", "#090B11AB", "#090B1100"],
   playerBottom: ["#090B1100", "#090B11C9", "#090B11FA"],

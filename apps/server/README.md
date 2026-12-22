@@ -21,13 +21,17 @@
   <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
   [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
+## Identidad de perfiles
+
+El degradado se persiste como tres colores en `Profile.avatarGradient`, se asigna en todas las rutas de creación —incluido ROOT— y se devuelve al listar, crear y editar. Aplicar `20261222000000_profile_avatar_gradient` antes de servir el servidor actualizado. [Contrato, backfill y pruebas](../../docs/profiles.md).
+
 ## Description
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
 ## Política de reproducción
 
-La [documentación compartida de reproducción](../../docs/playback.md) describe la validez adaptativa de enlaces local/S3 (doble de la duración inspeccionada, entre 2 y 10 horas), el lease de 75 segundos y la recuperación en web, mobile y TV.
+La [documentación compartida de reproducción](../../docs/playback.md) describe la validez adaptativa de enlaces local/S3 (doble de la duración inspeccionada, entre 2 y 10 horas), el lease de 75 segundos y la recuperación en web, mobile y TV. El cupo de nuevas reproducciones es el número de perfiles existentes de la cuenta, sin ajuste independiente. La migración `20261222010000_profile_based_stream_limit` retira `User.maxStreams`: detener servidores antiguos o desplegar primero el servidor nuevo antes de aplicarla. Las pruebas PostgreSQL se habilitan con `PLAYBACK_TEST_DATABASE_URL` apuntando solo a una base desechable migrada.
 
 Pruebas específicas desde la raíz: `pnpm --filter server test:playback`.
 

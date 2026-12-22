@@ -68,8 +68,8 @@ export function BrowseResults({
           >
             {Array.from({ length: 6 }, (_, index) => (
               <div key={index} className="space-y-3 motion-safe:animate-pulse">
-                <div className="aspect-[2/3] rounded-xl bg-secondary" />
-                <div className="h-4 w-3/4 rounded bg-secondary" />
+                <div className="aspect-[2/3] rounded-xl bg-muted" />
+                <div className="h-4 w-3/4 rounded bg-muted" />
               </div>
             ))}
           </div>
