@@ -73,7 +73,7 @@ export function CatalogResults({
       ) : value.items.length ? (
         <div
           ref={grid}
-          className="grid grid-cols-[repeat(auto-fill,minmax(clamp(6rem,10.2vw,11rem),1fr))] gap-[.72rem] [&>button]:w-full"
+          className="grid grid-cols-[repeat(auto-fill,minmax(clamp(8.5rem,13.5vw,14rem),1fr))] gap-[1rem] [&>button]:w-full"
         >
           {value.items.map((item) => (
             <TitleTile

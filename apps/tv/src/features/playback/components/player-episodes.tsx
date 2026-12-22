@@ -60,7 +60,7 @@ export function PlayerEpisodes({
                   data-focus={`player-episode:${episode.id}`}
                   aria-current={active ? "true" : undefined}
                   disabled={active || disabled}
-                  className="grid w-full grid-cols-[minmax(0,6.75rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-ui-line bg-ui-control p-2 text-left enabled:cursor-pointer enabled:hover:border-ui-accent focus:bg-ui-selected aria-[current=true]:border-ui-accent aria-[current=true]:bg-ui-selected"
+                  className="grid w-full grid-cols-[minmax(0,6.75rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-ui-line tv-surface-panel p-2 text-left enabled:cursor-pointer enabled:hover:border-ui-accent focus:tv-surface-selected aria-[current=true]:border-ui-accent aria-[current=true]:tv-surface-selected"
                   onClick={() => select(episode.id)}
                 >
                   <Artwork
@@ -76,7 +76,7 @@ export function PlayerEpisodes({
                       <span className="text-sm font-semibold wrap-anywhere">{episode.title}</span>
                     )}
                     {active ? (
-                      <span className="justify-self-start rounded-full border border-ui-input bg-ui-panel px-2 py-0.5 text-xs text-ui-accent">
+                      <span className="justify-self-start rounded-full border border-ui-input tv-surface-panel px-2 py-0.5 text-xs text-ui-accent">
                         {t("En reproducción", "Now playing", "Em reprodução")}
                       </span>
                     ) : null}

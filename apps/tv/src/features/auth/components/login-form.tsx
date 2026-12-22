@@ -39,7 +39,7 @@ export function LoginForm({
       )}
       <label htmlFor="email">Correo electrónico</label>
       <input
-        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
+        className="min-h-10 w-full rounded-full border border-ui-input tv-surface-panel px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="email"
         data-focus="email"
         name="email"
@@ -50,7 +50,7 @@ export function LoginForm({
       />
       <label htmlFor="password">Contraseña</label>
       <input
-        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
+        className="min-h-10 w-full rounded-full border border-ui-input tv-surface-panel px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="password"
         data-focus="password"
         name="password"
@@ -59,7 +59,7 @@ export function LoginForm({
         autoComplete="current-password"
         maxLength={128}
       />
-      <label className="flex cursor-pointer items-start gap-2 rounded-brand border border-white/10 bg-white/5 p-2.5 focus-within:outline-2 focus-within:outline-focus">
+      <label className="flex cursor-pointer items-start gap-2 rounded-brand border border-ui-line tv-surface-panel p-2.5 focus-within:outline-2 focus-within:outline-focus">
         <input
           type="checkbox"
           data-focus="remember-session"

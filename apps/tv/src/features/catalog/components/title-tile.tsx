@@ -32,7 +32,7 @@ export function TitleTile({
   return (
     <button
       type="button"
-      className={`group tv-surface-panel block min-w-0 cursor-pointer overflow-hidden rounded-xl border border-ui-line text-left hover:border-ui-focus focus:border-ui-focus ${wide ? "w-[clamp(10rem,16.5vw,16rem)]" : "w-[clamp(6rem,10.25vw,11rem)]"}`}
+      className={`group relative block min-w-0 cursor-pointer overflow-hidden rounded-[.45rem] border border-transparent bg-transparent text-left hover:border-ui-input focus:border-ui-focus ${wide ? "w-[clamp(12rem,19.5vw,21rem)]" : "w-[clamp(8.5rem,13.5vw,14rem)]"}`}
       data-focus={focusId}
       aria-label={`${item.title} ${item.episode ? caption : (item.year ?? kind)}`}
       onClick={open}
@@ -55,21 +55,25 @@ export function TitleTile({
             <Star size={12} className="shrink-0" /> {rating}
           </span>
         ) : null}
-        {progress > 0 && (
-          <span className="absolute inset-x-0 bottom-0 h-1 bg-ui-line" aria-hidden="true">
-            <span className="block h-full bg-ui-accent" style={{ width: `${progress * 100}%` }} />
-          </span>
-        )}
       </span>
-      <span className="grid gap-1.5 border-t border-ui-line p-2.5 group-focus:bg-ui-selected">
-        <strong className="line-clamp-2 min-h-[2.35em] text-[.82rem] leading-[1.18] font-semibold wrap-anywhere">
+      <span
+        className={`grid gap-1.5 px-[.7rem] py-[.65rem] ${wide ? "tv-tile-scrim absolute inset-x-0 bottom-0 pt-[2rem]" : "bg-ui-background group-focus:tv-surface-selected"}`}
+      >
+        <strong
+          className={`line-clamp-2 text-[.85rem] leading-[1.2] font-semibold wrap-anywhere ${wide ? "" : "min-h-[2.4em]"}`}
+        >
           {item.title}
         </strong>
-        <small className="flex min-w-0 items-center gap-1 text-xs text-ui-muted tabular-nums">
+        <small className="flex min-w-0 items-center gap-1 text-[.64rem] text-ui-accent tabular-nums">
           <Kind size={14} className="shrink-0" aria-hidden="true" />
           <span className="truncate">{caption}</span>
         </small>
       </span>
+      {progress > 0 && (
+        <span className="absolute inset-x-0 bottom-0 h-[.15rem] bg-ui-line" aria-hidden="true">
+          <span className="block h-full bg-ui-accent" style={{ width: `${progress * 100}%` }} />
+        </span>
+      )}
     </button>
   );
 }

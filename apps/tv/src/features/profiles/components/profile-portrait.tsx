@@ -1,18 +1,7 @@
+import { useState } from "react";
 import type { Profile } from "@/features/profiles/types/profile";
-import { Artwork } from "@/shared/components/artwork";
-
-function initials(name: string) {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word) => Array.from(word)[0])
-      .join("")
-      .toLocaleUpperCase() || "?"
-  );
-}
+import { profileGradient } from "@/features/profiles/utils/profile-gradient";
+import { mediaUrl } from "@/shared/http/urls";
 
 export function ProfilePortrait({
   profile,
@@ -23,17 +12,29 @@ export function ProfilePortrait({
   origin: string;
   className?: string;
 }) {
-  if (profile.avatar)
-    return <Artwork image={profile.avatar} origin={origin} className={className} eager />;
-  let hash = 0;
-  for (const char of profile.id) hash = (hash + char.charCodeAt(0)) % 4;
+  const src = mediaUrl(profile.avatar, origin);
+  const [failed, setFailed] = useState<string>();
+  const initial = Array.from(profile.name.trim())[0]?.toLocaleUpperCase() || "?";
   return (
     <span
       aria-hidden="true"
-      data-tone={hash}
-      className={`grid place-items-center bg-ui-control font-semibold tracking-tight text-ui-ink data-[tone=0]:bg-[linear-gradient(140deg,#384453,#131d2e)] data-[tone=1]:bg-[linear-gradient(140deg,#43464d,#17191e)] data-[tone=2]:bg-[linear-gradient(140deg,#463d43,#1c181e)] data-[tone=3]:bg-[linear-gradient(140deg,#364543,#141e20)] ${className}`}
+      className={`relative grid place-items-center overflow-hidden font-semibold tracking-tight text-white ${className}`}
+      style={{
+        background: `linear-gradient(135deg, ${profileGradient(profile.id, profile.avatarGradient).join(", ")})`,
+      }}
     >
-      <span>{initials(profile.name)}</span>
+      <span>{initial}</span>
+      {src && failed !== src ? (
+        <img
+          className="absolute inset-0 size-full object-cover"
+          src={src}
+          alt=""
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(src)}
+        />
+      ) : null}
     </span>
   );
 }

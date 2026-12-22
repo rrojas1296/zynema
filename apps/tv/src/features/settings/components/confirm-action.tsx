@@ -39,7 +39,7 @@ export function ConfirmAction({
       <dialog
         ref={dialog}
         data-remote-scope
-        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-2rem))] overflow-auto overscroll-contain rounded-[1.1rem] border border-ui-line bg-ui-panel p-[clamp(1rem,3vw,1.75rem)] text-ui-ink shadow-2xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/75"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-2rem))] overflow-auto overscroll-contain rounded-[1.1rem] border border-ui-line tv-surface-panel p-[clamp(1rem,3vw,1.75rem)] text-ui-ink shadow-2xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/75"
         aria-labelledby={id}
         aria-describedby={`${id}-help`}
         onClose={() => {

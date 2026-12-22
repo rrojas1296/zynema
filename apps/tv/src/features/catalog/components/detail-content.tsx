@@ -1,4 +1,4 @@
-import { Film, Heart, Play, Plus, Star, Tv } from "lucide-react";
+import { Heart, Play, Plus, Star } from "lucide-react";
 import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Profile } from "@/features/profiles/types/profile";
 import type { Details, OpenTitle } from "@/features/catalog/types/catalog";
@@ -7,7 +7,7 @@ import { Artwork } from "@/shared/components/artwork";
 import { useDetailContent } from "@/features/catalog/hooks/use-detail-content";
 import { DetailEpisodes } from "@/features/catalog/components/detail-episodes";
 import { DetailInformation } from "@/features/catalog/components/detail-information";
-import { TitleTile } from "@/features/catalog/components/title-tile";
+import { ContentRail } from "@/features/catalog/components/content-rail";
 import { useCopy, useLocales } from "@/features/settings/hooks/use-locales";
 import { Button } from "@/shared/components/button";
 
@@ -42,7 +42,6 @@ export function DetailContent({
     toggleFavorite,
   } = useDetailContent({ item, episodeId, focusedEpisodeId, api, profileId: profile.id, watch });
   const movie = item.type === "MOVIE";
-  const Kind = movie ? Film : Tv;
   const origin = api.server.url;
   const genres = item.genres.slice(0, 3);
   const rating =
@@ -54,7 +53,7 @@ export function DetailContent({
     <>
       <section
         aria-labelledby="detail-title"
-        className="tv-surface-wash relative isolate grid min-h-[56vh] min-w-0 items-end px-[clamp(1.25rem,4vw,3.7rem)] pt-20 pb-6"
+        className="relative isolate grid min-h-[85vh] min-w-0 items-end px-[var(--tv-gutter)] pt-[calc(var(--tv-nav-height)+4.5rem)] pb-[clamp(2rem,6vh,4rem)]"
       >
         {item.backdrop || item.poster ? (
           <>
@@ -71,14 +70,9 @@ export function DetailContent({
           </>
         ) : null}
         <div className="grid min-w-0 max-w-[42rem] justify-items-start gap-3">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-[.2em] text-ui-accent uppercase">
-            <span className="h-px w-7 bg-ui-accent" aria-hidden="true" />
-            <Kind size={17} className="shrink-0" aria-hidden="true" />
-            {movie ? t("Película", "Movie", "Filme") : t("Serie", "Series", "Série")}
-          </span>
           <h1
             id="detail-title"
-            className="text-[clamp(2rem,4.5vw,4.35rem)] leading-[1.04] font-bold tracking-[-.055em] wrap-anywhere"
+            className="text-[clamp(2.7rem,5.8vw,5.8rem)] leading-[1.02] font-bold tracking-[-.035em] wrap-anywhere"
           >
             {item.title}
           </h1>
@@ -90,6 +84,7 @@ export function DetailContent({
               className="flex flex-wrap items-center gap-2.5 text-sm font-medium text-ui-accent tabular-nums"
               role="list"
             >
+              <li>{movie ? t("Película", "Movie", "Filme") : t("Serie", "Series", "Série")}</li>
               {rating ? (
                 <li className="flex items-center gap-1.5 text-ui-ink">
                   <Star size={15} fill="currentColor" aria-hidden="true" /> <span>{rating}/10</span>
@@ -124,6 +119,7 @@ export function DetailContent({
             {(movie || nextUp) && (
               <Button
                 className="min-h-12! px-5!"
+                variant="play"
                 data-focus="play"
                 onClick={() =>
                   nextUp ? playEpisode(nextUp.episode) : watch(item.title, "movie", item.id)
@@ -158,7 +154,7 @@ export function DetailContent({
           )}
         </div>
       </section>
-      <div className="grid min-w-0 gap-5 px-[clamp(1.25rem,4vw,3.7rem)] pt-3 pb-8">
+      <div className="grid min-w-0 gap-8 px-[var(--tv-gutter)] pt-5 pb-10">
         {item.seasons.length > 0 && (
           <DetailEpisodes
             item={item}
@@ -170,29 +166,15 @@ export function DetailContent({
         )}
         <DetailInformation item={item} origin={origin} />
         {item.related.length > 0 && (
-          <section
-            className="tv-surface-panel min-w-0 rounded-2xl border border-ui-line p-4"
-            aria-labelledby="detail-related"
-          >
-            <h2 id="detail-related" className="mb-3 text-xl font-semibold tracking-tight">
-              {t("También te puede gustar", "You may also like", "Você também pode gostar")}
-            </h2>
-            <ul
-              className="-mx-1 flex gap-3 overflow-x-auto px-1 pt-1 pb-2 [&>*]:shrink-0"
-              role="list"
-            >
-              {item.related.map((related) => (
-                <li key={related.id}>
-                  <TitleTile
-                    item={related}
-                    focusId={`related:${related.id}`}
-                    origin={origin}
-                    open={() => open(related)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
+          <div className="-mx-[var(--tv-gutter)]">
+            <ContentRail
+              id="related"
+              title={t("También te puede gustar", "You may also like", "Você também pode gostar")}
+              items={item.related}
+              origin={origin}
+              open={open}
+            />
+          </div>
         )}
       </div>
     </>

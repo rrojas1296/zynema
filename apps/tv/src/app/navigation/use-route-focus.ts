@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from "react";
 import type { Entry, Stage } from "./routes";
 
 const preferred: Partial<Record<Stage, string>> = {
-  home: "hero-details",
+  home: "hero-play",
   detail: "play",
   player: "player-toggle",
   search: "search-key:0",

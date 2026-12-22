@@ -5,7 +5,6 @@ import type { Card } from "@/features/catalog/types/catalog";
 import { Notice } from "@/shared/components/notice";
 import { useTitleSearch } from "@/features/catalog/hooks/use-title-search";
 import { CatalogResults } from "@/features/catalog/components/catalog-results";
-import { Brand } from "@/shared/components/brand";
 import { SearchKeyboard } from "@/features/catalog/components/search-keyboard";
 import { useCopy } from "@/features/settings/hooks/use-locales";
 
@@ -28,15 +27,9 @@ export function SearchScreen({
   const { input, setInput, setComposing, committed, setCommitted, pending, submit, append, clear } =
     useTitleSearch(term, page, allResults);
   return (
-    <div className="px-[clamp(1.25rem,4vw,3.7rem)] py-[2.15rem] @container">
-      <header className="tv-surface-header mb-5 grid gap-2 rounded-2xl border border-ui-line px-4 py-5">
-        <div className="flex items-center gap-2 text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase">
-          <Brand compact />
-          <span>{t("Biblioteca Zynema", "Zynema library", "Biblioteca Zynema")}</span>
-        </div>
-        <h1 className="text-[clamp(2.3rem,5.25vw,5rem)] leading-[.98] font-bold tracking-[-.06em] wrap-anywhere">
-          {t("Buscar", "Search", "Buscar")}
-        </h1>
+    <div className="px-[var(--tv-gutter)] pt-[1.5rem] pb-10 @container">
+      <header className="mb-7 grid max-w-[42rem] gap-3">
+        <h1 className="tv-page-heading wrap-anywhere">{t("Buscar", "Search", "Buscar")}</h1>
         <p className="text-[.83rem] text-ui-muted">
           {t(
             "Escribe un título con el mando o con tu teclado.",
@@ -59,7 +52,7 @@ export function SearchScreen({
               {t("Título de película o serie", "Movie or series title", "Título de filme ou série")}
             </label>
             <input
-              className="min-h-12 w-full min-w-0 rounded-full border border-ui-input bg-ui-control px-3 py-2 text-sm text-ui-ink placeholder:text-ui-muted"
+              className="min-h-12 w-full min-w-0 rounded-full border border-ui-input tv-surface-panel px-3 py-2 text-sm text-ui-ink placeholder:text-ui-muted"
               id="search"
               data-focus="search-input"
               type="search"
@@ -84,10 +77,7 @@ export function SearchScreen({
             hasText={input.length > 0}
           />
         </section>
-        <section
-          className="tv-surface-panel min-w-0 rounded-2xl border border-ui-line p-[clamp(.65rem,1.6vw,1.1rem)]"
-          aria-labelledby="search-results-title"
-        >
+        <section className="min-w-0 pt-[.5rem]" aria-labelledby="search-results-title">
           <h2
             id="search-results-title"
             className="mb-3 border-b border-ui-line pb-2 text-[1.2rem] font-semibold tracking-tight"
@@ -119,7 +109,7 @@ export function SearchScreen({
             </p>
           ) : (
             <div className="grid min-h-[11rem] content-center justify-items-center px-3 text-center">
-              <div className="grid size-12 place-items-center rounded-full border border-ui-line bg-ui-selected text-ui-accent">
+              <div className="grid size-12 place-items-center rounded-full border border-ui-line tv-surface-panel text-ui-accent">
                 <Search size={24} aria-hidden="true" />
               </div>
               <Notice

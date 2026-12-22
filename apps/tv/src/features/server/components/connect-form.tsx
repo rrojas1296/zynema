@@ -18,7 +18,7 @@ export function ConnectForm({ accept }: { accept: (server: Server) => void }) {
       </p>
       <label htmlFor="server">Dirección del servidor</label>
       <input
-        className="min-h-10 w-full rounded-full border border-ui-input bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
+        className="min-h-10 w-full rounded-full border border-ui-input tv-surface-panel px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
         id="server"
         name="url"
         data-focus="server-input"

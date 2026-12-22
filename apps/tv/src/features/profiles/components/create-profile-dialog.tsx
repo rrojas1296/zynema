@@ -2,7 +2,7 @@ import { useRef, useEffect, useId, useState, type FormEvent, type RefObject } fr
 import { ArrowRight } from "lucide-react";
 import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Profile } from "@/features/profiles/types/profile";
-import { describe } from "@/shared/http/api-error";
+import { describeProfileError } from "@/features/profiles/utils/profile-error";
 import { createProfile } from "@/features/profiles/services/profile-service";
 import { useCopy } from "@/features/settings/hooks/use-locales";
 import { Button } from "@/shared/components/button";
@@ -47,10 +47,7 @@ export function CreateProfileDialog({
       const profile = await createProfile(api, profileName, abort.signal);
       if (!abort.signal.aborted) choose(profile);
     } catch (error) {
-      if (!abort.signal.aborted)
-        setFailure(
-          t(describe(error), "Could not create the profile.", "Não foi possível criar o perfil."),
-        );
+      if (!abort.signal.aborted) setFailure(describeProfileError(error, t));
     } finally {
       if (pending.current === abort) {
         pending.current = null;
@@ -62,7 +59,7 @@ export function CreateProfileDialog({
   return (
     <dialog
       ref={modal}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-2rem))] overflow-auto overscroll-contain rounded-[1.1rem] border border-ui-line bg-ui-panel p-[clamp(1rem,3vw,1.75rem)] text-ui-ink shadow-2xl backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/75"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100%-2rem))] overflow-auto overscroll-contain rounded-[1.1rem] border border-ui-line tv-surface-panel p-[clamp(1rem,3vw,1.75rem)] text-ui-ink backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/75"
       data-remote-scope
       aria-labelledby={titleId}
       onClose={() => {
@@ -73,12 +70,9 @@ export function CreateProfileDialog({
         if (name.current) name.current.value = "";
       }}
     >
-      <p className="block text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase">
-        {t("Perfiles", "Profiles", "Perfis")}
-      </p>
       <h1
         id={titleId}
-        className="mt-1 mb-[.66rem] text-[clamp(1.5rem,2.4vw,2.35rem)] leading-[1.13] font-semibold tracking-[-.048em]"
+        className="mt-1 mb-[.66rem] text-[clamp(1.5rem,2.4vw,2.35rem)] leading-[1.13] font-semibold tracking-[-.03em]"
       >
         {t("Añadir perfil", "Add profile", "Adicionar perfil")}
       </h1>
@@ -97,7 +91,7 @@ export function CreateProfileDialog({
         <input
           ref={name}
           id={fieldId}
-          className="min-h-10 w-full rounded-brand border border-ui-line bg-ui-control px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
+          className="min-h-12 w-full rounded-brand border border-ui-input tv-surface-panel px-[.65rem] py-2 text-ui-ink placeholder:text-ui-muted"
           data-focus="profile-name"
           autoFocus
           autoComplete="off"

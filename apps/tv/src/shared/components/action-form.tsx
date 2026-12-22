@@ -25,7 +25,7 @@ export function ActionForm({
   const { busy, error, run } = useAbortableForm(submit);
   return (
     <>
-      <div className="mb-[.85rem] grid size-[2.2rem] place-items-center rounded-[.55rem] border border-ui-line bg-ui-selected text-ui-accent">
+      <div className="mb-[.85rem] grid size-[2.2rem] place-items-center rounded-[.55rem] border border-ui-line tv-surface-panel text-ui-accent">
         {icon}
       </div>
       <p className="block text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase">

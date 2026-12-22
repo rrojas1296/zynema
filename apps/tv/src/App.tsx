@@ -155,7 +155,7 @@ export default function App() {
         }}
       >
         {route.name === "home" ? (
-          <HomeScreen {...{ api, profile, open }} />
+          <HomeScreen {...{ api, profile, open }} watch={navigation.watch} />
         ) : route.name === "settings" ? (
           <SettingsScreen
             {...{

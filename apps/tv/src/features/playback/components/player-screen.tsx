@@ -27,7 +27,8 @@ import { PlayerOptions } from "./player-options";
 import { PlayerPanel } from "./player-panel";
 import { PlayerTimeline } from "./player-timeline";
 
-const pill = "min-h-12! border-white/20! bg-ui-panel! hover:bg-ui-selected! focus:bg-ui-selected!";
+const pill =
+  "min-h-12! border-white/20! tv-surface-panel! hover:tv-surface-selected! focus:tv-surface-selected!";
 const jump = `${pill} min-w-[3.5rem] flex-col gap-0.5! px-2!`;
 const episodeAction = `${pill} min-h-14! min-w-[5rem] flex-col gap-1! px-2.5! sm:min-w-[6.75rem] sm:px-3!`;
 const feedback =
@@ -353,7 +354,7 @@ export default function Player({
                   <Button
                     ref={playButton}
                     data-focus="player-toggle"
-                    className="size-[clamp(3.6rem,7vw,4.75rem)] bg-ui-ink! p-0! text-ui-background! shadow-xl hover:bg-white!"
+                    className="size-[clamp(3.6rem,7vw,4.75rem)] bg-ui-ink! bg-none! p-0! text-ui-background! shadow-xl hover:bg-white!"
                     disabled={!ready}
                     onClick={player.toggle}
                     aria-label={

@@ -108,8 +108,8 @@ export function tizen6Css(css) {
     const width = rule.params.match(/\(width\s*>=\s*([\d.]+)rem\)/);
     if (!width) { rule.remove(); return; }
     rule.name = "media";
-    // The library sidebar and horizontal page/panel padding reduce available space.
-    rule.params = `(min-width: ${Number(width[1]) + 14}rem)`;
+    // The top navigation leaves the full width; account only for page/panel padding.
+    rule.params = `(min-width: ${Number(width[1]) + 8}rem)`;
   });
   sheet.walkAtRules("media", (rule) => {
     rule.params = rule.params
@@ -155,7 +155,7 @@ export function tizen6Css(css) {
       if (rule.selector === ".aspect-square") {
         // M76's anonymous button content shrink-wraps percentage-width portraits.
         rule.after(postcss.rule({ selector: "button > .aspect-square.w-full" }).append({
-          prop: "width", value: "calc(9rem - 1.25rem - 2px)",
+          prop: "width", value: "calc(var(--tv-profile-width) - .9rem - 2px)",
         }));
       }
     }

@@ -11,7 +11,7 @@ export function AuthLayout({
 }) {
   return (
     <div
-      className="relative isolate flex min-h-screen text-ui-ink flex-col bg-ui-background px-[clamp(1.5rem,5.2vw,5rem)] pt-7 pb-[1.35rem] after:pointer-events-none after:absolute after:inset-0 after:-z-1 after:bg-[linear-gradient(90deg,#090b11b8,#131d2eb0_44%,#090b11_91%),linear-gradient(0deg,#090b11,transparent_55%,#090b11bb)] outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus"
+      className="relative isolate flex min-h-screen text-ui-ink flex-col bg-ui-background px-[clamp(1.5rem,5.2vw,5rem)] pt-7 pb-[1.35rem] after:pointer-events-none after:absolute after:inset-0 after:-z-1 after:bg-[linear-gradient(90deg,#090b11b8,#11151db0_44%,#090b11_91%),linear-gradient(0deg,#090b11,transparent_55%,#090b11bb)] outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus"
       ref={view}
       data-remote-scope
       tabIndex={-1}

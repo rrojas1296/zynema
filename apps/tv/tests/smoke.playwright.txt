@@ -1,5 +1,12 @@
 async (page) => {
   // Run with playwright-cli run-code. Requests are intercepted; no real server or account is used.
+  const origin = new URL(page.url()).origin;
+  const capture = async (name) => {
+    for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `.playwright-cli/tv-surfaces-${name}-${width}.png`, scale: "css" });
+    }
+  };
   const base = "https://tv-test.zynema.invalid";
   const streaming = "https://video-test.zynema.invalid/movie.mp4";
   const card = {
@@ -32,6 +39,7 @@ async (page) => {
   const calls = [];
   const credentials = [];
   let expired = false;
+  let favorite = false;
   let rejectPreferenceWrite = true;
   let pendingPreferenceResponse;
   let preferences = { locale: "es", metadataLocale: "es", audio: "en", subtitles: "pt", quality: "1080", autoplay: false };
@@ -99,7 +107,7 @@ async (page) => {
         return json(preferences);
       case "/profiles":
         return json(method === "POST" ? { id: "profile-three", name: request.postDataJSON().name, avatar: null } : [
-          { id: "profile-one", name: "Ada", avatar: null },
+          { id: "profile-one", name: "Ada · perfil de la sala principal", avatar: null },
           { id: "profile-two", name: "Grace", avatar: null },
         ]);
       case "/home": {
@@ -113,7 +121,7 @@ async (page) => {
         });
       }
       case "/movies/movie-one":
-        return json(detail);
+        return json({ ...detail, favorite });
       case "/series":
         return json({ items: [series], page: 1, totalPages: 1 });
       case "/series/series-one":
@@ -125,9 +133,11 @@ async (page) => {
         return json({ items, page: 1, totalPages: 1 });
       }
       case "/favorites":
-        return method === "PUT"
-          ? json({ favorite: true })
-          : json({ items: [card], page: 1, totalPages: 1 });
+        if (method === "PUT") {
+          favorite = request.postDataJSON().favorite;
+          return json({ favorite });
+        }
+        return json({ items: [card], page: 1, totalPages: 1 });
       case "/playback/versions":
         return json([
           { id: "file-one", mimeType: "video/mp4", height: 1080, codec: "h264" },
@@ -155,7 +165,7 @@ async (page) => {
     if (!condition) throw new Error(message);
   };
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("http://127.0.0.1:4173/");
+  await page.goto(origin);
   await page.evaluate(() => localStorage.setItem("zynema.tv.theme.v1", "light"));
   await page.reload();
   await focused("server-input");
@@ -166,6 +176,8 @@ async (page) => {
     const style = getComputedStyle(input);
     return style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 3 && style.outlineColor === "rgb(244, 244, 246)";
   }), "No hay un foco claro para el mando");
+  check(await page.locator('[data-focus="server-input"]').evaluate((input) => getComputedStyle(input).backgroundImage.startsWith("linear-gradient(")), "El campo de servidor no usa un degradado");
+  await capture("connect");
   await page.getByLabel("Dirección del servidor").fill(base);
   await page.keyboard.press("ArrowDown");
   await focused("submit");
@@ -179,6 +191,7 @@ async (page) => {
   await focused("submit");
   await page.keyboard.press("Enter");
   await focused("profile:profile-one");
+  await capture("profiles");
   await page.setViewportSize({ width: 1280, height: 720 });
   check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), "El selector desborda horizontalmente a 720p");
   await page.keyboard.press("ArrowRight");
@@ -194,9 +207,45 @@ async (page) => {
   await page.keyboard.press("ArrowLeft");
   await focused("profile:profile-one");
   await page.keyboard.press("Enter");
-  await focused("hero-details");
-  check(await page.locator("aside").evaluate((sidebar) => getComputedStyle(sidebar).backgroundImage.includes("linear-gradient")), "El degradado de la barra lateral no se aplicó");
-  check(await page.locator('[data-focus="nav:home"]').evaluate((button) => button.getAttribute("aria-current") === "page" && getComputedStyle(button).backgroundColor === "rgb(19, 29, 46)"), "El elemento activo no usa el azul noche");
+  await focused("hero-play");
+  check(await page.locator("aside").count() === 0, "La biblioteca todavía usa un sidebar");
+  check(await page.locator('[data-tv-navigation]').evaluate((header) => getComputedStyle(header).backgroundImage.includes("linear-gradient")), "La cabecera superior no usa el degradado oscuro");
+  for (const [width, height] of [[800, 600], [1024, 768], [1100, 720], [1280, 720], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.locator('[data-tv-navigation]').evaluate((header) => {
+      const main = document.querySelector('main').getBoundingClientRect();
+      const rect = header.getBoundingClientRect();
+      const buttons = [...header.querySelectorAll('[data-focus]')].map((button) => button.getBoundingClientRect());
+      const contained = buttons.every((button) => button.left >= rect.left && button.right <= rect.right && button.top >= rect.top && button.bottom <= rect.bottom);
+      const separated = buttons.every((button, index) => buttons.slice(index + 1).every((other) => Math.min(button.right, other.right) <= Math.max(button.left, other.left) || Math.min(button.bottom, other.bottom) <= Math.max(button.top, other.top)));
+      return rect.left === 0 && rect.right <= innerWidth && Math.abs(main.left) <= 1 && Math.abs(main.right - innerWidth) <= 1 && Math.abs(main.top) <= 1 && header.scrollWidth <= header.clientWidth && contained && separated;
+    }), `La navegación no está arriba o desborda a ${width}×${height}`);
+    if (width === 800 || width === 1100)
+      await page.screenshot({ path: `.playwright-cli/tv-top-navigation-${width}.png`, scale: "css" });
+  }
+  await page.locator('[data-focus="nav:home"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await focused("nav:series");
+  await page.keyboard.press("ArrowLeft");
+  await focused("nav:home");
+  await page.keyboard.press("ArrowDown");
+  check(await page.evaluate(() => document.activeElement?.getAttribute("data-focus")?.startsWith("hero-")), "La flecha abajo no entró en las acciones del hero");
+  await page.keyboard.press("ArrowUp");
+  check(await page.evaluate(() => document.activeElement?.closest('[data-tv-navigation]') !== null), "La flecha arriba no volvió a la navegación superior");
+  check(await page.locator('[data-focus="nav:home"]').evaluate((button) => button.getAttribute("aria-current") === "page" && getComputedStyle(button).borderBottomColor === "rgb(225, 225, 231)"), "La navegación activa no conserva la paleta neutra");
+  check(await page.locator('[data-home-hero]').evaluate((hero) => hero.getBoundingClientRect().height >= innerHeight * .87), "El hero no ocupa gran parte de la pantalla");
+  await capture("home");
+  await page.locator('[data-focus="hero-favorite"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-focus="hero-favorite"]')?.getAttribute('aria-pressed') === 'true');
+  await page.locator('[data-focus="hero-favorite"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-focus="hero-favorite"]')?.getAttribute('aria-pressed') === 'false');
+  check(!favorite && calls.filter((call) => call.name === "/favorites" && call.method === "PUT").length === 2, "Mi lista no añadió y quitó desde Inicio");
+  await page.locator('[data-focus="hero-play"]').focus();
+  await page.keyboard.press("Enter");
+  await focused("player-toggle");
+  check(calls.some((call) => call.name === "/playback/versions" && call.query.includes("kind=movie") && call.query.includes("id=movie-one")), "Reproducir en Inicio no abrió la película real");
+  await page.keyboard.press("Escape");
+  await focused("hero-play");
   await page.locator('[data-focus="nav:settings"]').click();
   await focused("locale:es");
   check(await page.locator('[data-focus^="theme:"]').count() === 0, "El selector de tema sigue visible");
@@ -208,6 +257,8 @@ async (page) => {
     const option = await page.locator('label:has([data-focus="metadata:es"])').boundingBox();
     check(option.height >= 48 && option.width >= 48, `Las opciones son demasiado pequeñas a ${width} × ${height}`);
   }
+  check(await page.locator('label:has([data-focus="metadata:es"])').evaluate((label) => getComputedStyle(label).backgroundImage.startsWith("linear-gradient(")), "La preferencia seleccionada no usa un degradado");
+  await capture("settings");
   const prefWrites = () => calls.filter((call) => call.name === "/account/preferences" && call.method === "PUT");
   check(await page.locator('[data-focus="settings-save"],[data-focus^="audio:"],[data-focus^="subtitles:"]').count() === 0, "Se mostraron controles de audio, subtítulos o guardado manual");
   await page.keyboard.press("ArrowRight");
@@ -254,11 +305,11 @@ async (page) => {
   await focused("settings-profile");
   await page.keyboard.press("Escape");
   await focused("nav:settings");
-  await page.locator('[data-focus="hero-details"]').focus();
   const primary = await page
-    .locator('[data-focus="hero-details"]')
+    .locator('[data-focus="hero-play"]')
     .evaluate((button) => getComputedStyle(button).backgroundColor);
-  check(primary === "rgb(41, 50, 68)", `Color de marca inesperado: ${primary}`);
+  check(primary === "rgb(41, 45, 53)", `Fondo grafito inesperado: ${primary}`);
+  await page.locator('[data-focus="hero-details"]').focus();
   await page.keyboard.press("ArrowDown");
   await focused("resume:movie-one");
   const resumeTile = page.locator('[data-focus="resume:movie-one"]');
@@ -315,6 +366,8 @@ async (page) => {
   await page.keyboard.press("Enter");
   await focused("player-toggle");
   await page.getByRole("heading", { name: "Órbita", exact: true }).waitFor();
+  check(await page.locator('[data-focus="player-toggle"]').evaluate((button) => getComputedStyle(button).backgroundImage === "none"), "El degradado oscureció el botón blanco de reproducción");
+  await capture("player");
   check(await page.locator('[data-focus="player-episodes"],[data-focus="player-previous"],[data-focus="player-next"]').count() === 0, "Una película mostró controles de episodios");
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
@@ -327,6 +380,8 @@ async (page) => {
   await page.keyboard.press("Enter");
   const options = page.getByRole("dialog", { name: "Opciones de reproducción" });
   await options.waitFor();
+  check(await options.evaluate((dialog) => getComputedStyle(dialog).backgroundImage.startsWith("linear-gradient(")), "El panel de opciones no usa un degradado");
+  await capture("options");
   check(await options.locator('[data-focus="player-version:file-hd"]').getAttribute("aria-pressed") === "true", "Opciones no marca la versión 720p");
   await options.getByRole("button", { name: "1.25×", exact: true }).click();
   check(await page.locator("video").evaluate((video) => video.playbackRate) === 1.25, "No se cambió la velocidad");
@@ -438,6 +493,8 @@ async (page) => {
   await focused("play");
   await page.locator('[data-focus="nav:search"]').click();
   await focused("search-key:0");
+  check(await page.locator('[data-focus="search-key:0"]').evaluate((key) => getComputedStyle(key).backgroundImage.startsWith("linear-gradient(")), "El teclado no usa superficies degradadas");
+  await capture("search");
   const searchInput = page.getByLabel("Título de película o serie");
   const searchForm = page.getByRole("search");
   const backspace = page.getByRole("button", { name: "Borrar último carácter", exact: true });
@@ -519,7 +576,7 @@ async (page) => {
   await page.locator('[data-focus="create-profile"]').click();
   await page.getByLabel("Nombre", { exact: true }).fill("Sam");
   await page.getByRole("button", { name: "Crear perfil", exact: true }).click();
-  await focused("hero-details");
+  await focused("hero-play");
   await page.locator('[data-focus="nav:settings"]').click();
   await focused("locale:es");
   check(await page.locator('[data-focus="settings-autoplay"]').isChecked(), "No se conservó la reproducción automática al volver a Configuración");

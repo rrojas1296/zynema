@@ -51,12 +51,12 @@ export function SettingsScreen({
     browser: t("Navegador", "Browser", "Navegador"),
   };
   return (
-    <div className="@container mx-auto max-w-[66rem] px-[clamp(.85rem,3.5vw,3.1rem)] pt-7 pb-12">
+    <div className="@container mx-auto max-w-[70rem] px-[var(--tv-gutter)] pt-6 pb-12">
       <header className="mb-7 grid justify-items-start gap-3">
         <Button variant="quiet" data-focus="settings-back" onClick={back}>
           <ArrowLeft size={18} aria-hidden="true" /> {t("Volver", "Back", "Voltar")}
         </Button>
-        <h1 className="text-[clamp(1.8rem,1.3rem+2.5vw,3.5rem)] leading-tight font-bold tracking-tight wrap-anywhere">
+        <h1 className="tv-page-heading wrap-anywhere">
           {t("Configuración", "Settings", "Configurações")}
         </h1>
         <p className="text-sm text-ui-muted">

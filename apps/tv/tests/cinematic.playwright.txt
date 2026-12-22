@@ -1,0 +1,211 @@
+async (page) => {
+  // Synthetic UI fixture. Run through playwright-cli in a FRESH browser context against a production preview.
+  // Default photography is the existing auth asset, not a claim about any film.
+  // Optional ?referenceArt=1 uses /tmp/zynema-tv-cinematic-art.jpg for local visual comparison only.
+  const initial = new URL(page.url());
+  const origin = initial.origin;
+  const artPath = initial.searchParams.has("referenceArt") ? "/tmp/zynema-tv-cinematic-art.jpg" : "apps/tv/src/assets/auth-background.webp";
+  await page.unrouteAll({ behavior: "wait" });
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  const base = "https://cinematic-test.zynema.invalid";
+  const art = "https://cinematic-art.zynema.invalid";
+  const streaming = "https://cinematic-video.zynema.invalid/movie.mp4";
+  const errors = [];
+  const calls = [];
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  const focus = (id) => page.waitForFunction((id) => document.activeElement?.getAttribute("data-focus") === id, id);
+  const movie = { id: "movie-one", type: "MOVIE", title: "El último horizonte", overview: "Una prueba de composición cinematográfica con títulos, imágenes y contenido sintéticos. La biblioteca real conserva sus propios datos y portadas.", year: 2025, rating: 8.2, backdrop: `${art}/backdrop.jpg`, poster: `${art}/poster.jpg` };
+  const series = { ...movie, id: "series-one", type: "SERIES", title: "La travesía" };
+  const unavailable = { ...series, id: "empty-series", title: "Una historia por descubrir" };
+  const longTitle = { ...movie, id: "long-movie", title: "El extraordinario viaje hacia el último horizonte: una historia muy larga para comprobar la lectura en televisión", backdrop: `${art}/broken.jpg`, poster: null, overview: "Sin imagen disponible: el texto, los controles y la navegación siguen siendo accesibles." };
+  const titles = [movie, series, unavailable, longTitle];
+  const rail = Array.from({ length: 10 }, (_, i) => ({ ...movie, id: `rail-${i}`, title: ["En la distancia", "El silencio", "La última señal", "Un nuevo camino", "Horizontes"][i % 5], progress: i === 0 ? .4 : 0 }));
+  let homeMode = "populated";
+  let profileMode = "populated";
+  let detailFailure = false;
+  let favorites = new Map();
+  let releaseSeries;
+  let seriesBarrier;
+  const account = { id: "account-one", name: "Ada", mustChangePassword: false };
+  const profiles = [{ id: "profile-one", name: "Ada", avatar: `${art}/broken.jpg`, avatarGradient: ["#134e4a", "#0f766e", "#155e75"] }, { id: "profile-two", name: "Grace · un nombre de perfil considerablemente largo", avatar: `${art}/avatar.jpg`, avatarGradient: ["#831843", "#9f1239", "#86198f"] }];
+  const prefs = { locale: "es", metadataLocale: "es", audio: "default", subtitles: "off", quality: "auto", autoplay: false };
+  const detail = (card) => ({ ...card, favorite: favorites.get(card.id) ?? false, originalTitle: card.title, genres: [], related: [], progress: card.id === series.id ? [{ episodeId: "episode-two", position: 4, duration: 12, completed: false }] : [], seasons: card.id === series.id ? [{ id: "season-one", number: 1, episodes: [1, 2].map((n) => ({ id: n === 1 ? "episode-one" : "episode-two", number: n, title: `Episodio ${n}`, still: null, overview: "" })) }] : [] });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(`${art}/**`, (route) => {
+    if (route.request().url().endsWith("broken.jpg")) return route.fulfill({ status: 404, body: "Not found" });
+    if (route.request().url().endsWith("bright.jpg")) return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="white"/></svg>' });
+    return route.fulfill({ path: artPath, contentType: artPath.endsWith(".webp") ? "image/webp" : "image/jpeg" });
+  });
+  await page.route(`${streaming}*`, (route) => route.fulfill({ path: "/tmp/zynema-tv-test.mp4", contentType: "video/mp4" }));
+  await page.route(`${base}/api/**`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const name = url.pathname.slice(4);
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,PUT,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const body = request.postDataJSON();
+    calls.push({ name, body, query: url.search });
+    const json = (data, status = 200) => route.fulfill({ status, headers, json: { data, message: status === 200 ? "OK" : "FIXTURE_FAILURE" } });
+    if (name === "/health") return json({ healthy: true });
+    if (name === "/server/info") return json({ id: "server-one", name: "Biblioteca de prueba", product: "Zynema", apiVersion: 1 });
+    if (name === "/setup/status") return json({ configured: true });
+    if (name === "/auth/login" || name === "/auth/refresh") return json({ account, accessToken: "fixture-access", refreshToken: "fixture-refresh" });
+    if (name === "/account/preferences") return json(Object.assign(prefs, body ?? {}));
+    if (name === "/profiles") {
+      if (request.method() === "POST") return route.fulfill({ status: 403, headers, json: { data: null, message: "PROFILE_LIMIT" } });
+      if (profileMode === "error") return json(null, 503);
+      return json(profileMode === "empty" ? [] : profiles);
+    }
+    if (name === "/home") {
+      if (homeMode === "error") return json(null, 503);
+      if (homeMode === "empty") return json({ featured: [], sections: [] });
+      const featured = homeMode === "bright" ? [{ ...movie, backdrop: `${art}/bright.jpg` }] : titles;
+      const items = homeMode === "bright" ? rail.map((item) => ({ ...item, title: "Una historia que merece ser descubierta", backdrop: `${art}/bright.jpg` })) : rail;
+      return json({ featured, sections: [{ id: "resume", type: "resume", items }, { id: "recent", type: "recentMovies", items: [...items].reverse() }] });
+    }
+    if (name.startsWith("/movies/") || name.startsWith("/series/")) {
+      const id = name.split("/").at(-1);
+      const card = titles.find((title) => title.id === id) ?? { ...movie, id };
+      if (card.id === series.id && seriesBarrier) await seriesBarrier;
+      return detailFailure ? json(null, 503) : json(detail(card));
+    }
+    if (name === "/favorites" && request.method() === "PUT") { favorites.set(body.mediaId, body.favorite); return json({ favorite: body.favorite }); }
+    if (name === "/playback/versions") return json([{ id: "file-one", mimeType: "video/mp4", height: 1080, codec: "h264" }]);
+    if (name === "/playback") return json({ sessionId: "lease-one", url: streaming, expiresIn: 300, position: 4 });
+    if (name === "/playback/heartbeat") return json({ expiresIn: 300 });
+    if (["/playback/progress", "/playback/end", "/auth/logout"].includes(name)) return route.fulfill({ status: 204, headers });
+    return json({ items: rail, page: 1, totalPages: 1 });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(origin);
+  await page.getByLabel("Dirección del servidor").fill(base);
+  await page.locator('[data-focus="submit"]').click();
+  await page.getByLabel("Correo electrónico").fill("fixture@example.com");
+  await page.getByLabel("Contraseña", { exact: true }).fill("fixture-password");
+  await page.locator('[data-focus="submit"]').click();
+  await focus("profile:profile-one");
+  const expectedAvatar = "linear-gradient(135deg, rgb(19, 78, 74), rgb(15, 118, 110), rgb(21, 94, 117))";
+  await page.waitForFunction(() => !document.querySelector('[data-focus="profile:profile-one"] img'));
+  check(await page.locator('[data-focus="profile:profile-one"] > span').first().evaluate((node) => getComputedStyle(node).backgroundImage) === expectedAvatar, "El selector ignora el degradado guardado al fallar la foto");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Perfiles desborda");
+    await page.locator('[data-focus="profile:profile-two"] img').evaluate((image) => image.decode());
+    await page.screenshot({ path: `.playwright-cli/tv-cinematic-profiles-${width}.png`, scale: "css" });
+  }
+  await page.locator('[data-focus="create-profile"]').click();
+  await focus("profile-name");
+  await page.screenshot({ path: ".playwright-cli/tv-cinematic-create-profile.png", scale: "css" });
+  await page.locator('[data-focus="profile-name"]').fill("Pol");
+  await page.locator('[data-focus="save-profile"]').click();
+  await page.getByRole("alert").filter({ hasText: "Has alcanzado el máximo de perfiles de esta cuenta" }).waitFor();
+  check(await page.locator('[data-focus="profile-name"]').inputValue() === "Pol", "El límite borró el nombre escrito");
+  check(!/403|PROFILE_LIMIT/.test(await page.getByRole("alert").innerText()), "El límite expone un código técnico");
+  check(calls.filter((call) => call.name === "/profiles" && call.body?.name === "Pol").length === 1, "La creación se reintentó sola");
+  await page.screenshot({ path: ".playwright-cli/tv-profile-limit.png", scale: "css" });
+  await page.keyboard.press("Escape");
+  await focus("create-profile");
+  await page.locator('[data-focus="profile:profile-one"]').click();
+  await focus("hero-play");
+  await page.waitForFunction(() => !document.querySelector('[data-focus="profile-switch"] img'));
+  check(await page.locator('[data-focus="profile-switch"] > span').first().evaluate((node) => getComputedStyle(node).backgroundImage) === expectedAvatar, "La cabecera cambia el degradado del perfil");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator("main").evaluate((main) => { main.scrollTo(0, 0); main.querySelectorAll('[data-content-rail] > div').forEach((lane) => lane.scrollTo(0, 0)); });
+    await page.locator('[data-home-hero] img').evaluate((image) => image.decode());
+    check(await page.locator('[data-home-hero]').evaluate((hero) => hero.getBoundingClientRect().height >= innerHeight * .87), "Hero demasiado bajo");
+    check(await page.locator('[data-focus="hero-play"]').evaluate((button) => { const r = button.getBoundingClientRect(); return r.top >= document.querySelector('[data-tv-navigation]').getBoundingClientRect().bottom && r.bottom <= innerHeight; }), "La acción principal se oculta detrás del menú o fuera de pantalla");
+    check(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth), "Inicio desborda horizontalmente");
+    await page.screenshot({ path: `.playwright-cli/tv-cinematic-home-${width}.png`, scale: "css" });
+    await page.locator('[data-focus="resume:rail-0"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await focus("resume:rail-1");
+    for (let i = 2; i < 10; i++) { await page.keyboard.press("ArrowRight"); await focus(`resume:rail-${i}`); }
+    check(await page.locator('[data-content-rail="resume"] > div').evaluate((lane) => lane.scrollLeft > 0), "El mando no desplazó la fila");
+    check(await page.locator('[data-focus="resume:rail-9"]').evaluate((button) => button.getBoundingClientRect().top > document.querySelector('[data-tv-navigation]').getBoundingClientRect().bottom), "El menú oculta la tarjeta enfocada");
+    await page.waitForFunction(() => document.querySelector('[data-tv-navigation]')?.getAttribute('data-solid') === 'true');
+    await page.screenshot({ path: `.playwright-cli/tv-cinematic-rail-${width}.png`, scale: "css" });
+    const beforeStep = await page.locator('[data-content-rail="resume"] > div').evaluate((lane) => lane.scrollLeft);
+    await page.locator('[data-focus="rail:resume:previous"]').click();
+    await page.waitForFunction((before) => document.querySelector('[data-content-rail="resume"] > div').scrollLeft < before, beforeStep);
+    await page.locator('[data-focus="hero-play"]').focus();
+    await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+  }
+  await page.locator('[data-focus="featured:1"]').click();
+  await page.getByRole("heading", { name: series.title, exact: true }).waitFor();
+  await page.getByRole("button", { name: "Continuar viendo", exact: true }).waitFor();
+  await page.locator('[data-focus="hero-play"]').click();
+  await focus("player-toggle");
+  check(calls.some((call) => call.name === "/playback/versions" && call.query.includes("kind=episode") && call.query.includes("id=episode-two")), "Inicio no reanudó el episodio correcto");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-focus="hero-play"]').waitFor();
+  await page.locator('[data-focus="featured:1"]').click();
+  await page.getByRole("button", { name: "Continuar viendo", exact: true }).waitFor();
+  await page.locator('[data-focus="hero-favorite"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-focus="hero-favorite"]')?.getAttribute('aria-pressed') === 'true');
+  await page.locator('[data-focus="featured:0"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-focus="hero-favorite"]')?.getAttribute('aria-pressed') === 'false');
+  await page.locator('[data-focus="featured:1"]').click();
+  await page.waitForFunction(() => document.querySelector('[data-focus="hero-favorite"]')?.getAttribute('aria-pressed') === 'true');
+  await page.locator('[data-focus="featured:2"]').click();
+  await page.getByText("Todavía no hay episodios disponibles.", { exact: true }).waitFor();
+  check(await page.locator('[data-focus="hero-play"]').isDisabled(), "Una serie sin episodios permite reproducir");
+  await page.locator('[data-focus="featured:3"]').click();
+  await page.getByRole("heading", { name: longTitle.title, exact: true }).waitFor();
+  await page.locator('[data-focus="hero-play"]:not(:disabled)').waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-home-hero] img'));
+  check(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth), "El título largo o la imagen fallida desbordan");
+  await page.screenshot({ path: ".playwright-cli/tv-cinematic-long-title.png", scale: "css" });
+  seriesBarrier = new Promise((resolve) => { releaseSeries = resolve; });
+  await page.locator('[data-focus="featured:1"]').click();
+  await page.locator('[data-home-hero] [data-loading]').waitFor();
+  await page.locator('[data-focus="featured:2"]').click();
+  await page.getByText("Todavía no hay episodios disponibles.", { exact: true }).waitFor();
+  releaseSeries(); seriesBarrier = undefined;
+  check(await page.locator('[data-focus="hero-play"]').isDisabled(), "La respuesta antigua activó una serie sin episodios");
+  detailFailure = true;
+  await page.locator('[data-focus="featured:0"]').click();
+  await page.locator('[data-home-hero] [role="alert"]').waitFor();
+  check(await page.locator('[data-focus="hero-details"]').isEnabled(), "El error de acciones bloqueó la ficha");
+  detailFailure = false;
+  await page.locator('[data-focus="nav:movies"]').click();
+  homeMode = "bright";
+  await page.locator('[data-focus="nav:home"]').click();
+  await focus("hero-play");
+  for (const [width, height] of [[800, 600], [1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
+    await page.locator('[data-home-hero] img').evaluate((image) => image.decode());
+    check(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth), "La portada luminosa desborda");
+    await page.screenshot({ path: `.playwright-cli/tv-cinematic-bright-${width}.png`, scale: "css" });
+    await page.locator('[data-focus="resume:rail-0"]').focus();
+    await page.screenshot({ path: `.playwright-cli/tv-cinematic-bright-tiles-${width}.png`, scale: "css" });
+    await page.locator('[data-focus="hero-play"]').focus();
+  }
+  await page.locator('[data-focus="profile-switch"]').click();
+  await focus("profile:profile-one");
+  homeMode = "empty";
+  await page.locator('[data-focus="profile:profile-two"]').click();
+  await page.getByText("Tu biblioteca está vacía", { exact: true }).waitFor();
+  await page.screenshot({ path: ".playwright-cli/tv-cinematic-empty.png", scale: "css" });
+  await page.locator('[data-focus="profile-switch"]').click();
+  await focus("profile:profile-two");
+  homeMode = "error";
+  await page.locator('[data-focus="profile:profile-one"]').click();
+  await page.locator('[data-focus="retry"]').waitFor();
+  homeMode = "populated";
+  await page.locator('[data-focus="retry"]').click();
+  await page.locator('[data-focus="hero-play"]:not(:disabled)').waitFor();
+  profileMode = "empty";
+  await page.locator('[data-focus="profile-switch"]').click();
+  await page.getByText("Crea tu primer perfil para empezar.", { exact: true }).waitFor();
+  await page.locator('[data-focus="cancel-profile-switch"]').click();
+  profileMode = "error";
+  await page.locator('[data-focus="profile-switch"]').click();
+  await page.locator('[data-focus="retry"]').waitFor();
+  profileMode = "populated";
+  await page.locator('[data-focus="retry"]').click();
+  await page.locator('[data-focus="profile:profile-one"]').waitFor();
+  check(errors.length === 0, errors.join("\n"));
+  return { status: "ok", calls: calls.length, errors, artwork: initial.searchParams.has("referenceArt") ? "temporary user-reference crop (not shipped)" : "existing auth asset" };
+}

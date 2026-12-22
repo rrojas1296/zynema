@@ -1,65 +1,83 @@
-import { Play } from "lucide-react";
 import { useState } from "react";
 import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Profile } from "@/features/profiles/types/profile";
 import type { OpenTitle } from "@/features/catalog/types/catalog";
+import type { WatchTitle } from "@/features/catalog/types/watch-title";
 import { Artwork } from "@/shared/components/artwork";
 import { Notice } from "@/shared/components/notice";
 import { RequestStatus } from "@/shared/components/request-status";
 import { useHome } from "@/features/catalog/hooks/use-home";
 import { sectionLabels } from "@/features/catalog/constants/catalog-copy";
-import { TitleTile } from "@/features/catalog/components/title-tile";
-import { useCopy } from "@/features/settings/hooks/use-locales";
-import { Button } from "@/shared/components/button";
+import { ContentRail } from "@/features/catalog/components/content-rail";
+import { HomeFeatureActions } from "@/features/catalog/components/home-feature-actions";
+import { useCopy, useLocales } from "@/features/settings/hooks/use-locales";
 
 export function HomeScreen({
   api,
   profile,
   open,
+  watch,
 }: {
   api: AuthenticatedClient;
   profile: Profile;
   open: OpenTitle;
+  watch: WatchTitle;
 }) {
   const t = useCopy();
+  const { locale, metadataLocale } = useLocales();
   const { value, error, retry } = useHome(api, profile.id);
   const [highlight, setHighlight] = useState(0);
   const featured = value?.featured[highlight] ?? value?.featured[0];
-  if (!value) return <RequestStatus error={error} retry={retry} />;
+  if (!value)
+    return (
+      <div className="pt-[var(--tv-nav-height)]">
+        <RequestStatus error={error} retry={retry} />
+      </div>
+    );
+  const sections = value.sections.filter((section) => section.items.length);
+  const rating =
+    featured?.rating && featured.rating > 0
+      ? featured.rating.toLocaleString(locale, {
+          maximumFractionDigits: 1,
+          minimumFractionDigits: 1,
+        })
+      : null;
   return (
     <>
       <section
-        className="relative isolate flex text-ui-ink min-h-[min(65vh,35rem)] items-end bg-ui-selected px-[clamp(1.25rem,4vw,3.7rem)] pt-[2.8rem] pb-[1.85rem] after:pointer-events-none after:absolute after:inset-0 after:-z-1 after:tv-hero-scrim"
+        data-home-hero
+        className={`relative isolate flex min-w-0 items-end px-[var(--tv-gutter)] pt-[calc(var(--tv-nav-height)+3rem)] pb-[clamp(2rem,7vh,4rem)] text-ui-ink ${featured ? "min-h-[88vh]" : "min-h-[65vh]"}`}
         aria-labelledby="home-featured-title"
       >
         <Artwork
           image={featured?.backdrop ?? featured?.poster}
           origin={api.server.url}
-          className="absolute inset-0 -z-2 [&>img]:object-[center_34%] [&>svg]:size-20 [&>svg]:opacity-20"
-          eager
+          className="absolute inset-0 -z-2 [&>img]:object-[center_30%] [&>svg]:size-20 [&>svg]:opacity-15"
+          priority
         />
-        <div className="grid max-w-[min(100%,38rem)] justify-items-start gap-[.63rem]">
-          <span className="text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase inline-flex items-center gap-2 rounded-full border border-ui-input bg-ui-panel px-3 py-1.5">
-            <span className="size-1.5 rounded-full bg-ui-accent" aria-hidden="true" />
-            {featured
-              ? t("Destacado en Zynema", "Featured on Zynema", "Destaque no Zynema")
-              : t("Tu cine en casa", "Your home cinema", "Seu cinema em casa")}
-          </span>
+        <div
+          className="tv-hero-scrim pointer-events-none absolute inset-0 -z-1"
+          aria-hidden="true"
+        />
+        <div className="grid w-full max-w-[min(100%,34rem)] justify-items-start gap-[1rem]">
           <h1
             id="home-featured-title"
-            className="text-[clamp(2.3rem,5.25vw,5rem)] leading-[.98] font-bold tracking-[-.06em] wrap-anywhere text-balance"
+            className="line-clamp-3 text-[clamp(2.7rem,5.8vw,5.8rem)] leading-[1.02] font-bold tracking-[-.035em] wrap-anywhere text-balance"
           >
             {featured?.title ?? `${t("Hola", "Hello", "Olá")}, ${profile.name}`}
           </h1>
-          {featured && (
-            <div className="text-[.76rem] font-semibold text-ui-accent tabular-nums">
-              {featured.type === "MOVIE"
-                ? t("Película", "Movie", "Filme")
-                : t("Serie", "Series", "Série")}
-              {featured.year ? ` · ${featured.year}` : ""}
+          {featured ? (
+            <div className="flex flex-wrap items-center gap-3 text-[.8rem] font-medium text-ui-accent tabular-nums">
+              {featured.year ? <span>{featured.year}</span> : null}
+              <span className={featured.year ? "border-l border-ui-input pl-3" : ""}>
+                {featured.type === "MOVIE"
+                  ? t("Película", "Movie", "Filme")
+                  : t("Serie", "Series", "Série")}
+              </span>
+              {rating ? <span className="border-l border-ui-input pl-3">{rating}/10</span> : null}
             </div>
-          )}
-          <p className="line-clamp-4 max-w-[29rem] text-[.85rem] text-ui-ink">
+          ) : null}
+          <p className="line-clamp-3 max-w-[29rem] text-[.86rem] leading-relaxed text-ui-ink">
             {featured?.overview ||
               t(
                 "Descubre películas y series de tu biblioteca personal.",
@@ -67,79 +85,66 @@ export function HomeScreen({
                 "Explore filmes e séries da sua biblioteca.",
               )}
           </p>
-          {featured && (
-            <Button data-focus="hero-details" onClick={() => open(featured)}>
-              <Play size={20} fill="currentColor" />{" "}
-              {t("Ver detalles", "View details", "Ver detalhes")}
-            </Button>
-          )}
-          {value.featured.length > 1 && (
-            <div className="flex gap-1" aria-label={t("Destacados", "Featured", "Destaques")}>
+          {featured ? (
+            <HomeFeatureActions
+              key={`${profile.id}:${featured.type}:${featured.id}:${metadataLocale}`}
+              api={api}
+              profileId={profile.id}
+              item={featured}
+              watch={watch}
+              details={() => open(featured)}
+            />
+          ) : null}
+          {value.featured.length > 1 ? (
+            <div className="mt-1 flex gap-1" aria-label={t("Destacados", "Featured", "Destaques")}>
               {value.featured.map((item, index) => (
                 <button
                   key={item.id}
-                  className="group grid min-h-[1.45rem] cursor-pointer items-center rounded-sm bg-transparent p-1"
+                  type="button"
+                  className="group grid min-h-[1.6rem] min-w-[1.6rem] cursor-pointer place-items-center rounded-full bg-transparent p-1"
                   data-focus={`featured:${index}`}
                   aria-label={`${t("Mostrar", "Show", "Mostrar")} ${item.title}`}
                   aria-pressed={featured?.id === item.id}
                   onClick={() => setHighlight(index)}
                 >
-                  <i className="h-1 w-2.5 rounded-full bg-ui-muted group-aria-pressed:w-5 group-aria-pressed:bg-ui-ink" />
+                  <span className="h-[.2rem] w-[.8rem] rounded-full bg-ui-muted group-aria-pressed:w-[1.3rem] group-aria-pressed:bg-ui-ink" />
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
       </section>
-      <div className="grid gap-[1.2rem] px-[clamp(1.25rem,4vw,3.7rem)] pt-[.68rem] pb-8">
-        {value.sections
-          .filter((section) => section.items.length)
-          .map((section) => (
-            <section key={section.id} className="min-w-0">
-              <header className="mb-1 flex items-baseline gap-3">
-                <h2 className="mb-1 text-[1.2rem] font-semibold tracking-tight">
-                  {section.titleParams?.name ??
-                    t(...(sectionLabels[section.type] ?? ["Explorar", "Explore", "Explorar"]))}
-                </h2>
-                <span className="text-[.63rem] font-medium tracking-wide text-ui-muted tabular-nums">
-                  {section.items.length}{" "}
-                  {section.items.length === 1
-                    ? t("título", "title", "título")
-                    : t("títulos", "titles", "títulos")}
-                </span>
-              </header>
-              <div className="-mx-[.4rem] flex gap-[.6rem] overflow-auto px-[.4rem] pt-[.38rem] pb-[.55rem] [scrollbar-width:thin] [&>*]:shrink-0">
-                {section.items.map((item) => {
-                  const id = `${section.id}:${item.episode?.id ?? item.id}`;
-                  return (
-                    <TitleTile
-                      key={id}
-                      focusId={id}
-                      item={item}
-                      origin={api.server.url}
-                      wide={section.type === "resume" || section.type === "newEpisodes"}
-                      open={() => open(item, item.episode?.id)}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        {!featured && !value.sections.length && (
-          <Notice
-            title={t(
-              "Tu biblioteca está vacía",
-              "Your library is empty",
-              "Sua biblioteca está vazia",
-            )}
-          >
-            {t(
-              "Añade contenido desde Zynema Web para verlo aquí.",
-              "Add content from Zynema Web to see it here.",
-              "Adicione conteúdo pelo Zynema Web para vê-lo aqui.",
-            )}
-          </Notice>
-        )}
+      <div className="relative grid gap-[1.35rem] pb-10">
+        {sections.map((section) => (
+          <ContentRail
+            key={section.id}
+            id={section.id}
+            title={
+              section.titleParams?.name ??
+              t(...(sectionLabels[section.type] ?? ["Explorar", "Explore", "Explorar"]))
+            }
+            items={section.items}
+            origin={api.server.url}
+            open={open}
+          />
+        ))}
+        {!featured && !sections.length ? (
+          <div className="px-[var(--tv-gutter)]">
+            <Notice
+              title={t(
+                "Tu biblioteca está vacía",
+                "Your library is empty",
+                "Sua biblioteca está vazia",
+              )}
+            >
+              {t(
+                "Añade contenido desde Zynema Web para verlo aquí.",
+                "Add content from Zynema Web to see it here.",
+                "Adicione conteúdo pelo Zynema Web para vê-lo aqui.",
+              )}
+            </Notice>
+          </div>
+        ) : null}
       </div>
     </>
   );

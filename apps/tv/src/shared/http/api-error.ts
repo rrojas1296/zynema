@@ -16,6 +16,8 @@ export function describe(error: unknown) {
       SERVER_NOT_CONFIGURED: "Termina de configurar el servidor desde Zynema Web.",
       NOT_FOUND: "No encontramos el contenido solicitado.",
       PASSWORD_CHANGE_REQUIRED: "Cambia tu contraseña para continuar.",
+      PROFILE_LIMIT:
+        "Has alcanzado el máximo de perfiles de esta cuenta. Para crear otro, elimina uno desde Zynema Web o contacta con el administrador.",
       NETWORK:
         "No pudimos conectar. Comprueba la dirección, la red y la configuración CORS del servidor.",
       TIMEOUT: "El servidor tardó demasiado en responder. Vuelve a intentarlo.",

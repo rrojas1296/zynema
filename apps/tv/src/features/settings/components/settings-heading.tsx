@@ -13,7 +13,7 @@ export function SettingsHeading({
     <h2 id={id} className="flex items-center gap-3 text-xl font-semibold tracking-tight">
       <span
         aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-xl bg-ui-selected text-ui-accent"
+        className="grid size-10 shrink-0 place-items-center rounded-xl tv-surface-panel text-ui-accent"
       >
         {icon}
       </span>

@@ -32,26 +32,20 @@ export function ProfileScreen({
       ref={root}
       data-remote-scope
       tabIndex={-1}
-      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus relative isolate flex min-h-dvh flex-col tv-surface-wash px-[clamp(1rem,5vw,5rem)] py-[clamp(1rem,4vh,2rem)]"
+      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus relative isolate flex min-h-dvh flex-col tv-surface-wash px-[var(--tv-gutter)] py-[clamp(1.25rem,4vh,2.5rem)]"
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Brand />
-        <span className="inline-flex max-w-full items-center gap-2 truncate rounded-full border border-ui-line bg-ui-panel px-3 py-1.5 text-xs text-ui-muted">
+        <span className="inline-flex max-w-[45%] items-center gap-2 truncate text-xs text-ui-muted">
           <UsersRound size={16} className="shrink-0" aria-hidden="true" /> {api.server.name}
         </span>
       </header>
       <main
-        className="mx-auto flex w-full max-w-[60rem] flex-1 flex-col items-center justify-center gap-[clamp(1.25rem,4vh,2.5rem)] py-8 text-center"
+        className="mx-auto flex w-full max-w-[66rem] flex-1 flex-col items-center justify-center gap-[clamp(1.75rem,5vh,3.2rem)] py-10 text-center"
         aria-labelledby="profiles-heading"
       >
         <header className="grid gap-3">
-          <span className="block text-[.61rem] font-bold tracking-[.2em] text-ui-accent uppercase">
-            {t("Perfiles", "Profiles", "Perfis")}
-          </span>
-          <h1
-            id="profiles-heading"
-            className="text-[clamp(2.25rem,1.25rem+3.5vw,4.5rem)] leading-[1.04] font-bold tracking-[-.055em] text-balance"
-          >
+          <h1 id="profiles-heading" className="tv-page-heading text-balance">
             {t("¿Quién está viendo?", "Who's watching?", "Quem está assistindo?")}
           </h1>
           <p className="mx-auto max-w-120 text-[.9rem] text-ui-muted">
@@ -64,23 +58,25 @@ export function ProfileScreen({
         </header>
         {value ? (
           <ul
-            className="flex w-full flex-wrap justify-center gap-[clamp(.85rem,2vw,1.6rem)] px-2 py-2"
+            className="flex w-full flex-wrap justify-center gap-[clamp(1rem,2.4vw,2rem)] px-2 py-2"
             aria-label={t("Perfiles disponibles", "Available profiles", "Perfis disponíveis")}
           >
             {value.map((profile) => (
-              <li key={profile.id} className="min-w-0 basis-[clamp(6.75rem,15vw,9rem)]">
+              <li key={profile.id} className="min-w-0 basis-[var(--tv-profile-width)]">
                 <button
                   type="button"
                   data-focus={`profile:${profile.id}`}
-                  className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.1rem] border border-ui-line tv-surface-panel p-2.5 hover:border-ui-focus focus:border-ui-focus focus:bg-ui-selected motion-safe:transition-colors"
+                  className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-[.75rem] border border-transparent p-[.45rem] hover:border-ui-input focus:border-ui-focus aria-[current=true]:border-ui-input"
+                  aria-label={profile.name}
+                  aria-current={active?.id === profile.id ? "true" : undefined}
                   onClick={() => choose(profile)}
                 >
                   <ProfilePortrait
                     profile={profile}
                     origin={api.server.url}
-                    className="aspect-square w-full rounded-[.8rem] text-[clamp(1.8rem,4vw,3rem)]"
+                    className="aspect-square w-full rounded-[.45rem] text-[clamp(2.5rem,5vw,4.5rem)]"
                   />
-                  <span className="w-full truncate px-1 text-[.9rem] font-semibold">
+                  <span className="w-full truncate px-1 text-[.94rem] font-medium text-ui-accent group-focus:text-ui-ink">
                     {profile.name}
                   </span>
                   {active?.id === profile.id && (
@@ -91,17 +87,17 @@ export function ProfileScreen({
                 </button>
               </li>
             ))}
-            <li className="basis-[clamp(6.75rem,15vw,9rem)]">
+            <li className="basis-[var(--tv-profile-width)]">
               <button
                 type="button"
                 data-focus="create-profile"
-                className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.1rem] border border-dashed border-ui-line bg-ui-panel p-2.5 hover:bg-ui-selected focus:bg-ui-selected motion-safe:transition-colors"
+                className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-[.75rem] border border-transparent p-[.45rem] hover:border-ui-input focus:border-ui-focus"
                 onClick={(event) => openTvDialog(modal.current, event.currentTarget)}
               >
-                <span className="grid aspect-square w-full place-items-center rounded-[.8rem] bg-ui-control text-ui-accent">
+                <span className="grid aspect-square w-full place-items-center rounded-[.45rem] border border-dashed border-ui-input tv-surface-panel text-ui-muted group-focus:text-ui-ink">
                   <Plus className="size-[clamp(1.6rem,3vw,2.8rem)]" aria-hidden="true" />
                 </span>
-                <span className="text-[.9rem] font-semibold">
+                <span className="text-[.94rem] font-medium text-ui-accent group-focus:text-ui-ink">
                   {t("Añadir perfil", "Add profile", "Adicionar perfil")}
                 </span>
               </button>
@@ -120,7 +116,7 @@ export function ProfileScreen({
           </p>
         )}
       </main>
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-ui-line pt-4">
+      <footer className="flex flex-wrap items-center justify-between gap-3 pt-4">
         <span className="text-xs text-ui-muted">
           {t(
             "Flechas para moverte · OK para elegir",
@@ -141,7 +137,7 @@ export function ProfileScreen({
             </>
           ) : (
             <>
-              <LogOut size={18} className="text-brand-danger" aria-hidden="true" /> {t("Cerrar sesión", "Sign out", "Sair")}
+              <LogOut size={18} aria-hidden="true" /> {t("Cerrar sesión", "Sign out", "Sair")}
             </>
           )}
         </Button>

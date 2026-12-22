@@ -76,7 +76,7 @@ export function DetailEpisodes({
               <li key={episode.id} className="w-[clamp(10rem,17vw,16rem)]">
                 <button
                   type="button"
-                  className="group block w-full cursor-pointer overflow-hidden rounded-brand border border-ui-line bg-ui-panel text-left hover:border-ui-focus focus:bg-ui-selected"
+                  className="group block w-full cursor-pointer overflow-hidden rounded-brand border border-ui-line tv-surface-panel text-left hover:border-ui-focus focus:tv-surface-selected"
                   data-focus={`episode:${episode.id}`}
                   onClick={() => play(episode)}
                 >

@@ -36,7 +36,7 @@ export function PlayerPanel({
     >
       <header className="tv-surface-wash flex shrink-0 items-center gap-3 border-b border-ui-line p-4 sm:px-5">
         <span
-          className="grid size-11 shrink-0 place-items-center rounded-xl border border-ui-line bg-ui-panel text-ui-accent"
+          className="grid size-11 shrink-0 place-items-center rounded-xl border border-ui-line tv-surface-panel text-ui-accent"
           aria-hidden="true"
         >
           <Icon size={23} />
