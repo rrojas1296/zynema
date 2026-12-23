@@ -20,7 +20,7 @@ magick -size 1024x1024 gradient:'#1B2739-#090B11' \
   "$work_dir/mark.png" -gravity center -composite -alpha off \
   -strip "PNG24:$images_dir/zynema-app-icon.png"
 
-node - "$brand_dir" <<'NODE'
+node - "$brand_dir" "$work_dir" <<'NODE'
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const dir = process.argv[2];
@@ -40,14 +40,16 @@ const tile = [
   '</svg>', '',
 ].join('\n');
 writeFileSync(join(dir, '../../../web/public/zynema-icon.svg'), tile);
+// TV launchers use a square tile; keep the web icon rounded.
+writeFileSync(join(process.argv[3], 'tv-icon.svg'), tile.replace(' rx="20"', ''));
 NODE
 
 cp "$brand_dir/zynema-mark.svg" "$brand_dir/zynema-wordmark.svg" "$web_dir/"
 magick "$images_dir/zynema-app-icon.png" -resize 180x180 -strip "PNG24:$web_dir/zynema-touch-icon.png"
 
-# TV uses the same vectors in the UI and PNG versions of the web tile in launchers.
+# TV uses the same vectors in the UI and square PNG tiles in launchers.
 cp "$brand_dir/zynema-mark.svg" "$brand_dir/zynema-wordmark.svg" "$tv_dir/src/assets/brand/"
-rsvg-convert -w 256 -h 256 "$web_dir/zynema-icon.svg" -o "$tv_dir/src/assets/brand/icon.png"
-rsvg-convert -w 130 -h 130 "$web_dir/zynema-icon.svg" -o "$tv_dir/platform/webos/largeIcon.png"
-rsvg-convert -w 80 -h 80 "$web_dir/zynema-icon.svg" -o "$tv_dir/public/favicon.png"
+rsvg-convert -w 256 -h 256 "$work_dir/tv-icon.svg" -o "$tv_dir/src/assets/brand/icon.png"
+rsvg-convert -w 130 -h 130 "$work_dir/tv-icon.svg" -o "$tv_dir/platform/webos/largeIcon.png"
+rsvg-convert -w 80 -h 80 "$work_dir/tv-icon.svg" -o "$tv_dir/public/favicon.png"
 cp "$tv_dir/public/favicon.png" "$tv_dir/platform/webos/icon.png"
