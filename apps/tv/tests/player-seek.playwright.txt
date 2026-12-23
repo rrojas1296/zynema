@@ -1,0 +1,203 @@
+async (page) => {
+  // Run with playwright-cli against production preview. Synthetic 10-minute media only.
+  const origin = new URL(page.url()).origin;
+  const base = "https://seek-test.zynema.invalid";
+  const streaming = "https://seek-video.zynema.invalid/movie.mp4";
+  const card = { id: "seek-movie", title: "Prueba de navegación temporal", type: "MOVIE", year: 2025, poster: null, backdrop: null };
+  const account = { id: "account-one", name: "Ada", mustChangePassword: false };
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route(streaming, (route) => route.fulfill({ path: "/tmp/zynema-tv-seek.mp4", contentType: "video/mp4", headers: { "accept-ranges": "bytes" } }));
+  await page.route(`${base}/api/**`, async (route) => {
+    const req = route.request();
+    const name = new URL(req.url()).pathname.slice(4);
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, PUT, OPTIONS", "access-control-allow-headers": "Authorization, Content-Type" };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const json = (data) => route.fulfill({ json: { data, message: "OK" }, headers });
+    switch (name) {
+      case "/health": return json({ healthy: true });
+      case "/server/info": return json({ id: "seek-server", name: "Seek test", product: "Zynema", apiVersion: 1 });
+      case "/setup/status": return json({ configured: true });
+      case "/auth/login":
+      case "/auth/refresh": return json({ account, accessToken: "test", refreshToken: "refresh" });
+      case "/account/preferences": return json({ locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false });
+      case "/profiles": return json([{ id: "seek-profile", name: "Ada", avatar: null }]);
+      case "/home": return json({ featured: [card], sections: [] });
+      case "/movies/seek-movie": return json({ ...card, favorite: false, progress: [], genres: [], seasons: [], related: [], metadata: {} });
+      case "/playback/versions": return json([{ id: "seek-file", mimeType: "video/mp4", height: 1080, codec: "h264" }]);
+      case "/playback": return json({ sessionId: "seek-session", url: streaming, expiresIn: 14400, position: 100 });
+      case "/playback/heartbeat": return json(null);
+      default: return route.fulfill({ status: 204, headers });
+    }
+  });
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  const focused = (id) => page.waitForFunction((key) => document.activeElement?.getAttribute("data-focus") === key, id);
+  const mode = (value) => page.waitForFunction((expected) => document.querySelector("[data-seek-mode]")?.getAttribute("data-seek-mode") === expected, value);
+  const noPreview = () => page.waitForFunction(() => !document.querySelector("[data-seek-mode]"));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(origin);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByLabel("Dirección del servidor").fill(base);
+  await page.locator('[data-focus="submit"]').click();
+  await page.getByLabel("Correo electrónico").fill("ada@example.com");
+  await page.getByLabel("Contraseña", { exact: true }).fill("test-password");
+  await page.locator('[data-focus="submit"]').click();
+  await page.locator('[data-focus="profile:seek-profile"]').click();
+  await page.locator('[data-focus="hero-play"]').click();
+  await focused("player-toggle");
+  check(await page.locator('[data-focus="player-forward"],[data-focus="player-rewind"]').count() === 0, "El reproductor sigue mostrando botones ±10 s");
+  check(await page.locator('[data-focus="player-options"]').evaluate((button) => button.textContent.trim() === "" && button.getAttribute("aria-label") === "Velocidad de reproducción"), "Velocidad no es un botón de icono con nombre accesible");
+  await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.currentTime >= 100 && !v.paused; });
+  await page.locator('[data-focus="player-toggle"]').click();
+  await page.waitForFunction(() => document.querySelector("video")?.paused);
+  await page.evaluate(() => {
+    window.seekEvents = 0;
+    document.querySelector("video").addEventListener("seeking", () => window.seekEvents++);
+  });
+
+  // Rapid hardware presses update the preview immediately and commit once after the debounce.
+  const before = await page.locator("video").evaluate((v) => v.currentTime);
+  await page.locator('[data-player]').evaluate((node) => {
+    for (let i = 0; i < 3; i++) node.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", keyCode: 417, bubbles: true, cancelable: true }));
+  });
+  await mode("quick");
+  check(await page.evaluate(() => window.seekEvents) === 0, "Un clic ejecutó un seek antes del debounce");
+  await noPreview();
+  await page.waitForFunction((expected) => Math.abs(document.querySelector("video").currentTime - expected) < 0.1, before + 30);
+  check(await page.evaluate(() => window.seekEvents) === 1, "Tres clics no se agruparon en un único seek");
+  check(await page.locator("video").evaluate((v) => v.paused), "El salto rápido reanudó un vídeo pausado");
+
+  // Focused timeline: preview only, keep paused on confirmation, hardware Back cancels.
+  await page.locator('[data-focus="player-seek"]').focus();
+  const pausedOrigin = await page.locator("video").evaluate((v) => v.currentTime);
+  await page.keyboard.press("ArrowRight");
+  await mode("select");
+  await page.keyboard.press("ArrowRight");
+  check(await page.locator("video").evaluate((v) => v.currentTime) === pausedOrigin, "La búsqueda provisional movió el vídeo");
+  await page.screenshot({ path: ".playwright-cli/tv-seek-paused-1920.png", scale: "css" });
+  await page.keyboard.press("Enter");
+  await noPreview();
+  await page.waitForFunction((expected) => { const v = document.querySelector("video"); return v.paused && Math.abs(v.currentTime - expected) < 0.1; }, pausedOrigin + 20);
+  await page.keyboard.press("ArrowLeft");
+  await mode("select");
+  const cancelOrigin = await page.locator("video").evaluate((v) => v.currentTime);
+  await page.locator('[data-player]').evaluate((node) => node.dispatchEvent(new KeyboardEvent("keydown", { key: "BrowserBack", keyCode: 10009, bubbles: true, cancelable: true })));
+  await noPreview();
+  check(await page.locator("video").evaluate((v) => v.currentTime) === cancelOrigin, "Atrás modificó el vídeo");
+  check(await page.locator("[data-player]").count() === 1, "Atrás salió del reproductor durante la búsqueda");
+
+  // Hidden controls: the FIRST arrow starts seeking; Back resumes the original playback.
+  await page.locator('[data-focus="player-toggle"]').click();
+  await focused("player-show-controls");
+  await page.keyboard.press("ArrowRight");
+  await mode("select");
+  await focused("player-seek");
+  check(await page.locator("video").evaluate((v) => v.paused), "Buscar no pausó el vídeo");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.locator("[data-player]").evaluate((node) => node.scrollWidth === node.clientWidth && node.scrollHeight === node.clientHeight), `La búsqueda desborda a ${width}`);
+    await page.screenshot({ path: `.playwright-cli/tv-seek-active-${width}.png`, scale: "css" });
+  }
+  await page.keyboard.press("Escape");
+  await noPreview();
+  await page.waitForFunction(() => !document.querySelector("video").paused);
+  check(await page.locator("[data-player]").count() === 1, "Cancelar salió del reproductor");
+
+  // A held direction accelerates while only moving the preview, never the video.
+  await page.locator('[data-focus="player-seek"]').focus();
+  await page.keyboard.down("ArrowRight");
+  await mode("select");
+  const start = Number(await page.locator('input[type="range"]').inputValue());
+  await page.waitForTimeout(1100);
+  await page.keyboard.down("ArrowRight");
+  const accelerated = Number(await page.locator('input[type="range"]').inputValue());
+  check(accelerated - start >= 80, "La pulsación mantenida no avanzó con cadencia propia ni aceleró a 30 segundos");
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.press("Enter");
+  await noPreview();
+  await page.waitForFunction(() => !document.querySelector("video").paused);
+
+  // Visible transport buttons retain spatial navigation; hardware media keys share the debounce.
+  await page.locator('[data-focus="player-toggle"]').click();
+  await page.waitForFunction(() => document.querySelector("video").paused);
+  await page.locator('[data-focus="player-toggle"]').focus();
+  await page.keyboard.press("ArrowDown");
+  await focused("player-seek");
+  await page.keyboard.press("ArrowDown");
+  await focused("player-options");
+  check(await page.locator("[data-seek-mode]").count() === 0, "La navegación entre controles activó una búsqueda");
+  const hardwareOrigin = await page.locator("video").evaluate((v) => v.currentTime);
+  await page.locator('[data-focus="player-options"]').evaluate((node) => {
+    for (let i = 0; i < 2; i++)
+      node.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaRewind", keyCode: 412, bubbles: true, cancelable: true }));
+  });
+  await mode("quick");
+  await noPreview();
+  await page.waitForFunction((expected) => Math.abs(document.querySelector("video").currentTime - expected) < 0.1, hardwareOrigin - 20);
+
+  // Pointer play confirms selection rather than resuming under an uncommitted draft.
+  await page.locator('[data-focus="player-seek"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await mode("select");
+  await page.locator('[data-focus="player-toggle"]').click();
+  await noPreview();
+  check(await page.locator("video").evaluate((v) => v.paused), "El botón Play reanudó el vídeo durante una selección pausada");
+
+  // Options keep their own directional navigation; seek shortcuts must not leak into a modal.
+  await page.locator('[data-focus="player-options"]').click();
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("ArrowRight");
+  check(await page.locator("[data-seek-mode]").count() === 0, "El diálogo activó una búsqueda");
+  await page.keyboard.press("Escape");
+  await focused("player-options");
+  // Paused playback keeps controls visible even when a secondary button has focus.
+  await page.waitForTimeout(4800);
+  await focused("player-options");
+  check(await page.locator('[data-focus="player-seek"]').count() === 1, "Los controles se ocultaron durante la pausa");
+  await page.locator('[data-focus="player-toggle"]').click();
+  await page.waitForFunction(() => !document.querySelector("video").paused);
+
+  // Regression: idle focus on any secondary control must NOT pin the overlay open.
+  for (const id of ["player-back", "player-options", "player-seek"]) {
+    await page.locator(`[data-focus="${id}"]`).focus();
+    await page.keyboard.press("Shift"); // Activity without activating or moving the control.
+    await focused(id);
+    await focused("player-show-controls");
+    check(await page.locator('[data-focus="player-show-controls"]').evaluate((button) => button.textContent.trim() === "" && button.children.length === 0), "Los controles ocultos siguen mostrando un aviso visual");
+    check(await page.locator('[data-focus="player-seek"]').count() === 0, `El foco en ${id} impidió el autoocultado`);
+    await page.keyboard.press("Enter");
+    await focused("player-toggle");
+    check(await page.locator("video").evaluate((v) => !v.paused), "Despertar los controles pausó el vídeo");
+  }
+
+  // Real interaction extends the deadline; merely leaving focus on a button does not.
+  await page.locator('[data-focus="player-options"]').focus();
+  await page.keyboard.press("Shift");
+  await page.waitForTimeout(2500);
+  await page.keyboard.press("Shift");
+  await page.waitForTimeout(2500);
+  await focused("player-options");
+  await focused("player-show-controls");
+  await page.keyboard.press("Enter");
+  await focused("player-toggle");
+
+  // Open menus and active seeking remain visible beyond the normal idle timeout.
+  await page.locator('[data-focus="player-options"]').click();
+  await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(4800);
+  check(await page.getByRole("dialog").isVisible(), "La inactividad ocultó el menú de opciones");
+  check(await page.locator('[data-focus="player-seek"]').count() === 1, "La inactividad desmontó controles bajo el menú");
+  await page.keyboard.press("Escape");
+  await focused("player-options");
+  await page.locator('[data-focus="player-seek"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await mode("select");
+  await page.waitForTimeout(4800);
+  await mode("select");
+  await focused("player-seek");
+  await page.keyboard.press("Escape");
+  await noPreview();
+  check(errors.length === 0, `Errores de JavaScript: ${errors.join("; ")}`);
+  return { status: "ok", errors, idleControls: ["player-back", "player-options", "player-seek"], seekEvents: await page.evaluate(() => window.seekEvents) };
+}

@@ -70,7 +70,7 @@ export function AccountPreferencesForm({
         >
           {t("Reproducción", "Playback", "Reprodução")}
         </h3>
-        <label className="relative flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-brand border border-ui-line tv-surface-panel px-4 py-3.5 hover:border-ui-accent focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-focus">
+        <label className="tv-focus-label relative flex min-h-14 cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-brand border border-ui-line tv-surface-panel px-4 py-3.5">
           <span className="grid min-w-0 gap-1">
             <span className="text-sm font-semibold" id={id}>
               {t(
@@ -98,7 +98,7 @@ export function AccountPreferencesForm({
           />
           <span
             aria-hidden="true"
-            className="rounded-full bg-ui-line px-3 py-1.5 text-xs font-semibold peer-checked:tv-surface-selected peer-checked:text-ui-accent"
+            className="tv-media-surface rounded-full bg-ui-line px-3 py-1.5 text-xs font-semibold text-ui-accent peer-checked:tv-surface-selected"
           >
             {draft.autoplay
               ? t("Activado", "On", "Ativado")

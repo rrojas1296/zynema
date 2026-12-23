@@ -59,7 +59,10 @@ export function LoginForm({
         autoComplete="current-password"
         maxLength={128}
       />
-      <label className="flex cursor-pointer items-start gap-2 rounded-brand border border-ui-line tv-surface-panel p-2.5 focus-within:outline-2 focus-within:outline-focus">
+      <label
+        data-disabled={!available}
+        className="tv-focus-label flex cursor-pointer items-start gap-2 rounded-brand border border-ui-line tv-surface-panel p-2.5"
+      >
         <input
           type="checkbox"
           data-focus="remember-session"

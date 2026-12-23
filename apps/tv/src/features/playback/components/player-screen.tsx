@@ -2,13 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Film,
+  Gauge,
   ListVideo,
-  LoaderCircle,
   Pause,
   Play,
   RotateCcw,
-  RotateCw,
-  Settings2,
   SkipBack,
   SkipForward,
   Tv,
@@ -21,16 +19,16 @@ import type { Preferences } from "@/features/settings/types/preferences";
 import { useCopy } from "@/features/settings/hooks/use-locales";
 import { usePlayer } from "@/features/playback/hooks/use-player";
 import { usePlayerChrome } from "@/features/playback/hooks/use-player-chrome";
+import { usePlayerSeek } from "@/features/playback/hooks/use-player-seek";
 import { Button } from "@/shared/components/button";
+import { LoadingState } from "@/shared/components/loading-state";
 import { PlayerEpisodes } from "./player-episodes";
 import { PlayerOptions } from "./player-options";
 import { PlayerPanel } from "./player-panel";
 import { PlayerTimeline } from "./player-timeline";
 
-const pill =
-  "min-h-12! border-white/20! tv-surface-panel! hover:tv-surface-selected! focus:tv-surface-selected!";
-const jump = `${pill} min-w-[3.5rem] flex-col gap-0.5! px-2!`;
-const episodeAction = `${pill} min-h-14! min-w-[5rem] flex-col gap-1! px-2.5! sm:min-w-[6.75rem] sm:px-3!`;
+const pill = "tv-player-control min-h-12!";
+const episodeAction = `${pill} min-w-[6.5rem] gap-2! px-3!`;
 const feedback =
   "grid max-w-xl justify-items-center gap-3 rounded-2xl border border-white/20 tv-surface-panel p-[clamp(.9rem,2.6vw,1.65rem)] text-center shadow-xl";
 
@@ -88,10 +86,33 @@ export default function Player({
   } = player;
   const busy = loading || leaving;
   const ready = !busy && !error && Boolean(duration);
+  const timeline = useRef<HTMLInputElement>(null);
+  const { preview, controller: seeker } = usePlayerSeek({
+    enabled: ready && !ended && menu === null,
+    source: player.selected,
+    session: player.sessionKey,
+    pause: player.pauseForSeek,
+    restore: player.restoreAfterSeek,
+    apply: player.applySeek,
+  });
   const { show, interact, wakeButton, playButton } = usePlayerChrome(
     playing,
-    busy || buffering || ended || Boolean(error) || menu !== null,
+    busy || buffering || ended || Boolean(error) || menu !== null || preview !== null,
   );
+  useLayoutEffect(() => {
+    if (preview?.mode === "select") timeline.current?.focus({ preventScroll: true });
+  }, [preview?.mode]);
+
+  function seekContext() {
+    return {
+      position: video.current?.currentTime ?? player.position,
+      duration,
+      playing: video.current ? !video.current.paused : playing,
+    };
+  }
+  function quickSeek(offset: number) {
+    if (ready && !ended && !menu) seeker.quick(offset, seekContext());
+  }
   const nextButton = useRef<HTMLButtonElement>(null);
   const replayButton = useRef<HTMLButtonElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
@@ -99,9 +120,9 @@ export default function Player({
 
   useLayoutEffect(() => {
     if (ended && !menu && !busy && document.activeElement === document.body) {
-      (nextButton.current ?? replayButton.current)?.focus();
+      (next ? nextButton.current : replayButton.current)?.focus();
     }
-  }, [busy, ended, menu]);
+  }, [busy, ended, menu, next]);
   useLayoutEffect(() => {
     if (busy || ended || !show || !restoreTransport.current) return;
     const target = error ? retryButton.current : ready ? playButton.current : null;
@@ -112,10 +133,13 @@ export default function Player({
   }, [busy, ended, error, playButton, ready, show]);
 
   function openMenu(panel: NonNullable<typeof menu>) {
+    if (preview?.mode === "applying") return;
+    seeker.cancel();
     player.cancelAutoplay();
     setMenu(panel);
   }
   function goTo(id: string) {
+    seeker.reset();
     void player.moveTo(() => selectEpisode(id));
   }
   function episodeLine(episode: (typeof episodes)[number]) {
@@ -131,12 +155,50 @@ export default function Player({
       className="relative isolate grid h-screen min-h-[21rem] grid-rows-[auto_minmax(0,1fr)_auto] supports-[height:100dvh]:h-dvh bg-black"
       data-player
       onKeyDownCapture={(event) => {
-        if (
-          !show &&
-          ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(event.key)
-        )
-          event.preventDefault();
+        const key = event.key;
+        const code = event.keyCode;
+        const back = key === "Escape" || key === "BrowserBack" || code === 10009 || code === 461;
+        const horizontal = key === "ArrowLeft" || key === "ArrowRight";
+        const rewind = key === "MediaRewind" || code === 412;
+        const forward = key === "MediaFastForward" || code === 417;
+        const confirm = key === "Enter" || key === " " || key === "MediaPlayPause" ||
+          key === "MediaPlay" || code === 10252 || code === 415;
         interact();
+        if (menu) return;
+        if (preview?.mode === "applying" && (back || horizontal || confirm)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (back && preview) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) seeker.cancel();
+          return;
+        }
+        if (preview?.mode === "select" && confirm) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) void seeker.confirm();
+          return;
+        }
+        if (ready && !ended && (rewind || forward)) {
+          event.preventDefault();
+          event.stopPropagation();
+          quickSeek(rewind ? -10 : 10);
+          return;
+        }
+        if (ready && !ended && horizontal &&
+          (!show || preview?.mode === "select" || event.target === timeline.current)) {
+          event.preventDefault();
+          event.stopPropagation();
+          seeker.step(key === "ArrowLeft" ? -1 : 1, event.repeat, seekContext());
+          return;
+        }
+        if (preview?.mode === "select" && (key === "ArrowUp" || key === "ArrowDown"))
+          seeker.cancel();
+        if (!show && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(key))
+          event.preventDefault();
       }}
       onPointerDown={interact}
     >
@@ -153,21 +215,14 @@ export default function Player({
           ref={wakeButton}
           type="button"
           data-focus="player-show-controls"
-          className="group absolute inset-0 cursor-pointer outline-none!"
+          className="tv-focus-passive group absolute inset-0 cursor-pointer outline-none!"
           aria-label={t(
             "Mostrar controles de reproducción",
             "Show playback controls",
             "Mostrar controles de reprodução",
           )}
           onClick={interact}
-        >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute right-[clamp(1rem,3.8vw,3.75rem)] bottom-5 rounded-full border border-white/25 bg-black/75 px-3 py-1.5 text-xs opacity-0 group-focus-visible:opacity-100"
-          >
-            OK · {t("Mostrar controles", "Show controls", "Mostrar controles")}
-          </span>
-        </button>
+        />
       ) : (
         <>
           <header className="relative flex min-w-0 items-start gap-3 bg-[linear-gradient(to_bottom,#090b11f5,#090b11b3_58%,transparent)] px-[clamp(1rem,3.8vw,3.75rem)] pt-[clamp(.85rem,3vh,2rem)] pb-6 sm:gap-4">
@@ -175,7 +230,10 @@ export default function Player({
               variant="secondary"
               data-focus="player-back"
               className={`${pill} min-w-12 px-0!`}
-              onClick={exit}
+              onClick={() => {
+                if (!preview) exit();
+                else seeker.cancel();
+              }}
               aria-label={t("Volver", "Back", "Voltar")}
               title={t("Volver", "Back", "Voltar")}
             >
@@ -206,16 +264,11 @@ export default function Player({
 
           <div className="relative grid min-h-0 place-items-center px-4">
             {busy ? (
-              <div className={feedback} data-loading role="status">
-                <LoaderCircle
-                  size={26}
-                  className="text-ui-accent motion-safe:animate-spin"
-                  aria-hidden="true"
-                />
-                {leaving
+              <LoadingState
+                label={leaving
                   ? t("Cambiando de episodio…", "Switching episodes…", "Trocando de episódio…")
                   : t("Preparando reproducción…", "Preparing playback…", "Preparando reprodução…")}
-              </div>
+              />
             ) : error ? (
               <div className={feedback}>
                 <TriangleAlert size={25} className="text-brand-danger" aria-hidden="true" />
@@ -267,17 +320,6 @@ export default function Player({
                   </>
                 ) : null}
                 <div className="flex flex-wrap justify-center gap-2">
-                  {previous && (
-                    <Button
-                      variant="secondary"
-                      className="min-h-12!"
-                      data-focus="player-previous"
-                      onClick={() => goTo(previous.id)}
-                    >
-                      <SkipBack size={18} aria-hidden="true" />
-                      {t("Episodio anterior", "Previous episode", "Episódio anterior")}
-                    </Button>
-                  )}
                   <Button
                     ref={replayButton}
                     variant={next ? "secondary" : "primary"}
@@ -291,17 +333,6 @@ export default function Player({
                     <RotateCcw size={18} aria-hidden="true" />{" "}
                     {t("Ver de nuevo", "Play again", "Assistir novamente")}
                   </Button>
-                  {next ? (
-                    <Button
-                      ref={nextButton}
-                      className="min-h-12!"
-                      data-focus="player-next"
-                      onClick={() => goTo(next.id)}
-                    >
-                      <SkipForward size={18} aria-hidden="true" />{" "}
-                      {t("Siguiente episodio", "Next episode", "Próximo episódio")}
-                    </Button>
-                  ) : null}
                 </div>
                 {countdown !== null ? (
                   <Button
@@ -327,40 +358,21 @@ export default function Player({
                   role="group"
                   aria-label={t("Reproducción", "Playback", "Reprodução")}
                 >
-                  {series && episodes.length > 0 && (
-                    <Button
-                      variant="secondary"
-                      className={episodeAction}
-                      data-focus="player-previous"
-                      disabled={!previous}
-                      onClick={() => previous && goTo(previous.id)}
-                      aria-label={t("Episodio anterior", "Previous episode", "Episódio anterior")}
-                      title={previous?.title}
-                    >
-                      <SkipBack size={21} fill="currentColor" aria-hidden="true" />
-                      {t("Anterior", "Previous", "Anterior")}
-                    </Button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    className={jump}
-                    data-focus="player-rewind"
-                    disabled={!ready}
-                    onClick={() => player.seekBy(-10)}
-                  >
-                    <RotateCcw size={21} aria-hidden="true" />{" "}
-                    <span className="text-xs tabular-nums">−10 s</span>
-                  </Button>
                   <Button
                     ref={playButton}
                     data-focus="player-toggle"
-                    className="size-[clamp(3.6rem,7vw,4.75rem)] bg-ui-ink! bg-none! p-0! text-ui-background! shadow-xl hover:bg-white!"
+                    className="tv-focus-solid size-[clamp(3.6rem,7vw,4.75rem)] bg-ui-ink! bg-none! p-0! text-ui-background! shadow-xl"
                     disabled={!ready}
-                    onClick={player.toggle}
+                    onClick={() => {
+                      if (preview?.mode === "select") void seeker.confirm();
+                      else if (preview?.mode !== "applying") player.toggle();
+                    }}
                     aria-label={
-                      playing
-                        ? t("Pausa", "Pause", "Pausar")
-                        : t("Reproducir", "Play", "Reproduzir")
+                      preview?.mode === "select"
+                        ? t("Confirmar salto", "Confirm seek", "Confirmar salto")
+                        : playing
+                          ? t("Pausa", "Pause", "Pausar")
+                          : t("Reproducir", "Play", "Reproduzir")
                     }
                   >
                     {playing ? (
@@ -369,43 +381,14 @@ export default function Player({
                       <Play size={34} fill="currentColor" aria-hidden="true" />
                     )}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    className={jump}
-                    data-focus="player-forward"
-                    disabled={!ready}
-                    onClick={() => player.seekBy(10)}
-                  >
-                    <RotateCw size={21} aria-hidden="true" />{" "}
-                    <span className="text-xs tabular-nums">+10 s</span>
-                  </Button>
-                  {series && episodes.length > 0 && (
-                    <Button
-                      variant="secondary"
-                      className={episodeAction}
-                      data-focus="player-next"
-                      disabled={!next}
-                      onClick={() => next && goTo(next.id)}
-                      aria-label={t("Siguiente episodio", "Next episode", "Próximo episódio")}
-                      title={next?.title}
-                    >
-                      <SkipForward size={21} fill="currentColor" aria-hidden="true" />
-                      {t("Siguiente", "Next", "Próximo")}
-                    </Button>
-                  )}
                 </div>
                 {buffering ? (
-                  <p
-                    role="status"
-                    className="flex items-center gap-2 rounded-full bg-black/80 px-3 py-1.5 text-xs"
-                  >
-                    <LoaderCircle
-                      size={16}
-                      className="motion-safe:animate-spin"
-                      aria-hidden="true"
+                  <div className="rounded-full bg-black/80 px-3">
+                    <LoadingState
+                      layout="inline"
+                      label={t("Cargando vídeo…", "Buffering…", "Carregando vídeo…")}
                     />
-                    {t("Cargando vídeo…", "Buffering…", "Carregando vídeo…")}
-                  </p>
+                  </div>
                 ) : null}
               </div>
             )}
@@ -423,39 +406,81 @@ export default function Player({
               position={player.position}
               duration={duration}
               disabled={!ready || ended}
-              seek={player.seek}
+              preview={preview}
+              inputRef={timeline}
+              seek={(destination) => {
+                const context = seekContext();
+                seeker.select(context, destination - (preview?.destination ?? context.position));
+              }}
             />
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              {series && seasons?.length ? (
-                <Button
-                  variant="secondary"
-                  className={`${pill} mr-auto`}
-                  data-focus="player-episodes"
-                  aria-haspopup="dialog"
-                  disabled={busy}
-                  onClick={() => openMenu("episodes")}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 pt-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+              <div className="min-w-0">
+                {series && seasons?.length ? (
+                  <Button
+                    variant="secondary"
+                    className={`${pill} max-w-full`}
+                    data-focus="player-episodes"
+                    aria-haspopup="dialog"
+                    disabled={busy}
+                    onClick={() => openMenu("episodes")}
+                  >
+                    <ListVideo size={20} className="shrink-0" aria-hidden="true" />
+                    {t("Episodios", "Episodes", "Episódios")}
+                    {current && (
+                      <span
+                        className="hidden text-xs text-ui-muted tabular-nums min-[1100px]:inline"
+                        aria-hidden="true"
+                      >
+                        {episodeLine(current)}
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+              </div>
+              {series && episodes.length > 0 && (
+                <div
+                  className="col-span-2 row-start-2 flex justify-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"
+                  role="group"
+                  aria-label={t("Navegación de episodios", "Episode navigation", "Navegação de episódios")}
                 >
-                  <ListVideo size={20} aria-hidden="true" />
-                  {t("Episodios", "Episodes", "Episódios")}
-                  {current && (
-                    <span
-                      className="rounded-full border border-ui-line px-2 py-0.5 text-xs text-ui-muted tabular-nums"
-                      aria-hidden="true"
-                    >
-                      {episodeLine(current)}
-                    </span>
-                  )}
-                </Button>
-              ) : null}
+                  <Button
+                    variant="secondary"
+                    className={episodeAction}
+                    data-focus="player-previous"
+                    disabled={!ready || !previous}
+                    onClick={() => previous && goTo(previous.id)}
+                    aria-label={t("Episodio anterior", "Previous episode", "Episódio anterior")}
+                    title={previous?.title}
+                  >
+                    <SkipBack size={21} fill="currentColor" aria-hidden="true" />
+                    {t("Anterior", "Previous", "Anterior")}
+                  </Button>
+                  <Button
+                    ref={nextButton}
+                    variant="secondary"
+                    className={episodeAction}
+                    data-focus="player-next"
+                    disabled={!ready || !next}
+                    onClick={() => next && goTo(next.id)}
+                    aria-label={t("Siguiente episodio", "Next episode", "Próximo episódio")}
+                    title={next?.title}
+                  >
+                    <SkipForward size={21} fill="currentColor" aria-hidden="true" />
+                    {t("Siguiente", "Next", "Próximo")}
+                  </Button>
+                </div>
+              )}
               <Button
                 variant="secondary"
-                className={pill}
+                className={`${pill} col-start-2 row-start-1 size-12! justify-self-end px-0! sm:col-start-3`}
                 data-focus="player-options"
+                aria-label={t("Velocidad de reproducción", "Playback speed", "Velocidade de reprodução")}
+                title={t("Velocidad de reproducción", "Playback speed", "Velocidade de reprodução")}
                 aria-haspopup="dialog"
-                disabled={!ready && (busy || player.versions.length < 2)}
+                disabled={!ready}
                 onClick={() => openMenu("options")}
               >
-                <Settings2 size={19} aria-hidden="true" /> {t("Opciones", "Options", "Opções")}
+                <Gauge size={22} aria-hidden="true" />
               </Button>
             </div>
           </section>
@@ -484,25 +509,15 @@ export default function Player({
       ) : menu === "options" ? (
         <PlayerPanel
           dialog={dialog}
-          title={t("Opciones de reproducción", "Playback options", "Opções de reprodução")}
+          title={t("Velocidad de reproducción", "Playback speed", "Velocidade de reprodução")}
           subtitle={title}
-          icon={Settings2}
+          icon={Gauge}
           close={() => setMenu(null)}
         >
           <PlayerOptions
-            versions={player.versions}
-            selected={player.selected}
             rate={player.rate}
-            busy={busy}
             ready={ready}
             changeRate={player.changeRate}
-            selectVersion={(id) => {
-              dialog.current?.close();
-              if (id !== player.selected) {
-                restoreTransport.current = true;
-                player.changeVersion(id);
-              }
-            }}
           />
         </PlayerPanel>
       ) : null}

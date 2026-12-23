@@ -94,6 +94,7 @@ test("hero, navigation and two-line tile captions remain readable over white art
     [hero, ["ink", "muted", "accent"]],
     [navigation, ["ink", "accent"]],
     [tile, ["ink", "muted", "accent"]],
+    ["#20242ce6", ["ink", "muted", "accent"]],
   ]) {
     assert.ok(matte, "The entire text footprint needs a protected matte");
     const alpha = parseInt(matte.slice(7), 16) / 255;
@@ -137,4 +138,116 @@ test("Tizen 6 CSS lowering preserves the standard sRGB surface gradients", () =>
     const gradient = utility(name).match(/background-image: ([^;]+);/)?.[1];
     assert.ok(output.includes(gradient), `${name} gradient was changed by compatibility lowering`);
   }
+});
+
+test("remote focus inverts the control, not its photographs or saved profile colors", () => {
+  assert.ok(contrast(token("focus"), token("background")) >= 4.5);
+  const rules = theme.slice(
+    theme.indexOf("@layer utilities"),
+    theme.indexOf("@utility tv-page-heading"),
+  );
+  const output = tizen6Css(rules);
+  for (const css of [rules, output]) {
+    assert.match(css, /background-image: none !important/);
+    assert.match(css, /color: var\(--tv-focus-ink\) !important/);
+    assert.match(css, /\.tv-focus-label:focus-within/);
+    assert.match(css, /\.tv-focus-caption/);
+    assert.match(css, /\.tv-media-surface/);
+    assert.match(css, /background-clip: padding-box/);
+    assert.match(css, /not\(\.tv-focus-passive\)/);
+    assert.match(css, /not\(\.tv-focus-media\)/);
+    assert.match(css, /not\(\.tv-focus-info\)/);
+    assert.match(css, /not\(\s*:disabled\s*\)/);
+    assert.doesNotMatch(css, /:has\(|outline:\s*[1-9]/);
+  }
+  assert.doesNotMatch(output, /@layer/);
+});
+
+test("media stays graphite while non-clickable detail blocks use a reading marker without a fill", () => {
+  const details = readFileSync(
+    new URL("../src/features/catalog/components/detail-information.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.equal((details.match(/className="tv-focus-info /g) ?? []).length, 4);
+  assert.match(details, /tv-cast-section/);
+  assert.match(details, /scroll-mt-12/);
+  const rules = theme.slice(
+    theme.indexOf("@layer utilities"),
+    theme.indexOf("@utility tv-page-heading"),
+  );
+  for (const css of [rules, tizen6Css(rules)]) {
+    assert.match(css, /background-color: var\(--tv-selected\)/);
+    assert.match(css, /#20242ce6/);
+    assert.match(
+      css,
+      /\.tv-focus-info:focus\s*\{\s*background-color: transparent;\s*background-image: none;/,
+    );
+    assert.match(css, /\.tv-cast-section:focus-within > h2::after/);
+    assert.match(css, /h2\.tv-focus-info:focus::after/);
+  }
+});
+
+test("auth centers the form and welcome copy against the viewport without a growing flex spacer", () => {
+  const auth = readFileSync(
+    new URL("../src/features/auth/components/auth-layout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(auth, /data-auth-content/);
+  assert.match(auth, /grid min-h-screen content-center items-center/);
+  assert.match(auth, /data-auth-card/);
+  assert.match(auth, /data-auth-message/);
+  assert.doesNotMatch(auth, /flex-1|py-10/);
+  assert.match(auth, /<header className="absolute/);
+  assert.match(auth, /<footer className="absolute/);
+  assert.match(auth, /max-\[720px\]:pt-\[6rem\]/);
+});
+
+test("header uses rounded surfaces and an integrated active marker, not an offset ring", () => {
+  const navigation = theme.slice(
+    theme.indexOf("@utility tv-nav-link"),
+    theme.indexOf("@utility tv-surface-play"),
+  );
+  assert.match(navigation, /border: 1px solid transparent/);
+  assert.match(navigation, /border-radius: 999px/);
+  assert.match(navigation, /\[aria-current="page"\]::after/);
+  assert.match(navigation, /background-color: var\(--tv-accent\)/);
+  assert.match(theme, /--tv-focus-border: var\(--tv-input\)/);
+  assert.doesNotMatch(navigation, /outline|box-shadow/);
+});
+
+test("played and remaining timeline segments keep at least 3:1 contrast at rest and in focus", () => {
+  const css = readFileSync(
+    new URL("../src/features/playback/components/player-timeline.css", import.meta.url),
+    "utf8",
+  );
+  const base = css.match(/\.player-timeline \{([^}]+)\}/)?.[1];
+  const focus = css.match(/\.player-timeline:focus:not\(:disabled\) \{([^}]+)\}/)?.[1];
+  assert.match(base, /--track-color: var\(--tv-input\)/);
+  assert.match(base, /--fill-color: var\(--tv-focus\)/);
+  assert.ok(focus);
+  assert.doesNotMatch(focus, /--(?:track|fill)-color:/);
+  assert.ok(contrast(token("focus"), token("input")) >= 3);
+  assert.match(
+    css,
+    /var\(--fill-color\) var\(--playback-progress\),\s*var\(--track-color\) var\(--playback-progress\)/,
+  );
+});
+
+test("range and full-screen wake targets have dedicated borderless focus", () => {
+  const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const range = source("../src/features/playback/components/player-timeline.tsx");
+  const css = source("../src/features/playback/components/player-timeline.css");
+  const player = source("../src/features/playback/components/player-screen.tsx");
+  assert.match(range, /tv-focus-passive player-timeline/);
+  assert.match(
+    css,
+    /:focus:not\(:disabled\) \{\s*--track-height: 0\.45rem;\s*--thumb-size: 1\.2rem;/,
+  );
+  assert.match(css, /forced-colors: active/);
+  assert.match(player, /tv-focus-passive group absolute inset-0/);
+  assert.doesNotMatch(player, /tv-wake-hint|OK ·/);
+  assert.doesNotMatch(theme, /tv-wake-hint/);
+  assert.match(player, /data-focus="player-show-controls"/);
+  assert.match(player, /Mostrar controles de reproducción/);
+  assert.match(theme, /\.tv-focus-solid:focus \{\s*transform: scale\(1\.12\)/);
 });

@@ -32,7 +32,7 @@ export function TitleTile({
   return (
     <button
       type="button"
-      className={`group relative block min-w-0 cursor-pointer overflow-hidden rounded-[.45rem] border border-transparent bg-transparent text-left hover:border-ui-input focus:border-ui-focus ${wide ? "w-[clamp(12rem,19.5vw,21rem)]" : "w-[clamp(8.5rem,13.5vw,14rem)]"}`}
+      className={`tv-focus-media group relative block min-w-0 cursor-pointer overflow-hidden rounded-[.45rem] border border-ui-line bg-transparent text-left ${wide ? "w-[clamp(12rem,19.5vw,21rem)]" : "w-[clamp(8.5rem,13.5vw,14rem)]"}`}
       data-focus={focusId}
       aria-label={`${item.title} ${item.episode ? caption : (item.year ?? kind)}`}
       onClick={open}
@@ -49,7 +49,7 @@ export function TitleTile({
         />
         {rating ? (
           <span
-            className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full border border-ui-line bg-ui-background px-1.5 py-0.5 text-xs font-semibold text-ui-ink tabular-nums"
+            className="tv-media-surface absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full border border-ui-line bg-ui-background px-1.5 py-0.5 text-xs font-semibold text-ui-ink tabular-nums"
             aria-hidden="true"
           >
             <Star size={12} className="shrink-0" /> {rating}
@@ -57,7 +57,7 @@ export function TitleTile({
         ) : null}
       </span>
       <span
-        className={`grid gap-1.5 px-[.7rem] py-[.65rem] ${wide ? "tv-tile-scrim absolute inset-x-0 bottom-0 pt-[2rem]" : "bg-ui-background group-focus:tv-surface-selected"}`}
+        className={`tv-focus-caption grid gap-1.5 px-[.7rem] py-[.65rem] ${wide ? "tv-tile-scrim absolute inset-x-0 bottom-0 pt-[2rem]" : "bg-ui-background"}`}
       >
         <strong
           className={`line-clamp-2 text-[.85rem] leading-[1.2] font-semibold wrap-anywhere ${wide ? "" : "min-h-[2.4em]"}`}

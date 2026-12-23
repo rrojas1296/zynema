@@ -49,8 +49,9 @@ export function CatalogResults({
     first?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [preview]);
 
-  if (pending) return <RequestStatus retry={retry} />;
-  if (!value) return <RequestStatus error={error} retry={retry} />;
+  const loadingLayout = tab === "search" ? "region" : "screen";
+  if (pending) return <RequestStatus retry={retry} layout={loadingLayout} />;
+  if (!value) return <RequestStatus error={error} retry={retry} layout={loadingLayout} />;
   return (
     <>
       {tab === "search" && (

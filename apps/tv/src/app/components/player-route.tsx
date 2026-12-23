@@ -5,6 +5,7 @@ import type { Preferences } from "@/features/settings/types/preferences";
 import type { Profile } from "@/features/profiles/types/profile";
 
 import { useCopy } from "@/features/settings/hooks/use-locales";
+import { LoadingState } from "@/shared/components/loading-state";
 
 const Player = lazy(() => import("@/features/playback/components/player-screen"));
 
@@ -28,19 +29,16 @@ export function PlaybackRoute({
   const t = useCopy();
   return (
     <div
-      className="min-h-screen bg-black text-ui-ink outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus"
+      className="min-h-screen bg-black text-ui-ink outline-none [&_[data-focus]:focus]:z-10 "
       ref={view}
       data-remote-scope
       tabIndex={-1}
     >
       <Suspense
         fallback={
-          <p
-            className="flex items-center gap-2 p-[1.2rem] text-ui-muted [&_span]:size-2 [&_span]:rounded-full [&_span]:bg-ui-accent"
-            data-loading
-          >
-            {t("Cargando reproductor…", "Loading player…", "Carregando reprodutor…")}
-          </p>
+          <LoadingState
+            label={t("Cargando reproductor…", "Loading player…", "Carregando reprodutor…")}
+          />
         }
       >
         <Player

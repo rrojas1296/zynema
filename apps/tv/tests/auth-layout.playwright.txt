@@ -1,0 +1,124 @@
+async (page) => {
+  const app = new URL(page.url()).origin;
+  const server = 'https://tv-auth-layout.zynema.invalid';
+  const errors = [];
+  const results = [];
+  let serverName = 'Servidor TV';
+  let loginFailure = false;
+  let mustChangePassword = true;
+  let refreshMode = 'ok';
+  let releaseRefresh;
+  page.on('pageerror', (error) => errors.push(error.message));
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  const account = () => ({ id:'auth-layout-user', name:'Ada', mustChangePassword });
+  const session = () => ({ account:account(), accessToken:'auth-layout-access', refreshToken:'auth-layout-refresh' });
+  await page.route(`${server}/api/**`, async (route) => {
+    const name = new URL(route.request().url()).pathname.slice(4);
+    const headers = {'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'Authorization, Content-Type'};
+    const json = (data, status=200, message='OK') => route.fulfill({status, json:{data,message}, headers});
+    if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    if (name === '/health') return json({healthy:true});
+    if (name === '/setup/status') return json({configured:true});
+    if (name === '/server/info') return json({id:'auth-layout-server', name:serverName, product:'Zynema', apiVersion:1});
+    if (name === '/auth/login') return loginFailure ? json(null,401,'INVALID_CREDENTIALS') : json(session());
+    if (name === '/auth/refresh') {
+      if (refreshMode === 'hold') await new Promise((resolve) => { releaseRefresh = resolve; });
+      return refreshMode === 'offline' ? json(null,503,'OFFLINE') : json(session());
+    }
+    if (name === '/auth/logout') return route.fulfill({status:204,headers});
+    if (name === '/profiles') return json([{id:'auth-layout-profile',name:'Ada',avatar:null}]);
+    if (name === '/account/preferences') return json({locale:'es',metadataLocale:'es',audio:'es',subtitles:'off',quality:'1080',autoplay:false});
+    return json(null,404,'NOT_FOUND');
+  });
+  async function centered(stage, restore=false) {
+    for (const [width,height] of [[1280,720],[1920,1080]]) {
+      await page.setViewportSize({width,height});
+      const geometry = await page.evaluate((restore) => {
+        const card = document.querySelector(restore ? '[aria-labelledby="restore-title"]' : '[data-auth-card]');
+        const c = card.getBoundingClientRect();
+        const message = document.querySelector('[data-auth-message]')?.getBoundingClientRect();
+        return {width:innerWidth,height:innerHeight,center:c.top+c.height/2,top:c.top,bottom:c.bottom,cardHeight:c.height,messageCenter:message ? message.top+message.height/2 : null,pageHeight:document.documentElement.scrollHeight,pageWidth:document.documentElement.scrollWidth};
+      },restore);
+      check(Math.abs(geometry.center-height/2)<=1.5, `${stage} no centra el formulario/mensaje a ${width}: ${JSON.stringify(geometry)}`);
+      if (geometry.messageCenter !== null) check(Math.abs(geometry.messageCenter-height/2)<=1.5, `${stage} no centra el texto de bienvenida a ${width}`);
+      check(geometry.top>=0 && geometry.bottom<=height && geometry.pageHeight<=height+1 && geometry.pageWidth<=width, `${stage} recorta contenido a ${width}`);
+      if (!restore) check(await page.evaluate(() => {
+        const card = document.querySelector('[data-auth-card]').getBoundingClientRect();
+        return ['header','footer'].every((selector) => { const r=document.querySelector(`[data-auth-layout] > ${selector}`).getBoundingClientRect(); return r.right<=card.left || r.bottom<=card.top || r.top>=card.bottom; });
+      }), `${stage} superpone el header/pie al formulario`);
+      results.push({stage,...geometry});
+      await page.screenshot({path:`.playwright-cli/tv-auth-centered-${stage}-${width}.png`,scale:'css'});
+    }
+  }
+  async function connect() {
+    await page.getByLabel('Dirección del servidor').fill(server);
+    await page.getByRole('button',{name:'Conectar',exact:true}).click();
+    await page.getByRole('heading',{name:'Inicia sesión',exact:true}).waitFor();
+  }
+  async function credentials() {
+    await page.getByLabel('Correo electrónico').fill('ada@example.com');
+    await page.getByLabel('Contraseña',{exact:true}).fill('fixture-password');
+  }
+  await page.goto(app);
+  await page.getByLabel('Dirección del servidor').waitFor();
+  await centered('connect');
+  await connect();
+  await centered('login');
+  await credentials();
+  loginFailure = true;
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByRole('alert').waitFor();
+  await centered('login-error');
+  loginFailure = false;
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByRole('heading',{name:'Cambia tu contraseña',exact:true}).waitFor();
+  await centered('password');
+  await page.getByLabel('Contraseña actual').fill('fixture-password');
+  await page.getByLabel('Nueva contraseña (mín. 12 caracteres)').fill('new-fixture-password');
+  await page.getByLabel('Confirmar contraseña',{exact:true}).fill('other-fixture-password');
+  await page.getByRole('button',{name:'Guardar contraseña',exact:true}).click();
+  await page.getByRole('alert').waitFor();
+  await centered('password-error');
+  await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
+  await page.getByRole('heading',{name:'Inicia sesión',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Cambiar servidor',exact:true}).click();
+  serverName = 'Servidor de la biblioteca familiar con un nombre extenso '.repeat(12);
+  await connect();
+  await page.setViewportSize({width:1280,height:480});
+  check(await page.evaluate(() => document.documentElement.scrollHeight>innerHeight), 'El formulario largo no permite desbordamiento vertical');
+  await page.locator('[data-focus="email"]').focus();
+  for (const id of ['password','remember-session','submit','back']) {
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction((id) => document.activeElement?.getAttribute('data-focus')===id,id);
+    check(await page.locator(`[data-focus="${id}"]`).evaluate((node) => { const r=node.getBoundingClientRect();return r.top>=-1 && r.bottom<=innerHeight+1; }), `El mando no revela ${id} en el formulario largo`);
+  }
+  check(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth), 'El formulario largo desborda horizontalmente');
+  await page.screenshot({path:'.playwright-cli/tv-auth-centered-overflow.png',scale:'css'});
+  await page.setViewportSize({width:640,height:720});
+  check(await page.evaluate(() => {
+    const root=document.querySelector('[data-auth-layout]'), card=root.querySelector('[data-auth-card]').getBoundingClientRect(), message=root.querySelector('[data-auth-message]').getBoundingClientRect(), header=root.querySelector('header').getBoundingClientRect(), footer=root.querySelector('footer').getBoundingClientRect();
+    return document.documentElement.scrollWidth<=innerWidth && message.top>=header.bottom && card.top>=message.bottom && footer.top>=card.bottom;
+  }), 'La autenticación apilada superpone el contenido al header/pie');
+  await page.locator('[data-focus="back"]').focus();
+  await page.keyboard.press('Enter');
+  serverName = 'Servidor TV';
+  await page.setViewportSize({width:1280,height:720});
+  await connect();
+  await credentials();
+  mustChangePassword = false;
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByRole('heading',{name:'¿Quién está viendo?',exact:true}).waitFor();
+  refreshMode = 'hold';
+  await page.reload();
+  await page.getByRole('heading',{name:'Restaurando sesión',exact:true}).waitFor();
+  await centered('restore-loading',true);
+  check(typeof releaseRefresh === 'function', 'La restauración no alcanzó el servidor simulado');
+  refreshMode = 'offline';
+  releaseRefresh();
+  await page.getByRole('heading',{name:'No pudimos restaurar tu sesión',exact:true}).waitFor();
+  await centered('restore-error',true);
+  await page.getByRole('button',{name:'Olvidar sesión',exact:true}).click();
+  await page.getByRole('heading',{name:'Conecta tu servidor',exact:true}).waitFor();
+  check(errors.length===0,errors.join('\n'));
+  return {status:'ok',errors,measurements:results,overflow:'all controls reachable by remote'};
+}

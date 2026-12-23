@@ -1,0 +1,100 @@
+.tv-loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  color: var(--tv-ink);
+  text-align: center;
+}
+
+/* Viewport placement is independent of page padding, headings and scroll position. */
+.tv-loading-state[data-loading-layout="screen"] {
+  position: fixed;
+  inset: 0;
+  /* Tizen's flex-gap fallback may add sibling margins outside normal flow. */
+  margin: 0 !important;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.tv-loading-state[data-loading-layout="region"] {
+  min-height: 16rem;
+}
+
+.tv-loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 32rem;
+}
+
+.tv-loading-indicator {
+  display: block;
+  flex-shrink: 0;
+  width: clamp(3rem, 4vw, 4rem);
+  height: clamp(3rem, 4vw, 4rem);
+  border: 3px solid var(--tv-line);
+  border-top-color: var(--tv-accent);
+  border-right-color: var(--tv-input);
+  border-radius: 50%;
+}
+
+.tv-loading-copy {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+  /* Explicit spacing works on Tizen 6, which has no native flex gap. */
+  margin-top: 1.5rem;
+}
+
+.tv-loading-label {
+  margin: 0;
+  font-size: clamp(1.15rem, 1.5vw, 1.6rem);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.tv-loading-description {
+  margin: 0;
+  color: var(--tv-muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.tv-loading-state[data-loading-layout="inline"] {
+  padding: 0.5rem;
+}
+
+.tv-loading-state[data-loading-layout="inline"] .tv-loading-content {
+  flex-direction: row;
+  justify-content: center;
+}
+
+.tv-loading-state[data-loading-layout="inline"] .tv-loading-copy {
+  margin-top: 0;
+  margin-left: 0.75rem;
+}
+
+.tv-loading-state[data-loading-layout="inline"] .tv-loading-indicator {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-width: 2px;
+}
+
+.tv-loading-state[data-loading-layout="inline"] .tv-loading-label {
+  font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tv-loading-indicator {
+    animation: tv-loading-turn 1s linear infinite;
+  }
+}
+
+@keyframes tv-loading-turn {
+  to { transform: rotate(360deg); }
+}

@@ -97,7 +97,7 @@ export function DetailInformation({ item, origin }: { item: Details; origin: str
           id="detail-overview"
           tabIndex={0}
           data-focus="info:overview"
-          className="mb-3 rounded-sm text-xl font-semibold tracking-tight"
+          className="tv-focus-info mb-3 rounded-sm text-xl font-semibold tracking-tight"
         >
           {t("Sinopsis", "Synopsis", "Sinopse")}
         </h2>
@@ -124,7 +124,7 @@ export function DetailInformation({ item, origin }: { item: Details; origin: str
                   id="detail-crew"
                   tabIndex={0}
                   data-focus="info:crew"
-                  className="mb-2 rounded-sm text-lg font-semibold tracking-tight"
+                  className="tv-focus-info mb-2 rounded-sm text-lg font-semibold tracking-tight"
                 >
                   {t("Equipo", "Crew", "Equipe")}
                 </h3>
@@ -136,7 +136,7 @@ export function DetailInformation({ item, origin }: { item: Details; origin: str
                 id="detail-facts"
                 tabIndex={0}
                 data-focus="info:facts"
-                className="mb-2 rounded-sm text-lg font-semibold tracking-tight"
+                className="tv-focus-info mb-2 rounded-sm text-lg font-semibold tracking-tight"
               >
                 {t("Ficha técnica", "Title information", "Ficha técnica")}
               </h3>
@@ -148,7 +148,7 @@ export function DetailInformation({ item, origin }: { item: Details; origin: str
       {data.cast.length > 0 && (
         <section
           aria-labelledby="detail-cast"
-          className="min-w-0 border-b border-ui-line pt-1 pb-4"
+          className="tv-cast-section min-w-0 border-b border-ui-line pt-1 pb-4"
         >
           <h2 id="detail-cast" className="mb-3 text-xl font-semibold tracking-tight">
             {t("Reparto", "Cast", "Elenco")}
@@ -158,7 +158,7 @@ export function DetailInformation({ item, origin }: { item: Details; origin: str
             aria-labelledby="detail-cast"
             tabIndex={0}
             data-focus="info:cast"
-            className="flex gap-3 overflow-x-auto rounded-sm p-1 pb-3"
+            className="tv-focus-info flex scroll-mt-12 gap-3 overflow-x-auto rounded-sm p-1 pb-3"
             onKeyDown={(event) => {
               const shelf = event.currentTarget;
               const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;

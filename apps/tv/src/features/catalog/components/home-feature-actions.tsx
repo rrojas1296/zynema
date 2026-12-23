@@ -46,7 +46,7 @@ export function HomeFeatureActions({
       ) : null}
       <button
         type="button"
-        className="mt-1 inline-flex min-h-[2rem] w-fit cursor-pointer items-center gap-2 rounded-sm text-[.73rem] font-medium text-ui-accent hover:text-ui-ink"
+        className="tv-control mt-1 inline-flex min-h-[2.4rem] w-fit cursor-pointer items-center gap-2 rounded-full border border-ui-line px-3 py-1 text-[.73rem] font-medium text-ui-accent"
         data-focus="hero-details"
         onClick={details}
       >

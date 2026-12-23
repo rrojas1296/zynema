@@ -76,7 +76,7 @@ export function DetailEpisodes({
               <li key={episode.id} className="w-[clamp(10rem,17vw,16rem)]">
                 <button
                   type="button"
-                  className="group block w-full cursor-pointer overflow-hidden rounded-brand border border-ui-line tv-surface-panel text-left hover:border-ui-focus focus:tv-surface-selected"
+                  className="tv-focus-media group block w-full cursor-pointer overflow-hidden rounded-brand border border-ui-line tv-surface-panel text-left"
                   data-focus={`episode:${episode.id}`}
                   onClick={() => play(episode)}
                 >
@@ -87,7 +87,7 @@ export function DetailEpisodes({
                       className="aspect-video"
                     />
                     <span
-                      className="absolute bottom-2 left-2 grid size-8 place-items-center rounded-full bg-ui-background text-ui-ink"
+                      className="tv-media-surface absolute bottom-2 left-2 grid size-8 place-items-center rounded-full bg-ui-background text-ui-ink"
                       aria-hidden="true"
                     >
                       <Play size={16} fill="currentColor" />

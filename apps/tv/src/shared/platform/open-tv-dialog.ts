@@ -2,7 +2,11 @@ export function openTvDialog(dialog: HTMLDialogElement | null, trigger: HTMLElem
   if (!dialog || dialog.open) return;
   dialog.showModal();
   // Older Chromium closes the dialog but can leave focus on the document.
-  dialog.addEventListener("close", () => {
-    if (document.activeElement === document.body) trigger.focus({ preventScroll: true });
-  }, { once: true });
+  dialog.addEventListener(
+    "close",
+    () => {
+      if (document.activeElement === document.body) trigger.focus({ preventScroll: true });
+    },
+    { once: true },
+  );
 }

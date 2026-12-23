@@ -81,6 +81,21 @@ La variante Tizen 6 genera `dist-tizen6/` y prepara `artifacts/tizen6/`. Usa un 
 
 Los identificadores de `platform/tizen/config.xml` y `platform/webos/appinfo.json` deben revisarse antes de publicar. Usa las instrucciones de [Samsung para TV físicas](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-device.html) y [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) para instalar. Comprueba mando y Atrás, teclado en pantalla, Magic Remote, suspensión, llamadas con Bearer y reproducción de archivos locales/S3 reales después de más de cinco minutos. No se han firmado, instalado ni certificado paquetes en hardware en este entorno.
 
+## Controles del reproductor
+
+- El centro conserva solo Reproducir/Pausa; no hay botones visibles de +10/−10 s. Volver, Anterior/Siguiente, Velocidad y Episodios son transparentes, incluso con foco/hover: el mando indica la selección con un contorno, sin rellenarlos.
+- El icono de velocímetro de la esquina inferior derecha abre únicamente **Velocidad de reproducción**, tanto en películas como en series (0.5×–2×). Mantiene un nombre accesible y devuelve el foco al cerrar.
+- En series, **Anterior/Siguiente** están debajo de la barra de progreso, alineados con Episodios y el icono de velocidad a 720p/1080p. Se deshabilitan al llegar a los extremos y permanecen abajo al terminar el episodio.
+- **Episodios** abre un diálogo lateral minimalista, centrado verticalmente y limitado al **60% de la altura de pantalla**: temporadas a la izquierda, lista con miniaturas y títulos a la derecha, sin cabeceras repetidas. Ambas áreas tienen scroll independiente; se revela el episodio actual al abrir y se señala «En reproducción». ↑/↓ recorre temporadas, → pasa a los episodios y Atrás cierra devolviendo el foco al botón.
+
+## Buscar un momento con el mando
+
+- Con los controles ocultos, ←/→ abre directamente la búsqueda temporal. Con los controles visibles, enfoca la barra para buscar; las flechas sobre otros botones conservan la navegación normal.
+- Una pulsación mueve el destino 10 s. Mantener la dirección repite cada 180 ms y acelera a pasos de 30 s después de 1 s y de 60 s después de 3 s. Soltar o cambiar de dirección reinicia la aceleración.
+- La búsqueda pausa temporalmente el vídeo y muestra el destino sin ejecutar saltos reales. OK confirma una sola vez; Atrás cancela sin salir. Se recupera el estado anterior de reproducción o pausa. ↑/↓ cancela la selección y permite continuar navegando.
+- Las teclas multimedia de avance/retroceso del mando acumulan pulsaciones de ±10 s y aplican un único salto después de **300 ms sin actividad**, con respuesta visual inmediata. Si hay una renovación en curso, las nuevas pulsaciones se acumulan para el siguiente salto, sin ejecutarlos en paralelo.
+- Cambiar de episodio, versión o sesión descarta los destinos pendientes. Los menús conservan su navegación independiente.
+
 ## Prueba de navegador
 
 El escenario de `tests/smoke.playwright.txt` usa `playwright-cli`, una API simulada y un MP4 sintético; no requiere un servidor Zynema instalado:
@@ -101,11 +116,35 @@ playwright-cli -s=zynema-cinematic open http://127.0.0.1:4173/
 playwright-cli -s=zynema-cinematic run-code --filename=apps/tv/tests/cinematic.playwright.txt
 playwright-cli -s=zynema-cinematic close
 # Sesión: ejecutar en un contexto de navegador nuevo.
+playwright-cli -s=zynema-auth-layout open http://127.0.0.1:4173/
+playwright-cli -s=zynema-auth-layout run-code --filename=apps/tv/tests/auth-layout.playwright.txt
+playwright-cli -s=zynema-auth-layout close
+
 playwright-cli -s=zynema-session open http://127.0.0.1:4173/
 playwright-cli -s=zynema-session run-code --filename=apps/tv/tests/session.playwright.txt
 playwright-cli -s=zynema-session close
 ```
 
-La prueba verifica el registro `TV`, refresh de sesión, foco y selección de perfiles, configuración, favoritos, teclado de búsqueda y reproducción del MP4. También verifica la navegación superior sin sidebar, el ancho completo y la ausencia de solapamientos a 800/1024/1100/1280/1440/1920 px con un nombre largo de perfil, las flechas entre cabecera y contenido, el subrayado neutro de navegación activa y los degradados en campos, acciones, preferencias, teclado y opciones; genera capturas a 720p/1080p en `.playwright-cli/tv-surfaces-*.png`. En el reproductor cubre el ocultado de controles, las opciones con mando, la renovación de URL al adelantar, la repetición de películas, la selección de temporadas y episodios, y el avance automático. No sustituye las pruebas de CORS, decodificación y mando en televisores reales.
+Para probar específicamente la búsqueda temporal, genera un vídeo sintético largo y ejecuta el escenario en un contexto nuevo sobre el mismo preview:
 
-`tests/cinematic.playwright.txt` añade escenas con fotografía, hero alto, filas desplazables y cabecera opaca; reproducción del episodio correcto desde Inicio, aislamiento de favoritos entre destacados, serie sin episodios, título largo/imagen fallida, respuestas antiguas, errores/reintento y biblioteca/perfiles vacíos. Incluye arte blanco y títulos de tarjeta de dos líneas para revisar la protección del texto, además de un intento de creación rechazado con `PROFILE_LIMIT`: mensaje comprensible, nombre conservado y ningún reintento automático. Sus capturas quedan en `.playwright-cli/tv-cinematic-*.png`. Usa datos sintéticos y, por defecto, el recurso de autenticación existente como fotografía de prueba; no incorpora arte ficticio a producción. El modo opcional de comparación `?referenceArt=1` espera `/tmp/zynema-tv-cinematic-art.jpg`, temporal y no distribuido. Las capturas de comparación no representan datos reales de una biblioteca.
+```sh
+ffmpeg -y -f lavfi -i color=c=purple:s=320x180:r=2 -t 600 \
+  -c:v libx264 -movflags +faststart -pix_fmt yuv420p /tmp/zynema-tv-seek.mp4
+playwright-cli -s=zynema-seek open http://127.0.0.1:4173/
+playwright-cli -s=zynema-seek run-code --filename=apps/tv/tests/player-seek.playwright.txt
+playwright-cli -s=zynema-seek close
+
+playwright-cli -s=zynema-loading open http://127.0.0.1:4173/
+playwright-cli -s=zynema-loading run-code --filename=apps/tv/tests/loading-state.playwright.txt
+playwright-cli -s=zynema-loading close
+```
+
+`tests/player-seek.playwright.txt` comprueba la acumulación de tres pulsaciones en un solo salto, selección provisional, pausa conservada, cancelación con Atrás de Samsung, entrada directa desde controles ocultos, aceleración, aislamiento de menús y composición a 720p/1080p. Las capturas quedan en `.playwright-cli/tv-seek-*.png`. El fixture anuncia soporte de rangos para permitir saltos en Chromium; no representa un servidor multimedia real. Las pruebas unitarias de `tests/seek-controller.test.mjs` usan temporizadores simulados para verificar debounce, cadencia, límites, limpieza y cola durante renovaciones.
+
+La prueba verifica el registro `TV`, refresh de sesión, foco y selección de perfiles, configuración, favoritos, teclado de búsqueda y reproducción del MP4. También verifica la navegación superior sin sidebar, el ancho completo y la ausencia de solapamientos a 800/1024/1100/1280/1440/1920 px con un nombre largo de perfil, las flechas entre cabecera y contenido, el indicador neutro integrado de navegación activa y las cápsulas con borde fino del header y los degradados en reposo. Comprueba el foco claro sin contorno en campos, teclado, iconos y preferencias, texto/caret oscuros, hover que no compite con el mando y la pista del reproductor sin fondo opaco; genera capturas a 720p/1080p en `.playwright-cli/tv-surfaces-*.png`. En el reproductor cubre el ocultado de controles, las opciones con mando, la renovación de URL al adelantar, la repetición de películas, la selección de temporadas y episodios, y el avance automático. No sustituye las pruebas de CORS, decodificación y mando en televisores reales.
+
+`tests/loading-state.playwright.txt` retiene las peticiones reales del fixture para verificar los loaders de perfiles, Inicio, catálogo, ficha, preferencias, búsqueda, restauración y reproductor a 720p/1080p. Comprueba el centrado del conjunto indicador + texto, ausencia de scroll añadido, semántica accesible y teclado de búsqueda operativo durante la carga. Reutiliza `/tmp/zynema-tv-seek.mp4`; no requiere cuenta ni backend real. Capturas en `.playwright-cli/tv-loading-*.png`. En Tizen el reproductor viene integrado y se omite únicamente la espera del chunk independiente.
+
+`tests/auth-layout.playwright.txt` verifica el centrado vertical real del formulario y el texto de bienvenida en conexión, login, contraseña y errores, además de los mensajes de restauración: 14 mediciones a 720p/1080p, sin recortes ni solapamientos. Recorre con mando un formulario largo en una pantalla de 480px de alto y comprueba la distribución apilada a 640px de ancho. Usa API/cuentas simuladas, no escribe en un servidor real; las capturas quedan en `.playwright-cli/tv-auth-centered-*.png`.
+
+`tests/cinematic.playwright.txt` añade escenas con fotografía, hero alto, filas desplazables y cabecera opaca; recorre con flecha arriba desde la fila al hero, comprueba que se vea sin recorte y conserva la posición horizontal antes de permitir subir al header; reproducción del episodio correcto desde Inicio, aislamiento de favoritos entre destacados, serie sin episodios, título largo/imagen fallida, respuestas antiguas, errores/reintento y biblioteca/perfiles vacíos. Incluye arte blanco y títulos de tarjeta de dos líneas para revisar la protección del texto, además de un intento de creación rechazado con `PROFILE_LIMIT`: mensaje comprensible, nombre conservado y ningún reintento automático. Sus capturas quedan en `.playwright-cli/tv-cinematic-*.png`. Usa datos sintéticos y, por defecto, el recurso de autenticación existente como fotografía de prueba; no incorpora arte ficticio a producción. El modo opcional de comparación `?referenceArt=1` espera `/tmp/zynema-tv-cinematic-art.jpg`, temporal y no distribuido. Las capturas de comparación no representan datos reales de una biblioteca.

@@ -140,3 +140,27 @@ test("TV seek renewal preserves a paused state", async (t) => {
   assert.equal(h.engine.paused(), true);
   assert.equal(h.engine.load.mock.callCount(), 2);
 });
+
+for (const action of ["seek", "resume"]) {
+  test(`TV invalidated ${action} cannot move or resume a new selection after renewal`, async (t) => {
+    const h = setup(t, 300);
+    await h.session.start("file");
+    h.engine.pause();
+    t.mock.timers.setTime(260000);
+    let renew;
+    let valid = true;
+    h.api.call.mock.mockImplementationOnce(async (route) => {
+      assert.equal(route, "/playback/heartbeat");
+      await new Promise((resolve) => { renew = resolve; });
+      return { url: "/stream/renewed", expiresIn: 300 };
+    });
+    const pending = action === "seek"
+      ? h.session.seek(300, () => valid)
+      : h.session.toggle("play", () => valid);
+    valid = false;
+    renew();
+    await pending;
+    assert.equal(h.engine.position(), 12);
+    assert.equal(h.engine.paused(), true);
+  });
+}

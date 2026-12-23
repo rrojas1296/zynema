@@ -24,6 +24,7 @@ export function usePlayer({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const owner = useRef<PlaybackSession | null>(null);
+  const [sessionKey, setSessionKey] = useState<PlaybackSession | null>(null);
   const chosen = useRef("");
   const moving = useRef(false);
   const [versions, setVersions] = useState<Version[]>([]);
@@ -76,6 +77,7 @@ export function usePlayer({
     const abort = new AbortController();
     const session = new PlaybackSession(htmlVideo(element), api, { id, kind, profileId });
     owner.current = session;
+    setSessionKey(session);
     void session
       .versions(abort.signal)
       .then(async (items) => {
@@ -140,23 +142,37 @@ export function usePlayer({
       else if (name === "MediaPlay" || code === 415) run((session) => session.toggle("play"));
       else if (name === "MediaPause" || code === 19) run((session) => session.toggle("pause"));
       else if (name === "MediaStop" || code === 413) exit();
-      else if (name === "MediaRewind" || code === 412)
-        run((session) => session.seek((video.current?.currentTime ?? 0) - 10));
-      else if (name === "MediaFastForward" || code === 417)
-        run((session) => session.seek((video.current?.currentTime ?? 0) + 10));
       else return;
       event.preventDefault();
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [exit, leaving, loading, menuOpen, run]);
-  function seek(value: number) {
-    setPosition(value);
-    run((session) => session.seek(value));
-  }
-  function seekBy(offset: number) {
-    run((session) => session.seek((video.current?.currentTime ?? 0) + offset));
-  }
+  const pauseForSeek = useCallback(() => {
+    if (owner.current === sessionKey) run((session) => session.toggle("pause"));
+  }, [run, sessionKey]);
+  const restoreAfterSeek = useCallback((resume: boolean) => {
+    if (owner.current === sessionKey)
+      run((session) => session.toggle(resume ? "play" : "pause"));
+  }, [run, sessionKey]);
+  const applySeek = useCallback(async (
+    value: number,
+    resume: boolean | null,
+    current: () => boolean,
+  ) => {
+    const session = sessionKey;
+    const valid = () => current() && owner.current === session;
+    if (!session || !valid()) return;
+    try {
+      await session.seek(value, valid);
+      if (valid()) {
+        setPosition(video.current?.currentTime ?? value);
+        if (resume !== null) await session.toggle(resume ? "play" : "pause", valid);
+      }
+    } catch (error: unknown) {
+      if (valid()) setError(playerError(error));
+    }
+  }, [sessionKey]);
   function retry() {
     setError("");
     setLoading(true);
@@ -239,6 +255,7 @@ export function usePlayer({
 
   return {
     video,
+    sessionKey,
     videoEvents,
     loading,
     leaving,
@@ -256,8 +273,9 @@ export function usePlayer({
     changeRate,
     moveTo,
     replay,
-    seek,
-    seekBy,
+    pauseForSeek,
+    restoreAfterSeek,
+    applySeek,
     retry,
     cancelAutoplay,
     toggle: () => run((session) => session.toggle()),

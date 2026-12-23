@@ -155,6 +155,9 @@ async (page) => {
         return json(null, 404);
     }
   });
+  const hardwareSeek = () => page.locator('[data-player]').evaluate((node) => {
+    node.dispatchEvent(new KeyboardEvent("keydown", { key: "MediaFastForward", keyCode: 417, bubbles: true, cancelable: true }));
+  });
   const focused = async (key) => {
     await page.waitForFunction(
       (id) => document.activeElement?.getAttribute("data-focus") === id,
@@ -164,6 +167,10 @@ async (page) => {
   const check = (condition, message) => {
     if (!condition) throw new Error(message);
   };
+  const lightFocus = async (locator, message) => check(await locator.evaluate((node) => {
+    const s = getComputedStyle(node);
+    return s.backgroundColor === 'rgb(244, 244, 246)' && s.backgroundImage === 'none' && s.color === 'rgb(9, 11, 17)' && s.outlineStyle === 'none';
+  }), message);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(origin);
   await page.evaluate(() => localStorage.setItem("zynema.tv.theme.v1", "light"));
@@ -174,9 +181,8 @@ async (page) => {
   check(await wordmark.evaluate((image) => image.naturalWidth === 204 && image.naturalHeight === 64), "No se cargó el logotipo compartido con web");
   check(await page.locator('[data-focus="server-input"]').evaluate((input) => {
     const style = getComputedStyle(input);
-    return style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 3 && style.outlineColor === "rgb(244, 244, 246)";
-  }), "No hay un foco claro para el mando");
-  check(await page.locator('[data-focus="server-input"]').evaluate((input) => getComputedStyle(input).backgroundImage.startsWith("linear-gradient(")), "El campo de servidor no usa un degradado");
+    return style.outlineStyle === "none" && style.backgroundColor === "rgb(244, 244, 246)" && style.backgroundImage === "none" && style.color === "rgb(9, 11, 17)" && style.caretColor === "rgb(9, 11, 17)";
+  }), "El campo enfocado no tiene fondo claro, texto/caret oscuros y ningún recuadro");
   await capture("connect");
   await page.getByLabel("Dirección del servidor").fill(base);
   await page.keyboard.press("ArrowDown");
@@ -232,7 +238,12 @@ async (page) => {
   check(await page.evaluate(() => document.activeElement?.getAttribute("data-focus")?.startsWith("hero-")), "La flecha abajo no entró en las acciones del hero");
   await page.keyboard.press("ArrowUp");
   check(await page.evaluate(() => document.activeElement?.closest('[data-tv-navigation]') !== null), "La flecha arriba no volvió a la navegación superior");
-  check(await page.locator('[data-focus="nav:home"]').evaluate((button) => button.getAttribute("aria-current") === "page" && getComputedStyle(button).borderBottomColor === "rgb(225, 225, 231)"), "La navegación activa no conserva la paleta neutra");
+  check(await page.locator('[data-focus="nav:home"]').evaluate((button) => { const marker = getComputedStyle(button, '::after'); return button.getAttribute('aria-current') === 'page' && marker.content !== 'none' && marker.height === '2px' && ['rgb(225, 225, 231)', 'rgb(9, 11, 17)'].includes(marker.backgroundColor); }), 'La navegación activa pierde su indicador integrado');
+  await page.locator('[data-focus="nav:series"]').hover();
+  await lightFocus(page.locator('[data-focus="nav:series"]'), 'El hover del header no conserva el contraste');
+  check(await page.locator('[data-focus="nav:series"]').evaluate((button) => { const s = getComputedStyle(button); return parseFloat(s.borderRadius) >= 20 && s.borderTopWidth === '1px' && s.borderTopColor === 'rgb(125, 131, 142)'; }), 'El header no usa una cápsula con borde fino integrado');
+  await page.keyboard.press('ArrowDown');
+  check(await page.locator('[data-focus="nav:series"]').evaluate((button) => getComputedStyle(button).backgroundColor !== 'rgb(244, 244, 246)'), 'El hover del header persiste al volver al mando');
   check(await page.locator('[data-home-hero]').evaluate((hero) => hero.getBoundingClientRect().height >= innerHeight * .87), "El hero no ocupa gran parte de la pantalla");
   await capture("home");
   await page.locator('[data-focus="hero-favorite"]').click();
@@ -248,6 +259,7 @@ async (page) => {
   await focused("hero-play");
   await page.locator('[data-focus="nav:settings"]').click();
   await focused("locale:es");
+  await lightFocus(page.locator('label:has([data-focus="locale:es"])'), 'La preferencia enfocada no tiene una superficie clara');
   check(await page.locator('[data-focus^="theme:"]').count() === 0, "El selector de tema sigue visible");
   check(await page.getByRole("group", { name: "Calidad preferida" }).count() === 0, "El selector de calidad sigue visible");
   check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme === "dark"), "Se siguió usando el tema guardado anteriormente");
@@ -283,6 +295,8 @@ async (page) => {
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
   await focused("settings-autoplay");
+  await lightFocus(page.locator('label:has([data-focus="settings-autoplay"])'), 'El checkbox no ilumina su etiqueta');
+  check(await page.locator('label:has([data-focus="settings-autoplay"]) > span[aria-hidden="true"]').evaluate((badge) => getComputedStyle(badge).color === 'rgb(225, 225, 231)'), 'El badge Desactivado hereda texto oscuro sobre fondo oscuro');
   await page.keyboard.press("Enter");
   check(await page.locator('[data-focus="settings-autoplay"]').isChecked(), "OK no activó la reproducción automática");
   check(prefWrites().length === 2, "Se enviaron varias actualizaciones en paralelo");
@@ -338,13 +352,17 @@ async (page) => {
   await page.locator('[data-focus="play"]').focus();
   await page.keyboard.press("ArrowDown");
   await focused("info:overview");
+  check(await page.locator('[data-focus="info:overview"]').evaluate((node) => { const s = getComputedStyle(node), marker = getComputedStyle(node, '::after'); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.backgroundImage === 'none' && s.color === 'rgb(244, 244, 246)' && marker.content !== 'none' && parseFloat(marker.width) > 0 && node.tagName !== 'BUTTON'; }), 'La sinopsis enfocada parece un botón o pierde su marcador de lectura');
+  await page.screenshot({ path: '.playwright-cli/tv-detail-reading-overview.png', scale: 'css' });
   await page.keyboard.press("ArrowDown");
   await focused("info:crew");
+  check(await page.locator('[data-focus="info:crew"]').evaluate((node) => getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'), 'El equipo enfocado tiene un fondo de botón');
   const crew = page.getByRole("region", { name: "Equipo" });
   await crew.getByText("Rosa Vidal", { exact: true }).waitFor();
   await crew.getByText("Dirección", { exact: true }).waitFor();
   await page.keyboard.press("ArrowDown");
   await focused("info:facts");
+  check(await page.locator('[data-focus="info:facts"]').evaluate((node) => getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'), 'La ficha técnica enfocada tiene un fondo de botón');
   const facts = page.getByRole("region", { name: "Ficha técnica" });
   for (const value of ["Orbit", "112 min", "PG-13", "Estudio Aurora", "2 de enero de 2025"]) {
     await facts.getByText(value, { exact: true }).waitFor();
@@ -355,10 +373,22 @@ async (page) => {
   await cast.getByText("Isabel Luna", { exact: true }).waitFor();
   await cast.getByText("Piloto", { exact: true }).waitFor();
   await cast.locator("img").evaluate((image) => image.decode());
+  check(await cast.evaluate((node) => { const s = getComputedStyle(node), marker = getComputedStyle(node.parentElement.querySelector('h2'), '::after'); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.backgroundImage === 'none' && s.color === 'rgb(244, 244, 246)' && marker.content !== 'none' && parseFloat(marker.width) > 0; }), 'El reparto enfocado se ilumina como un botón o pierde su marcador');
+  await page.screenshot({ path: '.playwright-cli/tv-detail-reading-cast.png', scale: 'css' });
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('[data-focus="info:overview"]').focus();
+    check(await page.locator('[data-focus="info:overview"]').evaluate((node) => getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(getComputedStyle(node, '::after').width) > 0), `La lectura de sinopsis pierde foco transparente a ${width}`);
+    await page.screenshot({ path: `.playwright-cli/tv-detail-reading-overview-${width}.png`, scale: 'css' });
+    for (const id of ['info:crew', 'info:facts', 'info:cast']) { await page.keyboard.press('ArrowDown'); await focused(id); }
+    check(await cast.evaluate((node) => { const heading = node.parentElement.querySelector('h2'); return getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(getComputedStyle(heading, '::after').width) > 0 && heading.getBoundingClientRect().top >= document.querySelector('[data-tv-navigation]').getBoundingClientRect().bottom; }), `El reparto pierde foco transparente o esconde su marcador a ${width}`);
+    await page.screenshot({ path: `.playwright-cli/tv-detail-reading-cast-${width}.png`, scale: 'css' });
+  }
   await page.keyboard.press("ArrowRight");
   check(await cast.evaluate((area) => area.scrollLeft > 0), "El mando no desplazó el reparto");
   await page.keyboard.press("ArrowDown");
   await focused("related:related-one");
+  check(await page.locator('[data-focus="related:related-one"]').evaluate((node) => getComputedStyle(node).backgroundColor === 'rgb(32, 36, 44)' && getComputedStyle(node).color === 'rgb(244, 244, 246)'), 'La tarjeta relacionada sigue usando una superficie blanca');
   await page.keyboard.press("Escape");
   await focused("resume:movie-one");
   await page.keyboard.press("Enter");
@@ -375,14 +405,24 @@ async (page) => {
   }
   await page.keyboard.press("ArrowDown");
   await focused("player-seek");
+  check(await page.locator('[data-focus="player-seek"]').evaluate((range) => { const s = getComputedStyle(range); return s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.getPropertyValue('--thumb-size').trim() === '1.2rem' && s.outlineStyle === 'none'; }), 'El foco tapó la barra o no destaca su thumb');
+  const timelineColors = () => page.locator('[data-focus="player-seek"]').evaluate((range) => {
+    const s = getComputedStyle(range);
+    return {played:s.getPropertyValue('--fill-color').trim(),remaining:s.getPropertyValue('--track-color').trim()};
+  });
+  const focusedTimeline = await timelineColors();
+  check(focusedTimeline.played === '#f4f4f6' && focusedTimeline.remaining === '#7d838e', 'El foco confunde el tramo reproducido con el pendiente');
+  await capture('timeline');
   await page.keyboard.press("ArrowDown");
   await focused("player-options");
+  check(JSON.stringify(await timelineColors()) === JSON.stringify(focusedTimeline), 'Los colores del progreso cambian al quitar el foco');
   await page.keyboard.press("Enter");
-  const options = page.getByRole("dialog", { name: "Opciones de reproducción" });
+  const options = page.getByRole("dialog", { name: "Velocidad de reproducción" });
   await options.waitFor();
   check(await options.evaluate((dialog) => getComputedStyle(dialog).backgroundImage.startsWith("linear-gradient(")), "El panel de opciones no usa un degradado");
   await capture("options");
-  check(await options.locator('[data-focus="player-version:file-hd"]').getAttribute("aria-pressed") === "true", "Opciones no marca la versión 720p");
+  check(await options.locator('[data-focus^="player-version:"]').count() === 0, "El panel de velocidad sigue mostrando versiones");
+  check(await options.locator('[data-focus="player-speed:1"]').getAttribute("aria-pressed") === "true", "El panel no marca la velocidad actual");
   await options.getByRole("button", { name: "1.25×", exact: true }).click();
   check(await page.locator("video").evaluate((video) => video.playbackRate) === 1.25, "No se cambió la velocidad");
   check(await options.getByRole("button", { name: "1.25×", exact: true }).getAttribute("aria-pressed") === "true", "El diálogo no marcó la velocidad elegida");
@@ -397,7 +437,7 @@ async (page) => {
     const tracks = document.querySelector("video")?.textTracks;
     return tracks?.[0]?.mode === "disabled" && tracks?.[1]?.mode === "showing";
   });
-  await page.getByRole("button", { name: "+10 s", exact: true }).click();
+  await hardwareSeek();
   await page.waitForFunction(() =>
     document.querySelector("video")?.currentSrc.endsWith("?renewed=1"),
   );
@@ -442,15 +482,69 @@ async (page) => {
   await page.keyboard.press("Enter");
   await focused("player-toggle");
   check(await page.getByRole("button", { name: "Episodio anterior", exact: true }).isDisabled(), "El primer episodio permitió retroceder");
+  await page.locator('[data-focus="player-toggle"]').click();
+  await page.waitForFunction(() => document.querySelector('video')?.paused);
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await page.locator('[data-focus="player-next"]').evaluate((button) => {
+      const previous = document.querySelector('[data-focus="player-previous"]');
+      const speed = document.querySelector('[data-focus="player-options"]');
+      const episodes = document.querySelector('[data-focus="player-episodes"]');
+      const row = [button, previous, speed, episodes].map((node) => node.getBoundingClientRect());
+      return row.every((rect) => Math.abs(rect.bottom - row[0].bottom) < 2 && rect.left >= 0 && rect.right <= innerWidth)
+        && innerHeight - row[0].bottom < 80 && button.closest('section')?.contains(previous);
+    }), `Los botones de episodios no están alineados al pie a ${width}`);
+    check(await page.locator('[data-focus="player-forward"],[data-focus="player-rewind"]').count() === 0, "Siguen apareciendo los botones ±10 s");
+    for (const id of ['player-back', 'player-previous', 'player-next', 'player-options', 'player-episodes']) {
+      const control = page.locator(`[data-focus="${id}"]`);
+      check(await control.evaluate((node) => { const style = getComputedStyle(node); return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'; }), `${id} conserva un fondo`);
+      if (await control.isEnabled()) {
+        await control.focus();
+        check(await control.evaluate((node) => { const style = getComputedStyle(node); return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none' && style.borderColor === 'rgb(244, 244, 246)'; }), `${id} pierde transparencia o foco visible`);
+      }
+    }
+    await page.screenshot({ path: `.playwright-cli/tv-player-series-controls-${width}.png`, scale: "css" });
+  }
+  await page.locator('[data-focus="player-options"]').click();
+  const seriesSpeed = page.getByRole('dialog', { name: 'Velocidad de reproducción' });
+  await seriesSpeed.waitFor();
+  check(await seriesSpeed.locator('[data-focus^="player-speed:"]').count() === 7 && await seriesSpeed.locator('[data-focus^="player-version:"]').count() === 0, 'El panel de series no muestra solo las velocidades');
+  await seriesSpeed.getByRole('button', { name: '0.75×', exact: true }).click();
+  check(await page.locator('video').evaluate((video) => video.playbackRate === 0.75 && video.paused), 'Cambiar velocidad en series reanuda o no aplica la velocidad');
+  await seriesSpeed.getByRole('button', { name: '1×', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await focused('player-options');
+  await page.locator('[data-focus="player-toggle"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await focused('player-seek');
+  await page.keyboard.press('ArrowDown');
+  await focused('player-next');
   await page.locator('[data-focus="player-episodes"]').click();
   const episodeList = page.getByRole("dialog", { name: "Episodios", exact: true });
   await episodeList.waitFor();
   check(await episodeList.locator('[data-focus="player-episode:episode-1"]').getAttribute("aria-current") === "true", "La lista no marca el episodio actual");
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    check(await episodeList.evaluate((panel) => {
+      const rect = panel.getBoundingClientRect();
+      const season = panel.querySelector('[data-focus^="player-season:"]').getBoundingClientRect();
+      const episode = panel.querySelector('[data-focus^="player-episode:"]').getBoundingClientRect();
+      return rect.right < innerWidth && rect.left > 0 && rect.height <= innerHeight * 0.61
+        && rect.height >= innerHeight * 0.59 && Math.abs(rect.top + rect.height / 2 - innerHeight / 2) < 2
+        && season.right <= episode.left && panel.scrollHeight <= panel.clientHeight + 2;
+    }), `El selector no mantiene una altura compacta del 60% y listas independientes a ${width}`);
+    await page.screenshot({ path: `.playwright-cli/tv-player-episodes-redesign-${width}.png`, scale: 'css' });
+  }
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[data-player-panel="episodes"]').waitFor({ state: 'detached' });
+  await focused('player-episodes');
+  await page.keyboard.press('Enter');
+  await episodeList.waitFor();
   await episodeList.getByRole("button", { name: "Temporada 2" }).click();
   await episodeList.locator('[data-focus="player-episode:episode-3"]').waitFor();
   await episodeList.getByRole("button", { name: "Temporada 1" }).focus();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await focused("player-episode:episode-2");
   const switching = calls.length;
   await page.keyboard.press("Enter");
@@ -458,19 +552,15 @@ async (page) => {
   await focused("player-toggle");
   const switchCalls = calls.slice(switching);
   check(switchCalls.findIndex((call) => call.name === "/playback/end") >= 0 && switchCalls.findIndex((call) => call.name === "/playback/end") < switchCalls.findIndex((call) => call.name === "/playback" && call.body.id === "episode-2"), "No se liberó la sesión antes de cambiar de episodio");
-  // Advance past a season boundary, then walk back using the same transport row.
-  await page.keyboard.press("ArrowRight");
-  await focused("player-forward");
-  await page.keyboard.press("ArrowRight");
+  // Advance past a season boundary, then walk back using the bottom episode controls.
+  await page.locator('[data-focus="player-next"]').focus();
   await focused("player-next");
   await page.keyboard.press("Enter");
   await page.getByLabel("Horizonte · Episodio 3", { exact: true }).waitFor();
   await focused("player-toggle");
   check(await page.getByRole("button", { name: "Siguiente episodio", exact: true }).isDisabled(), "El último episodio permitió avanzar");
   async function previousEpisode(title) {
-    await page.keyboard.press("ArrowLeft");
-    await focused("player-rewind");
-    await page.keyboard.press("ArrowLeft");
+    await page.locator('[data-focus="player-previous"]').focus();
     await focused("player-previous");
     await page.keyboard.press("Enter");
     await page.getByLabel(title, { exact: true }).waitFor();
@@ -479,21 +569,85 @@ async (page) => {
   await previousEpisode("Horizonte · Episodio 2");
   await previousEpisode("Horizonte · Episodio 1");
   await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) >= 2);
-  await page.getByRole("button", { name: "+10 s", exact: true }).click();
+  await hardwareSeek();
   await page.getByRole("button", { name: "Cancelar reproducción automática" }).click();
   await focused("player-next");
   check(!(await page.getByRole("button", { name: "Cancelar reproducción automática" }).count()), "La cuenta atrás no se canceló");
   await page.keyboard.press("Enter");
   await page.getByLabel("Horizonte · Episodio 2", { exact: true }).waitFor();
   await page.waitForFunction(() => (document.querySelector("video")?.currentTime ?? 0) >= 2);
-  await page.getByRole("button", { name: "+10 s", exact: true }).click();
+  await hardwareSeek();
   await page.getByText("El siguiente episodio comenzará automáticamente.", { exact: true }).waitFor();
   await page.getByLabel("Horizonte · Episodio 3", { exact: true }).waitFor({ timeout: 25000 });
   await page.keyboard.press("Escape");
   await focused("play");
+
+  // Synthetic dense library: the current season/episode begin well beyond both scroll viewports.
+  seriesDetail.seasons = [{ id: 'specials-empty', number: 0, episodes: [] }, ...Array.from({ length: 28 }, (_, index) => ({
+    id: `stress-season-${index + 1}`, number: index + 1,
+    episodes: Array.from({ length: 24 }, (_, episode) => ({
+      id: `stress-${index + 1}-${episode + 1}`, number: episode + 1,
+      title: `La última señal del horizonte: un viaje al otro lado de la estación y el regreso a casa ${episode + 1}`,
+      still: `${art}/still.svg`, overview: '',
+    })),
+  }))];
+  seriesDetail.progress = [{ episodeId: 'stress-26-18', position: 3, duration: 12, completed: false }];
+  await page.locator('[data-focus="nav:series"]').click();
+  await page.getByRole('button', { name: 'Horizonte 2025' }).click();
+  await focused('play');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Horizonte · La última señal del horizonte: un viaje al otro lado de la estación y el regreso a casa 18', { exact: true }).waitFor();
+  await focused('player-toggle');
+  await page.locator('[data-focus="player-toggle"]').click();
+  await page.waitForFunction(() => document.querySelector('video')?.paused);
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('[data-focus="player-episodes"]').click();
+    const drawer = page.getByRole('dialog', { name: 'Episodios', exact: true });
+    await drawer.waitFor();
+    check(await drawer.evaluate((panel) => {
+      const withinScroll = (selector) => {
+        const node = panel.querySelector(selector);
+        const bounds = node.getBoundingClientRect();
+        const viewport = node.parentElement.closest('[role="group"],ul').getBoundingClientRect();
+        return bounds.top >= viewport.top - 2 && bounds.bottom <= viewport.bottom + 2;
+      };
+      return withinScroll('[data-focus="player-season:stress-season-26"]') && withinScroll('[aria-current="true"]')
+        && panel.querySelector('h1').getBoundingClientRect().top >= 0;
+    }), `La temporada o episodio actual no se revela automáticamente a ${width}`);
+    await page.screenshot({ path: `.playwright-cli/tv-player-episodes-dense-${width}.png`, scale: 'css' });
+    await drawer.getByRole('button', { name: 'Especiales', exact: true }).click();
+    await drawer.getByText('No hay episodios en esta temporada.', { exact: true }).waitFor();
+    await drawer.getByRole('button', { name: 'Temporada 1', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    check(await drawer.locator('ul').evaluate((list) => list.scrollTop === 0), 'Cambiar temporada conserva el scroll anterior');
+    await page.keyboard.press('ArrowRight');
+    await focused('player-episode:stress-1-1');
+    for (let i = 0; i < 23; i++) await page.keyboard.press('ArrowDown');
+    await focused('player-episode:stress-1-24');
+    check(await drawer.evaluate((panel) => panel.querySelector('ul').scrollTop > 0 && panel.querySelector('h1').getBoundingClientRect().top >= 0 && panel.scrollTop === 0), 'El mando desplaza el panel completo en vez de la lista');
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[data-player-panel="episodes"]').waitFor({ state: 'detached' });
+    await focused('player-episodes');
+    check(await page.locator('video').evaluate((video) => video.paused), 'Cerrar episodios cambia el estado de pausa');
+  }
+  await page.keyboard.press('Escape');
+  await focused('play');
   await page.locator('[data-focus="nav:search"]').click();
   await focused("search-key:0");
-  check(await page.locator('[data-focus="search-key:0"]').evaluate((key) => getComputedStyle(key).backgroundImage.startsWith("linear-gradient(")), "El teclado no usa superficies degradadas");
+  check(await page.locator('[data-focus="search-key:0"]').evaluate((key) => { const s = getComputedStyle(key); return s.backgroundImage === "none" && s.backgroundColor === "rgb(244, 244, 246)" && s.color === "rgb(9, 11, 17)" && s.outlineStyle === "none"; }), "La tecla enfocada no cambia a blanco con texto oscuro y sin recuadro");
+  await page.locator('[data-focus="search-key:2"]').hover();
+  await lightFocus(page.locator('[data-focus="search-key:2"]'), 'Hover no ilumina una tecla');
+  await page.keyboard.press('ArrowRight');
+  await focused('search-key:1');
+  await lightFocus(page.locator('[data-focus="search-key:1"]'), 'El foco del mando no ilumina la siguiente tecla');
+  check(await page.locator('[data-focus="search-key:2"]').evaluate((key) => getComputedStyle(key).backgroundColor !== 'rgb(244, 244, 246)'), 'El hover residual compite con el mando');
+  await page.keyboard.press('ArrowLeft');
+  await focused('search-key:0');
+  await page.locator('[data-focus="search-delete"]').focus();
+  await lightFocus(page.locator('[data-focus="search-delete"]'), 'Borrar desactivado pierde su foco visible');
+  check(await page.locator('[data-focus="search-delete"]').evaluate((key) => key.getAttribute('aria-disabled') === 'true' && parseFloat(getComputedStyle(key).opacity) < 1), 'El foco hace parecer habilitada una tecla no disponible');
+  await page.locator('[data-focus="search-key:0"]').focus();
   await capture("search");
   const searchInput = page.getByLabel("Título de película o serie");
   const searchForm = page.getByRole("search");
@@ -552,6 +706,7 @@ async (page) => {
   await matches.getByRole("button", { name: "Ver todos", exact: true }).focus();
   await page.keyboard.press("Enter");
   await focused("result:match-0");
+  check(await page.locator('[data-focus="result:match-0"] .tv-focus-caption').evaluate((caption) => getComputedStyle(caption).backgroundColor === 'rgb(32, 36, 44)' && getComputedStyle(caption).color === 'rgb(244, 244, 246)'), 'Las tarjetas verticales pierden contraste o vuelven a una leyenda blanca');
   check(await page.getByRole("region", { name: "Resultados", exact: true }).locator('[data-focus^="result:"]').count() === 7, "La cuadrícula no mostró todas las coincidencias");
   check(oRequests() === 1, "Ver todos repitió la consulta");
   await clearSearch.click();
@@ -568,9 +723,16 @@ async (page) => {
   await page.keyboard.press("Escape");
   await focused("result:movie-one");
   check(await searchInput.inputValue() === "ÓRB", "No se conservó la búsqueda al volver de la ficha");
-  await searchInput.fill("Órbita");
-  await searchInput.press("Enter");
-  await page.getByText("Resultados para «Órbita»", { exact: true }).waitFor();
+  if (await searchInput.isEnabled()) {
+    await searchInput.fill("Órbita");
+    await searchInput.press("Enter");
+    await page.getByText("Resultados para «Órbita»", { exact: true }).waitFor();
+  } else {
+    // Some TV builds intentionally expose the query as a read-only display.
+    // Use their real on-screen keyboard instead of forcing text into a disabled input.
+    for (const letter of ['I', 'T', 'A']) await page.getByRole('button', { name: letter, exact: true }).click();
+    await page.getByText('Resultados para «ÓRBITA»', { exact: true }).waitFor();
+  }
   await page.locator('[data-focus="profile-switch"]').click();
   await focused("profile:profile-one");
   await page.locator('[data-focus="create-profile"]').click();

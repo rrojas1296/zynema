@@ -30,6 +30,11 @@
   --tv-accent: #e1e1e7;
   --tv-selected: #20242c;
   --tv-focus: #f4f4f6;
+  --tv-focus-ink: var(--tv-background);
+  /* Resolve these at the root so media retains its contrast inside a light control. */
+  --tv-media-ink: var(--tv-ink);
+  --tv-media-accent: var(--tv-accent);
+  --tv-media-muted: var(--tv-muted);
   --tv-gutter: clamp(1.25rem, 4.2vw, 4rem);
   --tv-nav-height: 4.6rem;
   --tv-profile-width: clamp(8rem, 13vw, 11rem);
@@ -42,7 +47,7 @@
 }
 
 ::selection {
-  color: var(--tv-ink);
+  color: var(--tv-focus);
   background: var(--tv-primary);
 }
 
@@ -79,9 +84,23 @@ textarea {
 }
 
 @utility tv-nav-link {
-  border-bottom: 2px solid transparent;
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 999px;
   &[aria-current="page"] {
-    border-bottom-color: var(--tv-accent);
+    border-color: var(--tv-line);
+    background-color: var(--tv-control);
+  }
+  &[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    bottom: 0.25rem;
+    left: 50%;
+    width: 0.9rem;
+    height: 2px;
+    border-radius: 999px;
+    background-color: var(--tv-accent);
+    transform: translateX(-50%);
   }
 }
 
@@ -119,6 +138,120 @@ textarea {
 
 @utility tv-tile-scrim {
   background-image: linear-gradient(0deg, #090b11f5, #090b11e6 calc(100% - 1.8rem), #090b1100);
+}
+
+/* Keep the same specificity/precedence after the Tizen 6 layer flattening. */
+@layer utilities {
+  [data-focus]:focus {
+    outline: none;
+  }
+
+  [data-focus]:not(.tv-focus-passive):not(.tv-focus-media):not(.tv-focus-info):not(.tv-player-control):not(
+      [type="radio"]
+    ):not([type="checkbox"]):not(:disabled):focus,
+  .tv-focus-label:focus-within,
+  html[data-tv-input="pointer"]
+    [data-focus]:not(.tv-focus-passive):not(.tv-focus-media):not(.tv-focus-info):not(.tv-player-control):not(
+      [type="radio"]
+    ):not([type="checkbox"]):not(:disabled):hover,
+  html[data-tv-input="pointer"] .tv-focus-label:not([data-disabled="true"]):hover {
+    --tv-ink: var(--tv-focus-ink);
+    --tv-accent: var(--tv-focus-ink);
+    --tv-muted: var(--tv-focus-ink);
+    color: var(--tv-focus-ink) !important;
+    background-color: var(--tv-focus) !important;
+    background-image: none !important;
+    border-color: var(--tv-focus-border, var(--tv-focus)) !important;
+    outline: none;
+  }
+
+  /* Transport actions stay transparent, including pointer and remote focus. */
+  .tv-player-control[data-focus] {
+    color: var(--tv-ink) !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: transparent !important;
+    border-width: 2px;
+    box-shadow: none;
+  }
+
+  .tv-player-control[data-focus]:not(:disabled):focus,
+  html[data-tv-input="pointer"] .tv-player-control[data-focus]:not(:disabled):hover {
+    border-color: var(--tv-focus) !important;
+  }
+
+  /* A hairline integrated into the surface, never an offset focus ring. */
+  .tv-header-control,
+  .tv-control,
+  button[data-variant],
+  .tv-focus-label,
+  input[data-focus]:not([type="range"]):not([type="radio"]):not([type="checkbox"]) {
+    --tv-focus-border: var(--tv-input);
+  }
+
+  .tv-focus-media {
+    background-clip: padding-box;
+  }
+
+  /* Media stays cinematic: a neutral hairline and graphite caption, never white. */
+  .tv-focus-media:focus,
+  html[data-tv-input="pointer"] .tv-focus-media:hover {
+    border-color: var(--tv-input);
+    background-color: var(--tv-selected);
+  }
+
+  .tv-focus-media:focus .tv-focus-caption,
+  html[data-tv-input="pointer"] .tv-focus-media:hover .tv-focus-caption {
+    background-color: var(--tv-selected);
+    background-image: linear-gradient(145deg, var(--tv-primary), var(--tv-selected) 78%);
+  }
+
+  .tv-focus-media:focus .tv-tile-scrim,
+  html[data-tv-input="pointer"] .tv-focus-media:hover .tv-tile-scrim {
+    background-color: transparent;
+    background-image: linear-gradient(0deg, #20242cf5, #20242ce6 calc(100% - 1.8rem), #20242c00);
+  }
+
+  /* Reading targets remain focusable, without pretending to be action buttons. */
+  .tv-focus-info {
+    cursor: default;
+  }
+
+  .tv-focus-info:focus {
+    background-color: transparent;
+    background-image: none;
+  }
+
+  h2.tv-focus-info:focus,
+  h3.tv-focus-info:focus,
+  .tv-cast-section:focus-within > h2 {
+    color: var(--tv-ink);
+    font-weight: 700;
+  }
+
+  h2.tv-focus-info:focus::after,
+  h3.tv-focus-info:focus::after,
+  .tv-cast-section:focus-within > h2::after {
+    content: "";
+    display: inline-block;
+    width: 0.3rem;
+    height: 0.3rem;
+    margin-left: 0.6rem;
+    border-radius: 50%;
+    background-color: var(--tv-focus);
+    vertical-align: middle;
+  }
+
+  .tv-media-surface {
+    --tv-ink: var(--tv-media-ink);
+    --tv-accent: var(--tv-media-accent);
+    --tv-muted: var(--tv-media-muted);
+  }
+
+  /* Play is already light at rest; changing its size keeps focus unmistakable. */
+  .tv-focus-solid:focus {
+    transform: scale(1.12);
+  }
 }
 
 @utility tv-page-heading {

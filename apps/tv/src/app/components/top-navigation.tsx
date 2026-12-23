@@ -14,7 +14,7 @@ const navigation = [
 ] as const;
 
 const utilityClass =
-  "flex size-[2.5rem] shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent text-ui-accent hover:tv-surface-panel hover:text-ui-ink aria-[current=page]:border-ui-input aria-[current=page]:text-ui-ink";
+  "tv-header-control flex size-[2.5rem] shrink-0 cursor-pointer items-center justify-center rounded-full border border-ui-line text-ui-accent aria-[current=page]:border-ui-input aria-[current=page]:text-ui-ink";
 
 export function TopNavigation({
   section,
@@ -50,7 +50,7 @@ export function TopNavigation({
         {navigation.map(([name, es, en, pt]) => (
           <button
             type="button"
-            className="tv-nav-link min-h-[2.5rem] shrink-0 cursor-pointer whitespace-nowrap px-1 py-2 text-[.84rem] font-medium text-ui-accent hover:text-ui-ink aria-[current=page]:text-ui-ink"
+            className="tv-header-control tv-nav-link min-h-[2.5rem] shrink-0 cursor-pointer whitespace-nowrap px-[.85rem] py-2 text-[.84rem] font-medium text-ui-accent aria-[current=page]:text-ui-ink"
             key={name}
             data-focus={`nav:${name}`}
             aria-current={name === section ? "page" : undefined}
@@ -83,7 +83,7 @@ export function TopNavigation({
         </button>
         <button
           type="button"
-          className="ml-2 flex min-h-[2.5rem] shrink-0 cursor-pointer items-center gap-2 rounded-full border border-transparent px-1 text-ui-accent hover:border-ui-input"
+          className="tv-header-control ml-2 flex min-h-[2.5rem] shrink-0 cursor-pointer items-center gap-2 rounded-full border border-ui-line px-2 text-ui-accent"
           data-focus="profile-switch"
           aria-label={`${t("Cambiar perfil", "Switch profile", "Trocar perfil")}: ${profile.name}`}
           title={profile.name}

@@ -1,10 +1,31 @@
 import { useEffect } from "react";
 import { detectPlatform } from "@/shared/platform/tv-platform";
 
+// Reveal the hero, rather than only its action. Exceptionally tall heroes still
+// scroll just enough to keep the focused action visible.
+function revealHomeHero(element: HTMLElement, content: HTMLElement) {
+  const padding = parseFloat(getComputedStyle(content).scrollPaddingBottom) || 0;
+  const top = Math.max(
+    0,
+    content.scrollTop +
+      element.getBoundingClientRect().bottom -
+      content.getBoundingClientRect().bottom +
+      padding,
+  );
+  const moved = Math.abs(content.scrollTop - top) > 1;
+  content.scrollTop = top;
+  return moved;
+}
+
 export function useRemote(onBack: () => boolean) {
   useEffect(() => {
+    function point() {
+      document.documentElement.dataset.tvInput = "pointer";
+    }
     function navigate(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      document.documentElement.dataset.tvInput = "remote";
+      if (event.defaultPrevented) return;
       const target = event.composedPath()[0];
       if (!(target instanceof HTMLElement) || event.isComposing) return;
       const editing = target.matches(
@@ -54,6 +75,15 @@ export function useRemote(onBack: () => boolean) {
         }
         return;
       }
+      const homeHero = scope.querySelector<HTMLElement>("[data-home-hero]");
+      const homeContent = homeHero?.closest("main");
+      const upInHome = direction === "ArrowUp" && homeContent?.contains(target);
+      const fromHero = homeHero?.contains(target);
+      if (upInHome && fromHero && homeContent && revealHomeHero(target, homeContent)) {
+        event.preventDefault();
+        return;
+      }
+      const hasHeroAction = homeHero?.querySelector("[data-focus]:not(:disabled)");
       const from = target.getBoundingClientRect();
       const horizontal = direction === "ArrowLeft" || direction === "ArrowRight";
       const forward = direction === "ArrowRight" || direction === "ArrowDown";
@@ -63,6 +93,7 @@ export function useRemote(onBack: () => boolean) {
       for (const element of scope.querySelectorAll<HTMLElement>("[data-focus]:not(:disabled)")) {
         if (
           element === target ||
+          (upInHome && !fromHero && hasHeroAction && element.closest("[data-tv-navigation]")) ||
           element.closest("[hidden], [inert], dialog:not([open])") ||
           (element.checkVisibility && !element.checkVisibility({ visibilityProperty: true }))
         )
@@ -95,13 +126,21 @@ export function useRemote(onBack: () => boolean) {
       if (best) {
         event.preventDefault();
         best.element.focus({ preventScroll: true });
-        best.element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        if (homeContent && homeHero?.contains(best.element)) {
+          revealHomeHero(best.element, homeContent);
+        } else {
+          best.element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
       } else if (target.matches('input[type="radio"]')) {
         // Native radio navigation would commit a preference without pressing OK.
         event.preventDefault();
       }
     }
     window.addEventListener("keydown", navigate);
-    return () => window.removeEventListener("keydown", navigate);
+    window.addEventListener("pointermove", point);
+    return () => {
+      window.removeEventListener("keydown", navigate);
+      window.removeEventListener("pointermove", point);
+    };
   }, [onBack]);
 }

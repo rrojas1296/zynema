@@ -32,7 +32,7 @@ export function ProfileScreen({
       ref={root}
       data-remote-scope
       tabIndex={-1}
-      className="outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus relative isolate flex min-h-dvh flex-col tv-surface-wash px-[var(--tv-gutter)] py-[clamp(1.25rem,4vh,2.5rem)]"
+      className="outline-none [&_[data-focus]:focus]:z-10  relative isolate flex min-h-dvh flex-col tv-surface-wash px-[var(--tv-gutter)] py-[clamp(1.25rem,4vh,2.5rem)]"
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Brand />
@@ -44,7 +44,7 @@ export function ProfileScreen({
         className="mx-auto flex w-full max-w-[66rem] flex-1 flex-col items-center justify-center gap-[clamp(1.75rem,5vh,3.2rem)] py-10 text-center"
         aria-labelledby="profiles-heading"
       >
-        <header className="grid gap-3">
+        <header className={!value && !error ? "sr-only" : "grid gap-3"}>
           <h1 id="profiles-heading" className="tv-page-heading text-balance">
             {t("¿Quién está viendo?", "Who's watching?", "Quem está assistindo?")}
           </h1>
@@ -66,7 +66,7 @@ export function ProfileScreen({
                 <button
                   type="button"
                   data-focus={`profile:${profile.id}`}
-                  className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-[.75rem] border border-transparent p-[.45rem] hover:border-ui-input focus:border-ui-focus aria-[current=true]:border-ui-input"
+                  className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-[.75rem] border border-transparent p-[.45rem] aria-[current=true]:border-ui-input"
                   aria-label={profile.name}
                   aria-current={active?.id === profile.id ? "true" : undefined}
                   onClick={() => choose(profile)}
@@ -91,10 +91,10 @@ export function ProfileScreen({
               <button
                 type="button"
                 data-focus="create-profile"
-                className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-[.75rem] border border-transparent p-[.45rem] hover:border-ui-input focus:border-ui-focus"
+                className="group flex w-full cursor-pointer flex-col items-center gap-3 rounded-[.75rem] border border-transparent p-[.45rem]"
                 onClick={(event) => openTvDialog(modal.current, event.currentTarget)}
               >
-                <span className="grid aspect-square w-full place-items-center rounded-[.45rem] border border-dashed border-ui-input tv-surface-panel text-ui-muted group-focus:text-ui-ink">
+                <span className="tv-media-surface grid aspect-square w-full place-items-center rounded-[.45rem] border border-dashed border-ui-input tv-surface-panel text-ui-muted group-focus:text-ui-ink">
                   <Plus className="size-[clamp(1.6rem,3vw,2.8rem)]" aria-hidden="true" />
                 </span>
                 <span className="text-[.94rem] font-medium text-ui-accent group-focus:text-ui-ink">

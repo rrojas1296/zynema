@@ -31,7 +31,7 @@ export function LibraryLayout({
   const [scrolledPage, setScrolledPage] = useState<string | null>(null);
   return (
     <div
-      className="relative h-dvh overflow-hidden bg-ui-background outline-none [&_[data-focus]:focus]:z-10 [&_[data-focus]:focus]:outline-3 [&_[data-focus]:focus]:outline-offset-4 [&_[data-focus]:focus]:outline-focus"
+      className="relative h-dvh overflow-hidden bg-ui-background outline-none [&_[data-focus]:focus]:z-10 "
       ref={view}
       data-remote-scope
     >

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useCopy, useLocales } from "@/features/settings/hooks/use-locales";
 
 const keyClass =
-  "flex min-h-[2.2rem] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-ui-line tv-surface-panel px-1.5 text-[.85rem] font-semibold text-ui-ink hover:border-ui-focus hover:tv-surface-selected focus:border-ui-focus focus:tv-surface-selected aria-disabled:opacity-45 motion-safe:transition-colors";
+  "flex min-h-[2.2rem] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-ui-line tv-surface-panel px-1.5 text-[.85rem] font-semibold text-ui-ink aria-disabled:opacity-45";
 
 const letters = ["ABCDEF", "GHIJKL", "MNÑOPQ", "RSTUVW", "XYZ.-'"];
 const symbols = ["123456", "7890&+", "ÁÉÍÓÚÜ", "¡!¿?:;", "@#/()_"];

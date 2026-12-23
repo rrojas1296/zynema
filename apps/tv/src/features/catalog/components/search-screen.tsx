@@ -3,6 +3,7 @@ import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Profile } from "@/features/profiles/types/profile";
 import type { Card } from "@/features/catalog/types/catalog";
 import { Notice } from "@/shared/components/notice";
+import { LoadingState } from "@/shared/components/loading-state";
 import { useTitleSearch } from "@/features/catalog/hooks/use-title-search";
 import { CatalogResults } from "@/features/catalog/components/catalog-results";
 import { SearchKeyboard } from "@/features/catalog/components/search-keyboard";
@@ -61,6 +62,7 @@ export function SearchScreen({
               enterKeyHint="search"
               placeholder={t("Escribe un título", "Enter a title", "Digite um título")}
               value={input}
+              disabled
               onChange={(event) => setInput(event.target.value)}
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={(event) => {
@@ -104,9 +106,10 @@ export function SearchScreen({
               }
             />
           ) : pending ? (
-            <p className="p-3 text-sm text-ui-muted">
-              {t("Buscando coincidencias…", "Finding matches…", "Buscando resultados…")}
-            </p>
+            <LoadingState
+              layout="region"
+              label={t("Buscando coincidencias…", "Finding matches…", "Buscando resultados…")}
+            />
           ) : (
             <div className="grid min-h-[11rem] content-center justify-items-center px-3 text-center">
               <div className="grid size-12 place-items-center rounded-full border border-ui-line tv-surface-panel text-ui-accent">

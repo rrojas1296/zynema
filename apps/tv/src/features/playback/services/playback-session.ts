@@ -141,21 +141,21 @@ export class PlaybackSession {
     return now + 45000 >= this.expiresAt || now - this.leaseTouched >= 55000;
   }
 
-  async toggle(intent?: "play" | "pause") {
-    if (!this.lease || this.disposed || this.changing) return;
+  async toggle(intent?: "play" | "pause", valid = () => true) {
+    if (!this.lease || this.disposed || this.changing || !valid()) return;
     if (intent === "pause" || (intent !== "play" && !this.engine.paused())) {
       this.engine.pause();
       void this.save();
     } else {
       if (this.nearExpiry()) await this.extend(true);
-      if (!this.disposed && !document.hidden) await this.engine.play();
+      if (!this.disposed && !document.hidden && valid()) await this.engine.play();
     }
   }
 
-  async seek(position: number) {
-    if (!this.lease || this.disposed || this.changing) return;
+  async seek(position: number, valid = () => true) {
+    if (!this.lease || this.disposed || this.changing || !valid()) return;
     if (this.nearExpiry()) await this.extend(true);
-    if (this.disposed) return;
+    if (this.disposed || !valid()) return;
     this.completed = false;
     this.engine.seek(this.clamp(position));
     void this.save();

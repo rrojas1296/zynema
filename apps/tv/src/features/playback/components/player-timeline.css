@@ -2,7 +2,7 @@
   --track-height: 0.3rem;
   --thumb-size: 0.85rem;
   --track-color: var(--tv-input);
-  --fill-color: var(--tv-accent);
+  --fill-color: var(--tv-focus);
   appearance: none;
   flex: 1 1 0%;
   min-inline-size: 0;
@@ -12,6 +12,12 @@
   border-radius: 0.5rem;
   background: transparent;
   cursor: pointer;
+}
+
+.player-timeline:focus:not(:disabled) {
+  --track-height: 0.45rem;
+  --thumb-size: 1.2rem;
+  outline: none;
 }
 
 .player-timeline:disabled {

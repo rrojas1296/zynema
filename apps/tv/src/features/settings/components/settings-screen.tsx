@@ -13,6 +13,7 @@ import type { Account } from "@/features/auth/types/session";
 import type { Profile } from "@/features/profiles/types/profile";
 import { detectPlatform } from "@/shared/platform/tv-platform";
 import { Button } from "@/shared/components/button";
+import { LoadingState } from "@/shared/components/loading-state";
 import type { useAccountPreferences } from "../hooks/use-account-preferences";
 import { useCopy } from "../hooks/use-locales";
 import { useSettingsActions } from "../hooks/use-settings-actions";
@@ -104,9 +105,7 @@ export function SettingsScreen({
               </Button>
             </div>
           ) : (
-            <p className="mt-3 text-sm text-ui-muted" role="status" data-loading>
-              {t("Cargando…", "Loading…", "Carregando…")}
-            </p>
+            <LoadingState layout="region" label={t("Cargando…", "Loading…", "Carregando…")} />
           )}
         </section>
         <div className="grid gap-6 @min-[36rem]:grid-cols-2">

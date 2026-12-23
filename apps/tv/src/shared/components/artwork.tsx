@@ -21,7 +21,7 @@ export function Artwork({
   const [failed, setFailed] = useState<string>();
   return (
     <span
-      className={`grid place-items-center overflow-hidden tv-surface-wash text-ui-muted ${className}`}
+      className={`tv-media-surface grid place-items-center overflow-hidden tv-surface-wash text-ui-muted ${className}`}
       aria-hidden="true"
     >
       {src && failed !== src ? (

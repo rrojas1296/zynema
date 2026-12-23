@@ -16,9 +16,8 @@ export function usePlayerChrome(playing: boolean, keepVisible: boolean) {
     let timer: number;
     function checkIdle() {
       const remaining = idleMs - (Date.now() - lastActivity.current);
-      const active = document.activeElement;
-      // Keep the focused control available while someone is navigating the overlay.
-      if (remaining <= 0 && (active === playButton.current || active === document.body)) {
+      // Activity, not focus location, keeps the overlay awake.
+      if (remaining <= 0) {
         setVisible(false);
       } else {
         timer = window.setTimeout(checkIdle, remaining > 0 ? remaining : idleMs);
@@ -38,10 +37,10 @@ export function usePlayerChrome(playing: boolean, keepVisible: boolean) {
 
   function interact() {
     lastActivity.current = Date.now();
-    if (!show) {
-      restorePlay.current = true;
-      setVisible(true);
-    }
+    if (!show) restorePlay.current = true;
+    // Paused/ended/loading states can temporarily show an idle overlay.
+    // Interaction must wake its underlying state too, e.g. when choosing Replay.
+    setVisible(true);
   }
 
   return { show, interact, wakeButton, playButton };

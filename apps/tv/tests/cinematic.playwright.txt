@@ -124,8 +124,37 @@ async (page) => {
     check(await page.locator('[data-content-rail="resume"] > div').evaluate((lane) => lane.scrollLeft > 0), "El mando no desplazó la fila");
     check(await page.locator('[data-focus="resume:rail-9"]').evaluate((button) => button.getBoundingClientRect().top > document.querySelector('[data-tv-navigation]').getBoundingClientRect().bottom), "El menú oculta la tarjeta enfocada");
     await page.waitForFunction(() => document.querySelector('[data-tv-navigation]')?.getAttribute('data-solid') === 'true');
+    check(await page.locator('[data-focus="resume:rail-9"]').evaluate((node) => { const caption = getComputedStyle(node.querySelector('.tv-focus-caption')); return getComputedStyle(node).backgroundColor === 'rgb(32, 36, 44)' && getComputedStyle(node).color === 'rgb(244, 244, 246)' && caption.backgroundColor !== 'rgb(244, 244, 246)' && caption.backgroundImage.startsWith('linear-gradient('); }), 'El foco de la tarjeta vuelve a iluminar la leyenda en blanco');
     await page.screenshot({ path: `.playwright-cli/tv-cinematic-rail-${width}.png`, scale: "css" });
+    await page.locator('main').focus();
+    await page.locator('[data-focus="resume:rail-9"]').hover();
+    check(await page.locator('[data-focus="resume:rail-9"]').evaluate((node) => getComputedStyle(node).backgroundColor === 'rgb(32, 36, 44)' && getComputedStyle(node).color === 'rgb(244, 244, 246)'), 'El hover de una tarjeta sin foco sigue usando blanco');
+    await page.screenshot({ path: `.playwright-cli/tv-card-hover-graphite-${width}.png`, scale: 'css' });
+    await page.locator('[data-focus="resume:rail-9"]').focus();
     const beforeStep = await page.locator('[data-content-rail="resume"] > div').evaluate((lane) => lane.scrollLeft);
+    for (let step = 0; step < 12; step++) {
+      await page.keyboard.press("ArrowUp");
+      const place = await page.evaluate(() => document.activeElement?.closest('[data-home-hero]') ? "hero" : document.activeElement?.closest('[data-tv-navigation]') ? "header" : "rail");
+      check(place !== "header", "Subir desde la fila saltó el hero y fue directamente a la cabecera");
+      if (place === "hero") break;
+    }
+    check(await page.evaluate(() => !!document.activeElement?.closest('[data-home-hero]')), "El mando no regresó al hero");
+    check(await page.locator('main').evaluate((main) => main.scrollTop <= 1), "El hero sigue recortado al recuperar el foco");
+    check(await page.locator('#home-featured-title').evaluate((title) => title.getBoundingClientRect().top >= document.querySelector('[data-tv-navigation]').getBoundingClientRect().bottom), "El título quedó detrás del header al subir");
+    check(await page.locator('[data-content-rail="resume"] > div').evaluate((lane) => lane.scrollLeft) === beforeStep, "Volver al hero movió la fila horizontalmente");
+    await page.waitForFunction(() => document.querySelector('[data-tv-navigation]')?.getAttribute('data-solid') === 'false');
+    await page.screenshot({ path: `.playwright-cli/tv-focus-hero-return-${width}.png`, scale: 'css' });
+    await page.locator('[data-focus="hero-play"]').focus();
+    await page.locator('main').evaluate((main) => main.scrollTop = 120);
+    await page.keyboard.press('ArrowUp');
+    await focus('hero-play');
+    check(await page.locator('main').evaluate((main) => main.scrollTop <= 1), 'Subir desde un hero recortado no lo revela primero');
+    await page.keyboard.press('ArrowUp');
+    check(await page.evaluate(() => !!document.activeElement?.closest('[data-tv-navigation]')), 'La siguiente flecha arriba no permite entrar en el header');
+    await page.screenshot({ path: `.playwright-cli/tv-header-refined-focus-${width}.png`, scale: 'css' });
+    await page.locator('main').focus();
+    await page.locator('[data-focus="nav:series"]').hover();
+    await page.screenshot({ path: `.playwright-cli/tv-header-refined-hover-${width}.png`, scale: 'css' });
     await page.locator('[data-focus="rail:resume:previous"]').click();
     await page.waitForFunction((before) => document.querySelector('[data-content-rail="resume"] > div').scrollLeft < before, beforeStep);
     await page.locator('[data-focus="hero-play"]').focus();

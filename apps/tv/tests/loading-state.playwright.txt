@@ -1,0 +1,123 @@
+async (page) => {
+  // Deterministically hold each real request; no artificial delays in production code.
+  const app = new URL(page.url()).origin;
+  const server = "https://tv-loading.zynema.invalid";
+  const streaming = "https://tv-loading-video.zynema.invalid/movie.mp4";
+  const card = { id: "loader-movie", title: "Una película para esta noche", type: "MOVIE", year: 2025, poster: null, backdrop: null };
+  const account = { id: "loading-account", name: "Ada", mustChangePassword: false };
+  const session = { account, accessToken: "fixture-access", refreshToken: "fixture-refresh" };
+  const held = new Set(["/profiles", "/home", "/account/preferences", "/movies", "/search", "/playback/versions", "player-chunk"]);
+  const waiting = new Map();
+  const errors = [];
+  const measurements = [];
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  async function gate(name) {
+    if (!held.has(name)) return;
+    await new Promise((resolve) => waiting.set(name, [...(waiting.get(name) || []), resolve]));
+  }
+  function release(name) {
+    held.delete(name);
+    for (const resolve of waiting.get(name) || []) resolve();
+    waiting.delete(name);
+  }
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/assets/player-screen-*.js", async (route) => { await gate("player-chunk"); await route.continue(); });
+  await page.route(streaming, (route) => route.fulfill({ path: "/tmp/zynema-tv-seek.mp4", contentType: "video/mp4", headers: { "accept-ranges": "bytes" } }));
+  await page.route(`${server}/api/**`, async (route) => {
+    const name = new URL(route.request().url()).pathname.slice(4);
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, PUT, OPTIONS", "access-control-allow-headers": "Authorization, Content-Type" };
+    const json = (data) => route.fulfill({ json: { data, message: "OK" }, headers });
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    await gate(name);
+    switch (name) {
+      case "/health": return json({ healthy: true });
+      case "/server/info": return json({ id: "loading-server", name: "Biblioteca familiar", product: "Zynema", apiVersion: 1 });
+      case "/setup/status": return json({ configured: true });
+      case "/auth/login":
+      case "/auth/refresh": return json(session);
+      case "/profiles": return json([{ id: "loading-profile", name: "Ada", avatar: null }]);
+      case "/home": return json({ featured: [card], sections: [] });
+      case "/movies":
+      case "/search": return json({ items: [card], page: 1, totalPages: 1, total: 1 });
+      case "/movies/loader-movie": return json({ ...card, favorite: false, progress: [], genres: [], seasons: [], related: [], metadata: {} });
+      case "/account/preferences": return json({ locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false });
+      case "/playback/versions": return json([{ id: "loading-file", mimeType: "video/mp4", height: 1080, codec: "h264" }]);
+      case "/playback": return json({ sessionId: "loading-session", url: streaming, expiresIn: 14400, position: 0 });
+      case "/playback/heartbeat": return json(null);
+      default: return route.fulfill({ status: 204, headers });
+    }
+  });
+  async function inspect(stage, layout = "screen", viewportCentered = true) {
+    const loader = page.locator(`[data-loading-layout="${layout}"]`);
+    await loader.waitFor();
+    for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      const result = await loader.evaluate((node) => {
+        const content = node.querySelector(".tv-loading-content").getBoundingClientRect();
+        const area = node.getBoundingClientRect();
+        const indicator = node.querySelector(".tv-loading-indicator");
+        return { x: content.x + content.width / 2, y: content.y + content.height / 2, areaX: area.x + area.width / 2, areaY: area.y + area.height / 2, width: innerWidth, height: innerHeight, right: content.right, bottom: content.bottom, top: content.top, left: content.left, indicator: getComputedStyle(indicator).width, role: node.getAttribute("role"), focusable: node.querySelectorAll("button,input,[tabindex]").length, scrollWidth: document.documentElement.scrollWidth, scrollHeight: document.documentElement.scrollHeight };
+      });
+      check(Math.abs(result.x - (viewportCentered ? width / 2 : result.areaX)) < 2 && Math.abs(result.y - (viewportCentered ? height / 2 : result.areaY)) < 2, `${stage} no está centrado: ${JSON.stringify(result)}`);
+      check(result.left >= 0 && result.top >= 0 && result.right <= width && result.bottom <= height, `${stage} recorta el loader a ${width}`);
+      check(result.scrollWidth <= width && result.scrollHeight <= height + 1, `${stage} añade scroll al viewport`);
+      check(result.role === "status" && result.focusable === 0, `${stage} perdió su semántica o captura el foco`);
+      measurements.push({ stage, ...result });
+      await page.screenshot({ path: `.playwright-cli/tv-loading-${stage}-${width}.png`, scale: "css" });
+    }
+  }
+  await page.goto(app);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByLabel("Dirección del servidor").fill(server);
+  await page.locator('[data-focus="submit"]').click();
+  await page.getByLabel("Correo electrónico").fill("ada@example.com");
+  await page.getByLabel("Contraseña", { exact: true }).fill("fixture-password");
+  await page.locator('[data-focus="submit"]').click();
+  await inspect("profiles");
+  release("/profiles");
+  await page.locator('[data-focus="profile:loading-profile"]').click();
+  await inspect("home");
+  check(await page.locator('[data-focus="nav:movies"]').isEnabled(), "La carga de Inicio bloqueó la navegación");
+  release("/home");
+  await page.locator('[data-focus="hero-play"]').waitFor();
+  await page.locator('[data-focus="nav:movies"]').click();
+  await inspect("catalog");
+  release("/movies");
+  await page.locator('[data-focus="result:loader-movie"]').waitFor();
+  held.add("/movies/loader-movie");
+  await page.locator('[data-focus="result:loader-movie"]').click();
+  await inspect("detail");
+  release("/movies/loader-movie");
+  await page.locator('[data-focus="play"]').waitFor();
+
+  await page.locator('[data-focus="nav:settings"]').click();
+  await inspect("preferences", "region", false);
+  release("/account/preferences");
+  await page.locator('[data-focus="nav:search"]').click();
+  await page.locator('[data-focus="search-key:0"]').click();
+  await inspect("search", "region", false);
+  check(await page.locator('[data-focus="search-input"]').inputValue() === "A", "Buscar dejó de aceptar el teclado");
+  await page.locator('[data-focus="search-key:1"]').click();
+  check(await page.locator('[data-focus="search-input"]').inputValue() === "AB", "El loader de búsqueda bloquea nuevas letras");
+  release("/search");
+
+  held.add("/auth/refresh");
+  await page.reload();
+  await inspect("restore", "region");
+  release("/auth/refresh");
+  await page.locator('[data-focus="profile:loading-profile"]').click();
+  await page.locator('[data-focus="hero-play"]').click();
+  await page.locator('[data-loading-layout="screen"]').waitFor();
+  // The Tizen build bundles the player eagerly; the browser build has a lazy chunk.
+  if (await page.getByText("Cargando reproductor…", { exact: true }).count()) {
+    await inspect("player-module");
+  }
+  release("player-chunk");
+  await page.getByText("Preparando reproducción…", { exact: true }).waitFor();
+  await inspect("player-prepare");
+  release("/playback/versions");
+  await page.locator('[data-focus="player-toggle"]').waitFor();
+  check(errors.length === 0, errors.join("; "));
+  return { status: "ok", errors, measurements };
+}
