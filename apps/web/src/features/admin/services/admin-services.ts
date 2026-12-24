@@ -12,6 +12,10 @@ export interface UserFields {
   maxDevices: number;
   expiresAt?: string | null;
 }
+export interface UserWriteFields extends UserFields {
+  subscriptionMonths?: number;
+  subscriptionOperationId?: string;
+}
 export interface UserSummary extends UserFields {
   id: string;
 }
@@ -108,12 +112,12 @@ export async function fetchUserService(id: string, signal?: AbortSignal) {
   return data;
 }
 export async function createUserService(
-  input: UserFields & { password: string; confirmation: string },
+  input: UserWriteFields & { password: string; confirmation: string },
 ) {
   const { data } = await api.post<HttpResponse<UserSummary>>("/users", input);
   return data;
 }
-export async function updateUserService({ id, input }: { id: string; input: UserFields }) {
+export async function updateUserService({ id, input }: { id: string; input: UserWriteFields }) {
   const { data } = await api.patch<HttpResponse<UserSummary>>(`/users/${id}`, input);
   return data;
 }

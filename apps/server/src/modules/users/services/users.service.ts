@@ -10,6 +10,7 @@ import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { hashPassword, validatePassword } from "../../auth/utils/password.js";
 import type { Account } from "../../auth/utils/session-account.js";
 import { profileIdentity } from "../../profiles/utils/profile-identity.js";
+import { renewalExpiration } from "../utils/subscription.js";
 import type {
   editUserSchema,
   newUserSchema,
@@ -81,7 +82,7 @@ export class UsersService {
 
   async create(actor: Account, input: z.infer<typeof newUserSchema>) {
     this.checkNewRole(actor, input.role);
-    const { password, confirmation, ...data } = input;
+    const { password, confirmation, subscriptionMonths, ...data } = input;
     validatePassword(password, confirmation, data.email);
     const passwordHash = await hashPassword(password);
     try {
@@ -89,6 +90,9 @@ export class UsersService {
         const user = await tx.user.create({
           data: {
             ...data,
+            ...(subscriptionMonths === undefined
+              ? {}
+              : { expiresAt: renewalExpiration(null, subscriptionMonths) }),
             passwordHash,
             preferences: { create: {} },
             profiles: { create: profileIdentity({ name: data.name }) },
@@ -107,14 +111,17 @@ export class UsersService {
 
   async edit(actor: Account, id: string, input: z.infer<typeof editUserSchema>) {
     this.checkNewRole(actor, input.role);
+    const { subscriptionMonths, subscriptionOperationId, ...data } = input;
     try {
       return await this.update(
         actor,
         id,
         false,
-        input,
+        data,
         "USER_UPDATED",
         Boolean(input.suspended) || Boolean(input.expiresAt && input.expiresAt <= new Date()),
+        subscriptionMonths,
+        subscriptionOperationId,
       );
     } catch (error) {
       return this.handleEmailConflict(error);
@@ -167,8 +174,34 @@ export class UsersService {
     data: Prisma.UserUpdateManyMutationInput,
     action: string,
     revoke: boolean,
+    subscriptionMonths?: number,
+    subscriptionOperationId?: string,
   ) {
     return this.db.$transaction(async (tx) => {
+      if (subscriptionMonths !== undefined) {
+        // Serialize read/add/write so concurrent renewals preserve both additions.
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${id}::uuid FOR UPDATE`;
+        const current = await tx.user.findFirst({
+          where: { id, deleted, ...editable(actor) },
+          select: fields,
+        });
+        if (!current) throw new NotFoundException("NOT_FOUND");
+        if (subscriptionOperationId) {
+          const previous = await tx.activityLog.findUnique({
+            where: { id: subscriptionOperationId },
+          });
+          if (previous) {
+            if (
+              previous.userId !== actor.id ||
+              previous.subjectId !== id ||
+              previous.action !== action
+            )
+              throw new ConflictException("SUBSCRIPTION_OPERATION_CONFLICT");
+            return current;
+          }
+        }
+        data = { ...data, expiresAt: renewalExpiration(current.expiresAt, subscriptionMonths) };
+      }
       const [user] = await tx.user.updateManyAndReturn({
         where: { id, deleted, ...editable(actor) },
         data,
@@ -180,7 +213,14 @@ export class UsersService {
           where: { userId: id, revokedAt: null },
           data: { revokedAt: new Date() },
         });
-      await tx.activityLog.create({ data: { userId: actor.id, action, subjectId: id } });
+      await tx.activityLog.create({
+        data: {
+          ...(subscriptionOperationId ? { id: subscriptionOperationId } : {}),
+          userId: actor.id,
+          action,
+          subjectId: id,
+        },
+      });
       return user;
     });
   }
@@ -191,7 +231,11 @@ export class UsersService {
 
   private handleEmailConflict(error: unknown): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-      throw new ConflictException("EMAIL_ALREADY_USED");
+      throw new ConflictException(
+        error.meta?.modelName === "ActivityLog"
+          ? "SUBSCRIPTION_OPERATION_CONFLICT"
+          : "EMAIL_ALREADY_USED",
+      );
     throw error;
   }
 }

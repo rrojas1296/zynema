@@ -1,1 +1,1 @@
-export function tizen6Css(css: string): string;
+export function tizen6Css(css: string, options?: { supportsFlexGap?: boolean }): string;

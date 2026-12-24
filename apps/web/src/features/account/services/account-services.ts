@@ -2,6 +2,18 @@ import { api } from "@/lib/axios";
 import type { Locale } from "@/features/catalog/types/catalog.types";
 import type { HttpResponse, PaginatedResponse } from "@/types/http.types";
 
+export interface Subscription {
+  expiresAt: string | null;
+  serverNow: string;
+  daysRemaining: number | null;
+  status: "active" | "expired" | "unlimited";
+}
+
+export async function fetchSubscriptionService(signal?: AbortSignal) {
+  const { data } = await api.get<HttpResponse<Subscription>>("/account/subscription", { signal });
+  return data;
+}
+
 export interface Preferences {
   locale: Locale;
   metadataLocale: Locale;

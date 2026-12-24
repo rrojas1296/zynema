@@ -94,7 +94,7 @@ function flexSpacing(rule, declarations) {
   }
 }
 
-export function tizen6Css(css) {
+export function tizen6Css(css, { supportsFlexGap = false } = {}) {
   const sheet = postcss.parse(css);
   // Vite/Tailwind emits these layers in cascade order. Promote variable defaults
   // normally guarded for Safari/Firefox because M76 does not implement @property either.
@@ -160,7 +160,7 @@ export function tizen6Css(css) {
       }
     }
     const gaps = rule.nodes.filter((node) => node.type === "decl" && /^(gap|row-gap|column-gap)$/.test(node.prop));
-    if (gaps.length) flexSpacing(rule, gaps);
+    if (gaps.length && !supportsFlexGap) flexSpacing(rule, gaps);
   }
   return sheet.toString();
 }

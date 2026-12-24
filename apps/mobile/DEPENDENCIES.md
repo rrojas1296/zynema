@@ -71,4 +71,19 @@ Los componentes base Text y Button adaptan el código fuente de React Native Reu
 | oxlint (workspace raíz)    | 1.94.0  |
 | oxfmt (workspace raíz)     | 0.81.0  |
 
+### Corrección del bundle Android en EAS
+
+`@babel/plugin-transform-react-jsx` se declara directamente en `devDependencies` del cliente móvil. El preset de NativeWind lo carga por nombre; depender de una copia transitiva expuesta incidentalmente por pnpm puede funcionar en desarrollo local y fallar en una instalación limpia de EAS con `Cannot find module '@babel/plugin-transform-react-jsx'`, durante `:app:createBundleReleaseJsAndAssets`. No se habilita hoisting global ni se modifica la configuración de TV.
+
+Los parches se alinearon con la validación de Expo SDK 58: `expo` 58.1.5, `expo-linking` 58.0.18, `expo-router` 58.1.2 y `expo-splash-screen` 58.0.16. Las tablas anteriores registran las versiones iniciales; el lockfile contiene las versiones actuales. Para comprobar el empaquetado JavaScript de Android sin lanzar un build remoto, ejecuta desde la raíz:
+
+```sh
+pnpm --filter mobile lint
+pnpm --filter mobile typecheck
+node --test apps/mobile/tests/*.test.mjs
+pnpm --filter mobile exec expo export --platform android --clear --output-dir /tmp/zynema-android-build-check
+```
+
+El export genera el bundle de producción, no un APK, y no sustituye la compilación nativa de Gradle.
+
 No se añadió ESLint, Prettier ni Turborepo. `@react-native/metro-config` coincide con React Native para evitar un conflicto de peers de la instalación inicial. La comprobación estática de versiones Expo y peers no sustituye la validación en dispositivos.

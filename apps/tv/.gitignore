@@ -12,6 +12,7 @@ dist
 dist-ssr
 artifacts/
 dist-tizen6/
+dist-webos22/
 *.local
 
 # Editor directories and files

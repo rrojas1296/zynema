@@ -14,7 +14,7 @@ import type { Request, Response } from "express";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { parse } from "../../../common/utils/validation.js";
-import { AllowPendingPassword, AuthGuard } from "../guards/auth.guard.js";
+import { AllowExpiredSubscription, AllowPendingPassword, AuthGuard } from "../guards/auth.guard.js";
 import { changePasswordSchema, loginSchema, refreshSchema } from "../schemas/auth.schemas.js";
 import { AuthService } from "../services/auth.service.js";
 import type { AuthenticatedRequest } from "../utils/session-account.js";
@@ -100,6 +100,7 @@ export class AuthController {
   @Post("logout")
   @HttpCode(204)
   @ApiBearerAuth()
+  @AllowExpiredSubscription()
   @AllowPendingPassword()
   @UseGuards(AuthGuard)
   logout(@Req() { principal }: AuthenticatedRequest) {

@@ -7,6 +7,9 @@ import { SessionService } from "../services/session.service.js";
 
 const pendingPasswordKey = Symbol("pendingPasswordAllowed");
 const roleKey = Symbol("roles");
+const expiredSubscriptionKey = Symbol("expiredSubscriptionAllowed");
+// Only for subscription status and revoking one's own session, never content access.
+export const AllowExpiredSubscription = () => SetMetadata(expiredSubscriptionKey, true);
 export const AllowPendingPassword = () => SetMetadata(pendingPasswordKey, true);
 export const Roles = (...roles: UserRole[]) => SetMetadata(roleKey, roles);
 
@@ -21,8 +24,10 @@ export class AuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
     if (!token || token.length > 2048) throw new UnauthorizedException("UNAUTHORIZED");
-    const principal = await this.sessions.authenticate(token);
     const targets = [context.getHandler(), context.getClass()];
+    const allowExpired =
+      this.reflector.getAllAndOverride<boolean>(expiredSubscriptionKey, targets) === true;
+    const principal = await this.sessions.authenticate(token, allowExpired);
     if (
       principal.account.mustChangePassword &&
       !this.reflector.getAllAndOverride<boolean>(pendingPasswordKey, targets)

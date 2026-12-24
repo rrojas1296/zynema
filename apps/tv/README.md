@@ -52,7 +52,7 @@ La TV debe alcanzar el servidor y las URLs multimedia. Introduce el origen HTTPS
 
 ## Samsung y LG
 
-El build normal apunta a **Samsung Tizen 9 / LG webOS TV 25 (modelos de 2025)**, con Chromium 120 y Tailwind v4. Para el **Samsung AU7000 de 2021 (UN55AU7000GXPE)** hay un build separado que apunta a [Tizen 6.0 / Chromium M76](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html). No es una lista de televisores certificados. El reproductor usa `<video>` en ambas plataformas; AVPlay no está integrado. Verifica códecs y perfiles concretos por modelo. No se garantiza HEVC/HDR, selección de pistas ni HLS para cualquier archivo.
+El build normal apunta a **Samsung Tizen 9 / LG webOS TV 25 (modelos de 2025)**, con Chromium 120 y Tailwind v4. Para el **Samsung AU7000 de 2021 (UN55AU7000GXPE)** hay un build separado que apunta a [Tizen 6.0 / Chromium M76](https://developer.samsung.com/smarttv/develop/specifications/web-engine-specifications.html). Para el **LG 55QNED80SQA de 2022**, la variante `webos22` apunta a [webOS TV 22 / Chromium 87](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine). No es una lista de televisores certificados. El reproductor usa `<video>` en ambas plataformas; AVPlay no está integrado. Verifica códecs y perfiles concretos por modelo. No se garantiza HEVC/HDR, selección de pistas ni HLS para cualquier archivo.
 
 Primero puedes preparar los árboles de ambos paquetes sin instalar SDKs:
 
@@ -75,9 +75,30 @@ ZYNEMA_TIZEN_PROFILE=MiPerfilSamsung pnpm --filter tv package:tizen6
 
 # webOS TV CLI (ares-package); usa Developer Mode para instalar el .ipk en tu LG
 pnpm --filter tv package:webos
+
+# LG 55QNED80SQA / webOS 22 (2022): variante independiente de Tizen 6 y webOS 25
+pnpm --filter tv stage:webos22
+pnpm --filter tv package:webos22
 ```
 
 La variante Tizen 6 genera `dist-tizen6/` y prepara `artifacts/tizen6/`. Usa un script clásico para cargar desde el widget, adapta el CSS de Tailwind al motor antiguo y fija `required_version="6.0"` solo en el manifiesto preparado. Comparte el ID de aplicación con el build Tizen 9: instala solo una variante en el mismo televisor. Para previsualizarla, usa `pnpm --filter tv preview --mode tizen6 --host 127.0.0.1`.
+
+### LG webOS 22 (55QNED80SQA)
+
+Instala la CLI una vez con `pnpm add -g @webos-tools/cli` y selecciona `ares-config --profile tv`. Después, desde la raíz, ejecuta `pnpm --filter tv package:webos22`. El paquete se genera en `apps/tv/artifacts/webos22/app.zynema.tv_0.1.0_all.ipk`. Si no tienes la CLI, `pnpm --filter tv stage:webos22` solo prepara el árbol instalable, sin generar un `.ipk`.
+
+Esta variante usa `dist-webos22/`, el manifiesto LG de `platform/webos/` y el icono cuadrado de TV. Genera un script clásico/IIFE con destino `chrome87`; adapta el CSS de Tailwind mediante el transformador compartido, pero **no añade márgenes de reemplazo de flex gap**, porque Chromium 87 ya soporta gap en flex. El empaquetado omite una segunda minificación de la CLI para conservar el código ya compilado por Vite. Conserva las adaptaciones conservadoras de tamaños y foco del transformador antiguo; verifica la presentación en la TV real.
+
+No cambia los comandos, el destino `chrome76`, los directorios ni el manifiesto de Samsung Tizen 6. Tampoco sustituye `package:webos`, que sigue apuntando a webOS 25. Las dos variantes LG comparten `app.zynema.tv`: instala solo una en el mismo televisor. Para previsualizar la variante de 2022, usa `pnpm --filter tv preview --mode webos22 --host 127.0.0.1`, sin reutilizar un preview de otra variante.
+
+Para instalar, activa Developer Mode y Key Server en la LG, registra la TV con `ares-setup-device`, e importa su clave con `ares-novacom --device <nombre> --getkey`. Después:
+
+```sh
+ares-install --device <nombre> apps/tv/artifacts/webos22/app.zynema.tv_0.1.0_all.ipk
+ares-launch --device <nombre> app.zynema.tv
+```
+
+No necesita certificados Samsung. La compilación y el empaquetado no certifican CORS, reproducción, codecs, persistencia de sesión ni navegación con Magic Remote: requieren pruebas en el hardware LG.
 
 Los identificadores de `platform/tizen/config.xml` y `platform/webos/appinfo.json` deben revisarse antes de publicar. Usa las instrucciones de [Samsung para TV físicas](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/tv-device.html) y [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app) para instalar. Comprueba mando y Atrás, teclado en pantalla, Magic Remote, suspensión, llamadas con Bearer y reproducción de archivos locales/S3 reales después de más de cinco minutos. No se han firmado, instalado ni certificado paquetes en hardware en este entorno.
 

@@ -7,12 +7,15 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:tizen6": "tsc -b && vite build --mode tizen6",
+    "build:webos22": "tsc -b && vite build --mode webos22",
     "lint": "oxlint",
     "preview": "vite preview",
     "package:tizen": "pnpm build && node scripts/package.mjs tizen",
     "stage:tizen6": "pnpm build:tizen6 && node scripts/package.mjs tizen6 --stage",
     "package:tizen6": "pnpm build:tizen6 && node scripts/package.mjs tizen6",
-    "package:webos": "pnpm build && node scripts/package.mjs webos"
+    "package:webos": "pnpm build && node scripts/package.mjs webos",
+    "stage:webos22": "pnpm build:webos22 && node scripts/package.mjs webos22 --stage",
+    "package:webos22": "pnpm build:webos22 && node scripts/package.mjs webos22"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.0.0",

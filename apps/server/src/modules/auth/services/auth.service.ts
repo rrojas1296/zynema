@@ -1,9 +1,8 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import type { changePasswordSchema, LoginInput } from "../schemas/auth.schemas.js";
 import type { z } from "zod";
 import { hashPassword, validatePassword, verifyPassword } from "../utils/password.js";
-import { activeAccount } from "../utils/session-account.js";
 import type { AuthenticatedRequest } from "../utils/session-account.js";
 import { SessionService } from "./session.service.js";
 
@@ -18,14 +17,17 @@ export class AuthService {
 
   async login(input: LoginInput) {
     const user = await this.db.user.findFirst({
-      where: { email: input.email, ...activeAccount(new Date()) },
-      select: { id: true, passwordHash: true },
+      where: { email: input.email, deleted: false, suspended: false },
+      select: { id: true, passwordHash: true, expiresAt: true },
     });
     const valid = await verifyPassword(
       user?.passwordHash ?? (await this.dummyHash),
       input.password,
     );
     if (!valid || !user) throw new UnauthorizedException("INVALID_CREDENTIALS");
+    // Reveal subscription state only after verifying the account's credentials.
+    if (user.expiresAt && user.expiresAt <= new Date())
+      throw new ForbiddenException("SUBSCRIPTION_EXPIRED");
     return this.sessions.create(user.id, input.device, user.passwordHash);
   }
 

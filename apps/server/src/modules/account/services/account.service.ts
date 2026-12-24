@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import type { paginationSchema } from "../../../common/utils/pagination.js";
 import type { preferenceSchema } from "../schemas/preferences.schema.js";
+import { subscriptionStatus } from "../../users/utils/subscription.js";
 
 const preferenceFields = {
   locale: true,
@@ -24,6 +25,15 @@ const defaults = {
 @Injectable()
 export class AccountService {
   constructor(private readonly db: PrismaService) {}
+
+  async subscription(userId: string) {
+    const user = await this.db.user.findFirst({
+      where: { id: userId, deleted: false, suspended: false },
+      select: { expiresAt: true },
+    });
+    if (!user) throw new NotFoundException("NOT_FOUND");
+    return subscriptionStatus(user.expiresAt);
+  }
 
   async preferences(userId: string) {
     return (

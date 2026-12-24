@@ -23,7 +23,10 @@
         "foregroundImage": "./assets/images/zynema-icon.png"
       },
       "predictiveBackGestureEnabled": true,
-      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.CAMERA"]
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -35,11 +38,49 @@
           "imageWidth": 152
         }
       ],
-      ["expo-video", { "supportsBackgroundPlayback": false, "supportsPictureInPicture": false }],
-      ["expo-secure-store", { "configureAndroidBackup": true }],
-      ["expo-localization", { "supportedLocales": ["es", "en", "pt"] }],
-      ["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }]
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "es",
+            "en",
+            "pt"
+          ]
+        }
+      ],
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": true, "reactCompiler": true }
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "e4bc2cb3-9a60-4842-a6c6-19a72481230a"
+      }
+    }
   }
 }

@@ -9,6 +9,7 @@ import { AdminSearchField } from "@/features/admin/components/admin-search-field
 import { Pagination } from "@/components/shared/pagination";
 import { useFetchUsers } from "@/features/admin/hooks/use-admin-data";
 import { useDebounce } from "@/hooks/use-debounce";
+import { SubscriptionSummary } from "@/features/account/components/subscription-summary";
 
 export function AdminUsersPage() {
   const { t } = useTranslation();
@@ -57,6 +58,7 @@ export function AdminUsersPage() {
                   <p className="break-all text-muted-foreground">{user.email}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
+                  <SubscriptionSummary expiresAt={user.expiresAt ?? null} compact />
                   <span className="text-muted-foreground">{t(`users.${user.role}`)}</span>
                   {user.suspended ? (
                     <span className="text-warning">{t("users.suspended")}</span>

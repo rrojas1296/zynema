@@ -65,14 +65,21 @@ export class SessionService {
     const credential = refreshCredential(token);
     const next = refreshSecret();
     const now = new Date();
+    // Refresh credentials may restore the read-only expired-subscription screen.
+    // Content authorization still uses activeSession/activeAccount on every request.
+    const where = {
+      ...credential,
+      ...activeSession(now),
+      user: { deleted: false, suspended: false },
+    };
     const { user, expiresAt } = await this.db.$transaction(async (tx) => {
       const session = await tx.session.findFirst({
-        where: { ...credential, ...activeSession(now) },
+        where,
         select: { user: { select: accountSelect }, deviceId: true, expiresAt: true },
       });
       if (!session) throw new UnauthorizedException("UNAUTHORIZED");
       const updated = await tx.session.updateMany({
-        where: { ...credential, ...activeSession(now) },
+        where,
         data: { refreshHash: digestRefresh(next) },
       });
       if (updated.count !== 1) throw new UnauthorizedException("UNAUTHORIZED");
@@ -90,10 +97,15 @@ export class SessionService {
     });
   }
 
-  async authenticate(token: string) {
+  async authenticate(token: string, allowExpiredSubscription = false) {
     const { sub, sid } = await this.tokens.claims(token);
     const session = await this.db.session.findFirst({
-      where: { id: sid, userId: sub, ...activeSession(new Date()) },
+      where: {
+        id: sid,
+        userId: sub,
+        ...activeSession(new Date()),
+        ...(allowExpiredSubscription ? { user: { deleted: false, suspended: false } } : {}),
+      },
       select: { id: true, deviceId: true, user: { select: accountSelect } },
     });
     if (!session) throw new UnauthorizedException("UNAUTHORIZED");

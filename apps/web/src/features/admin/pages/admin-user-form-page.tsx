@@ -1,4 +1,5 @@
-import { useForm } from "react-hook-form";
+import { useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { LoaderCircle } from "lucide-react";
 import { AdminPageHeader } from "@/features/admin/components/admin-page-header";
 import { AdminSection } from "@/features/admin/components/admin-section";
@@ -23,19 +24,40 @@ import {
 } from "@/features/admin/hooks/use-admin-data";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { useAuthStore } from "@/stores/auth-store";
+import { previewSubscription, subscriptionUpdate } from "@/features/account/utils/subscription";
+import { SubscriptionSummary } from "@/features/account/components/subscription-summary";
 
-const schema = z.object({
-  name: z.string().trim().min(1).max(100),
-  email: z.email().max(254),
-  role: z.enum(["USER", "ADMIN"]),
-  maxProfiles: z.number().int().min(1).max(20),
-  maxDevices: z.number().int().min(1).max(50),
-  suspended: z.boolean(),
-  mustChangePassword: z.boolean(),
-  expiration: z.string(),
-  password: z.string().max(128),
-  confirmation: z.string().max(128),
-});
+const schema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    email: z.email().max(254),
+    role: z.enum(["USER", "ADMIN"]),
+    maxProfiles: z.number().int().min(1).max(20),
+    maxDevices: z.number().int().min(1).max(50),
+    suspended: z.boolean(),
+    mustChangePassword: z.boolean(),
+    subscriptionMode: z.enum(["keep", "months", "date", "unlimited"]),
+    subscriptionMonths: z.unknown(),
+    expiration: z.string(),
+    password: z.string().max(128),
+    confirmation: z.string().max(128),
+  })
+  .refine(
+    (value) =>
+      value.subscriptionMode !== "months" ||
+      (typeof value.subscriptionMonths === "number" &&
+        Number.isInteger(value.subscriptionMonths) &&
+        value.subscriptionMonths >= 1 &&
+        value.subscriptionMonths <= 120),
+    { path: ["subscriptionMonths"], message: "VALIDATION_FAILED" },
+  )
+  .refine(
+    (value) => value.subscriptionMode !== "date" || /^\d{4}-\d{2}-\d{2}$/.test(value.expiration),
+    {
+      path: ["expiration"],
+      message: "VALIDATION_FAILED",
+    },
+  );
 type Form = z.infer<typeof schema>;
 const defaults: Form = {
   name: "",
@@ -45,13 +67,15 @@ const defaults: Form = {
   maxDevices: 5,
   suspended: false,
   mustChangePassword: true,
+  subscriptionMode: "months",
+  subscriptionMonths: 1,
   expiration: "",
   password: "",
   confirmation: "",
 };
 
 export function AdminUserFormPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { id = "" } = useParams();
   const isRoot = useAuthStore((state) => state.session?.account.role === "ROOT");
@@ -60,12 +84,25 @@ export function AdminUserFormPage() {
   const create = useCreateUser();
   const edit = useUpdateUser();
   const remove = useDeleteUser();
+  const [renewalOperation, setRenewalOperation] = useState<{
+    signature: string;
+    id: string;
+  } | null>(null);
   const form = useForm<Form>({
     resolver: zodResolver(schema),
     values: user
-      ? { ...defaults, ...user, expiration: user.expiresAt?.slice(0, 10) ?? "" }
+      ? {
+          ...defaults,
+          ...user,
+          subscriptionMode: "keep",
+          expiration: user.expiresAt?.slice(0, 10) ?? "",
+        }
       : defaults,
+    resetOptions: { keepDirtyValues: true },
   });
+  const mode = useWatch({ control: form.control, name: "subscriptionMode" });
+  const months = Number(useWatch({ control: form.control, name: "subscriptionMonths" }));
+  const preview = mode === "months" ? previewSubscription(user?.expiresAt, months) : null;
   return (
     <section className="min-w-0 max-w-3xl space-y-8">
       <Button asChild variant="link" className="px-0">
@@ -101,22 +138,44 @@ export function AdminUserFormPage() {
       {id && (!user || current.isError) ? null : (
         <form
           className="space-y-8"
-          onSubmit={form.handleSubmit(async ({ password, confirmation, expiration, ...fields }) => {
-            if (!id && (password !== confirmation || password.length < 12)) {
-              form.setError("root", { message: "PASSWORD_MISMATCH" });
-              return;
-            }
-            const input = {
-              ...fields,
-              expiresAt: expiration ? new Date(`${expiration}T23:59:59.999Z`).toISOString() : null,
-            };
-            const result = await (
-              id
-                ? edit.mutateAsync({ id, input })
-                : create.mutateAsync({ ...input, password, confirmation })
-            ).catch(() => null);
-            if (result) await navigate("/admin/users");
-          })}
+          onSubmit={form.handleSubmit(
+            async ({
+              password,
+              confirmation,
+              expiration,
+              subscriptionMode,
+              subscriptionMonths,
+              ...fields
+            }) => {
+              if (!id && (password !== confirmation || password.length < 12)) {
+                form.setError("root", { message: "PASSWORD_MISMATCH" });
+                return;
+              }
+              const input = {
+                ...fields,
+                ...subscriptionUpdate(subscriptionMode, Number(subscriptionMonths), expiration),
+              };
+              // Reuse the operation ID after a timeout/lost response, but not for changed input.
+              const signature = JSON.stringify({ id, input });
+              const operation =
+                renewalOperation?.signature === signature
+                  ? renewalOperation
+                  : { signature, id: crypto.randomUUID() };
+              setRenewalOperation(operation);
+              const writeInput = {
+                ...input,
+                ...(id && subscriptionMode === "months"
+                  ? { subscriptionOperationId: operation.id }
+                  : {}),
+              };
+              const result = await (
+                id
+                  ? edit.mutateAsync({ id, input: writeInput })
+                  : create.mutateAsync({ ...writeInput, password, confirmation })
+              ).catch(() => null);
+              if (result) await navigate("/admin/users");
+            },
+          )}
         >
           <AdminSection
             title={t("adminUi.userIdentity", { defaultValue: "Account details" })}
@@ -206,17 +265,93 @@ export function AdminUserFormPage() {
             </div>
           </AdminSection>
           <AdminSection
+            title={t("subscription.title")}
+            description={t(id ? "subscription.editHint" : "subscription.createHint")}
+          >
+            {user ? <SubscriptionSummary expiresAt={user.expiresAt ?? null} /> : null}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="subscription-mode" label={t("subscription.action")}>
+                <ControlledSelect
+                  id="subscription-mode"
+                  control={form.control}
+                  name="subscriptionMode"
+                >
+                  {id ? <SelectItem value="keep">{t("subscription.keep")}</SelectItem> : null}
+                  <SelectItem value="months">
+                    {t(id ? "subscription.addMonths" : "subscription.assignMonths")}
+                  </SelectItem>
+                  <SelectItem value="date">{t("subscription.setDate")}</SelectItem>
+                  <SelectItem value="unlimited">{t("subscription.unlimited")}</SelectItem>
+                </ControlledSelect>
+              </FormField>
+              {mode === "months" ? (
+                <FormField
+                  id="subscriptionMonths"
+                  label={t("subscription.months")}
+                  error={
+                    form.formState.errors.subscriptionMonths
+                      ? t("subscription.monthsError")
+                      : undefined
+                  }
+                >
+                  <Input
+                    id="subscriptionMonths"
+                    type="number"
+                    min={1}
+                    max={120}
+                    step={1}
+                    required
+                    aria-describedby="subscription-months-hint"
+                    aria-invalid={Boolean(form.formState.errors.subscriptionMonths)}
+                    {...form.register("subscriptionMonths", { valueAsNumber: true })}
+                  />
+                </FormField>
+              ) : null}
+              {mode === "date" ? (
+                <FormField
+                  id="expiration"
+                  label={t("users.expiration")}
+                  error={
+                    form.formState.errors.expiration ? t("errors.VALIDATION_FAILED") : undefined
+                  }
+                >
+                  <Input
+                    id="expiration"
+                    type="date"
+                    required
+                    aria-describedby="subscription-date-hint"
+                    {...form.register("expiration")}
+                  />
+                  <p id="subscription-date-hint" className="text-sm text-muted-foreground">
+                    {t("subscription.dateHint")}
+                  </p>
+                </FormField>
+              ) : null}
+            </div>
+            {mode === "months" ? (
+              <div className="space-y-2 text-sm">
+                <p id="subscription-months-hint" className="text-muted-foreground">
+                  {t("subscription.renewalHint")}
+                </p>
+                <p role="status">
+                  {preview
+                    ? t("subscription.preview", {
+                        date: new Date(preview).toLocaleDateString(i18n.language, {
+                          timeZone: "UTC",
+                        }),
+                      })
+                    : t("subscription.monthsError")}
+                </p>
+              </div>
+            ) : null}
+          </AdminSection>
+          <AdminSection
             title={t("adminUi.userAccess", { defaultValue: "Account availability" })}
             description={t("adminUi.userAccessDescription", {
               defaultValue:
                 "Leave expiration empty for no expiry. Suspension restricts this account without deleting it.",
             })}
           >
-            <div className="max-w-sm">
-              <FormField id="expiration" label={t("users.expiration")}>
-                <Input id="expiration" type="date" {...form.register("expiration")} />
-              </FormField>
-            </div>
             <label className="flex min-h-10 items-center gap-3 text-sm">
               <ControlledCheckbox control={form.control} name="suspended" />
               {t("users.suspended")}

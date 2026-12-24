@@ -15,7 +15,7 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { paginationSchema } from "../../../common/utils/pagination.js";
 import { parse } from "../../../common/utils/validation.js";
-import { AuthGuard } from "../../auth/guards/auth.guard.js";
+import { AllowExpiredSubscription, AuthGuard } from "../../auth/guards/auth.guard.js";
 import type { AuthenticatedRequest } from "../../auth/utils/session-account.js";
 import { AccountService } from "../services/account.service.js";
 import { preferenceSchema } from "../schemas/preferences.schema.js";
@@ -28,6 +28,12 @@ const sessionsQuery = paginationSchema.extend({ deviceId: z.uuid().optional() })
 @Controller("account")
 export class AccountController {
   constructor(private readonly account: AccountService) {}
+
+  @AllowExpiredSubscription()
+  @Get("subscription")
+  subscription(@Req() { principal }: AuthenticatedRequest) {
+    return this.account.subscription(principal.account.id);
+  }
 
   @Get("preferences")
   preferences(@Req() { principal }: AuthenticatedRequest) {

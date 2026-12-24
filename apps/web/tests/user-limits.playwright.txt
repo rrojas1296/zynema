@@ -46,7 +46,7 @@ async page => {
       for (const width of [375, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         const geometry = await page.locator('#user-limits-fixture').evaluate(host => ({
-          ids: [...host.querySelectorAll('input[type="number"]')].map(input => input.id),
+          ids: [...host.querySelectorAll('#maxProfiles, #maxDevices')].map(input => input.id),
           overflow: document.documentElement.scrollWidth > innerWidth,
         }));
         if (JSON.stringify(geometry.ids) !== JSON.stringify(['maxProfiles', 'maxDevices']) || geometry.overflow) throw new Error(JSON.stringify({ route, locale, width, ...geometry }));

@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next";
 import { ArrowUpRight, SlidersHorizontal, ShieldCheck, UsersRound } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
+import { useSubscription } from "@/features/account/hooks/use-subscription";
+import { SubscriptionSummary } from "@/features/account/components/subscription-summary";
+import { Feedback } from "@/components/shared/feedback";
+import { Button } from "@/components/ui/button";
 
 const shortcuts = [
   ["/account/preferences", "account.preferences", "accountUi.preferencesHint", SlidersHorizontal],
@@ -14,6 +18,7 @@ export function AccountOverviewPage() {
   const { t } = useTranslation();
   const account = useAuthStore((state) => state.session?.account);
   const server = useDiscoverServer();
+  const subscription = useSubscription();
   return (
     <section aria-labelledby="account-overview-title">
       <h2 id="account-overview-title" className="text-xl font-semibold tracking-tight">
@@ -32,6 +37,26 @@ export function AccountOverviewPage() {
           </div>
         ))}
       </dl>
+      <section className="mt-8 space-y-3" aria-labelledby="account-subscription-title">
+        <h3 id="account-subscription-title" className="text-base font-medium">
+          {t("subscription.title")}
+        </h3>
+        {subscription.isPending ? (
+          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : null}
+        <Feedback error={subscription.error} />
+        {subscription.data ? (
+          <SubscriptionSummary
+            expiresAt={subscription.data.data.expiresAt}
+            serverNow={subscription.data.data.serverNow}
+          />
+        ) : null}
+        {subscription.isError ? (
+          <Button variant="outline" onClick={() => void subscription.refetch()}>
+            {t("common.retry")}
+          </Button>
+        ) : null}
+      </section>
       <h3 className="mt-8 mb-2 text-base font-medium">{t("accountUi.quickAccess")}</h3>
       <ul className="divide-y divide-border">
         {shortcuts.map(([path, title, hint, Icon]) => (

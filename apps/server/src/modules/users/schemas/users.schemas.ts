@@ -12,15 +12,38 @@ const settings = z.object({
     .transform((value) => new Date(value))
     .nullable()
     .optional(),
+  subscriptionMonths: z.number().int().min(1).max(120).optional(),
   maxProfiles: z.number().int().min(1).max(20),
   maxDevices: z.number().int().min(1).max(50),
 });
 
-export const newUserSchema = settings.extend({
-  password: passwordSchema,
-  confirmation: passwordSchema,
-});
-export const editUserSchema = settings.partial();
+const unambiguousSubscription = (input: { subscriptionMonths?: number; expiresAt?: Date | null }) =>
+  input.subscriptionMonths === undefined || input.expiresAt === undefined;
+const subscriptionError = {
+  message: "Choose months or an expiration date, not both",
+  path: ["subscriptionMonths"],
+};
+
+export const newUserSchema = settings
+  .extend({
+    password: passwordSchema,
+    confirmation: passwordSchema,
+  })
+  .refine(unambiguousSubscription, subscriptionError);
+export const editUserSchema = settings
+  .partial()
+  .extend({
+    subscriptionOperationId: z.uuid().optional(),
+  })
+  .refine(unambiguousSubscription, subscriptionError)
+  .refine(
+    (input) =>
+      input.subscriptionOperationId === undefined || input.subscriptionMonths !== undefined,
+    {
+      path: ["subscriptionOperationId"],
+      message: "An operation ID requires subscription months",
+    },
+  );
 export const resetPasswordSchema = z.object({
   password: passwordSchema,
   confirmation: passwordSchema,

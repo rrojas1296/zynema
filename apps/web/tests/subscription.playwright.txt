@@ -1,0 +1,151 @@
+async page => {
+  // Real web components, mocked HTTP only. Run against Vite using playwright-cli.
+  const origin = new URL(page.url()).origin;
+  const writes = [];
+  const errors = [];
+  let failNextRenewalResponse = false;
+  page.on('pageerror', error => errors.push(error.message));
+  const user = { id: 'fixture', name: 'Ada', email: 'ada@example.test', role: 'USER', maxProfiles: 4, maxDevices: 5, suspended: false, mustChangePassword: false, expiresAt: '2090-01-31T12:00:00.000Z' };
+  let subscription = { expiresAt: '2030-01-06T12:00:00.000Z', serverNow: '2030-01-01T12:00:00.000Z', daysRemaining: 5, status: 'active' };
+  const ok = data => ({ message: 'OK', status: 200, data });
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/users')) {
+      if (['POST', 'PATCH'].includes(request.method())) writes.push({ method: request.method(), input: request.postDataJSON() });
+      if (request.method() === 'PATCH' && request.postDataJSON().subscriptionMonths && failNextRenewalResponse) {
+        failNextRenewalResponse = false;
+        return route.abort('failed');
+      }
+      return route.fulfill({ json: ok(user) });
+    }
+    if (path === '/api/account/subscription') return route.fulfill({ json: ok(subscription) });
+    if (path === '/api/account/preferences') return route.fulfill({ json: ok({ locale: 'es' }) });
+    if (path === '/api/health') return route.fulfill({ json: ok({ healthy: true }) });
+    if (path === '/api/server/info') return route.fulfill({ json: ok({ product: 'Zynema', apiVersion: 1, id: '00000000-0000-4000-8000-000000000001', name: 'Fixture', description: null, logo: null }) });
+    if (path === '/api/setup/status') return route.fulfill({ json: ok({ configured: true }) });
+    return route.fulfill({ status: 404, json: { message: 'Fixture only', status: 404 } });
+  });
+  await page.goto(`${origin}/connect`);
+  await page.locator('main').waitFor();
+  await page.evaluate(async user => {
+    const dependency = name => performance.getEntriesByType('resource').find(entry => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, router, { QueryClientProvider }, { queryClient }, { useAuthStore }, { useConnectionStore }, { AdminUserFormPage }, { AccountOverviewPage }, { SessionGate }, { default: i18n }] = await Promise.all([
+      import(dependency('react.js')), import(dependency('react-dom_client.js')), import(dependency('react-router.js')),
+      import(dependency('@tanstack_react-query.js')), import('/src/lib/query-client.ts'), import('/src/stores/auth-store.ts'), import('/src/stores/connection-store.ts'),
+      import('/src/features/admin/pages/admin-user-form-page.tsx'), import('/src/features/account/pages/account-overview-page.tsx'), import('/src/features/auth/layouts/session-gate.tsx'), import(dependency('i18next.js')),
+    ]);
+    await import('/src/lib/i18n.ts');
+    queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
+    queryClient.setQueryData(['admin', 'users', user.id], { message: 'OK', status: 200, data: user });
+    useConnectionStore.setState({ url: location.origin });
+    useAuthStore.setState({ checked: true, session: { accessToken: 'fixture', account: { id: 'fixture-root', name: 'Root', email: 'root@example.test', role: 'ROOT', mustChangePassword: false } } });
+    document.getElementById('root').style.display = 'none';
+    const host = document.createElement('div');
+    host.id = 'subscription-fixture';
+    host.className = 'mx-auto max-w-5xl p-4 sm:p-8';
+    document.body.append(host);
+    const h = React.createElement;
+    const memory = router.createMemoryRouter([
+      { path: '/admin/users/new', element: h(AdminUserFormPage) },
+      { path: '/admin/users/:id/edit', element: h(AdminUserFormPage) },
+      { path: '/admin/users', element: h('div', { id: 'saved-fixture' }, 'Saved') },
+      { element: h(SessionGate), children: [{ path: '/account', element: h(AccountOverviewPage) }] },
+    ], { initialEntries: ['/admin/users/new'] });
+    window.__subscription = { router: memory, i18n, queryClient };
+    ReactDOM.createRoot(host).render(h(QueryClientProvider, { client: queryClient }, h(router.RouterProvider, { router: memory })));
+  }, user);
+  await page.locator('#subscriptionMonths').waitFor();
+  const geometry = [];
+  for (const locale of ['es', 'en', 'pt']) {
+    await page.evaluate(locale => window.__subscription.i18n.changeLanguage(locale), locale);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Overflow ${locale}/${width}`);
+      geometry.push({ locale, width });
+      if (locale === 'es') await page.screenshot({ path: `.playwright-cli/subscription-create-${width}.png`, fullPage: true, scale: 'css' });
+    }
+  }
+  await page.evaluate(() => window.__subscription.i18n.changeLanguage('es'));
+  await page.locator('#user-name').fill('New user');
+  await page.locator('#user-email').fill('new@example.test');
+  await page.locator('#new-password').fill('A-long-test-password-123!');
+  await page.locator('#confirm-password').fill('A-long-test-password-123!');
+  await page.locator('#subscriptionMonths').fill('3');
+  await page.locator('button[type="submit"]').last().click();
+  await page.locator('#saved-fixture').waitFor();
+  if (writes[0]?.input.subscriptionMonths !== 3 || 'expiresAt' in writes[0].input) throw new Error(`Wrong create ${JSON.stringify(writes)}`);
+
+  const edit = async () => {
+    await page.evaluate(() => window.__subscription.router.navigate('/admin/users/fixture/edit'));
+    await page.locator('#subscription-mode').waitFor();
+  };
+  const selectMode = async text => {
+    await page.locator('#subscription-mode').click();
+    await page.getByRole('option', { name: text, exact: true }).click();
+  };
+  const save = async () => {
+    await page.locator('#subscription-fixture button[type="submit"]').click();
+    await page.locator('#saved-fixture').waitFor();
+  };
+  await edit();
+  if (await page.locator('#subscriptionMonths').count()) throw new Error('Edit must default to keep');
+  await page.locator('#user-name').fill('Renamed');
+  await selectMode('Añadir meses');
+  await page.locator('#subscriptionMonths').fill('0');
+  await selectMode('Mantener suscripción actual');
+  await save();
+  if ('expiresAt' in writes[1].input || 'subscriptionMonths' in writes[1].input) throw new Error('Identity edit changed subscription');
+  await edit();
+  await selectMode('Añadir meses');
+  await page.locator('#subscriptionMonths').fill('2');
+  await page.getByRole('status').filter({ hasText: '31/3/2090' }).waitFor();
+  await page.screenshot({ path: '.playwright-cli/subscription-edit-1280.png', fullPage: true });
+  failNextRenewalResponse = true;
+  await page.locator('#subscription-fixture button[type="submit"]').click();
+  await page.getByRole('alert').waitFor();
+  await save();
+  if (writes[2].input.subscriptionMonths !== 2 || 'expiresAt' in writes[2].input) throw new Error('Renewal payload');
+  if (!writes[2].input.subscriptionOperationId || writes[2].input.subscriptionOperationId !== writes[3].input.subscriptionOperationId) throw new Error('Retry must reuse the operation ID');
+  await edit();
+  await selectMode('Añadir meses');
+  await page.locator('#subscriptionMonths').fill('');
+  await selectMode('Sin vencimiento');
+  await save();
+  if (writes[4].input.expiresAt !== null || 'subscriptionMonths' in writes[4].input) throw new Error('Unlimited payload');
+  await edit();
+  await selectMode('Añadir meses');
+  await page.locator('#subscriptionMonths').fill('0');
+  await selectMode('Establecer fecha de vencimiento');
+  await page.locator('#expiration').fill('2031-02-28');
+  await save();
+  if (writes[5].input.expiresAt !== '2031-02-28T23:59:59.999Z') throw new Error('Manual date payload');
+
+  await page.evaluate(() => window.__subscription.router.navigate('/account'));
+  await page.getByText('Te quedan 5 días', { exact: true }).waitFor();
+  await page.getByText('Tu suscripción vence en 5 días', { exact: true }).waitFor();
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Account overflow');
+    await page.screenshot({ path: `.playwright-cli/subscription-account-${width}.png`, fullPage: true });
+  }
+  const refresh = () => page.evaluate(() => window.__subscription.queryClient.invalidateQueries({ queryKey: ['account', 'subscription'] }));
+  subscription = { ...subscription, expiresAt: '2030-01-01T18:00:00Z', daysRemaining: 1 };
+  await refresh();
+  await page.getByText('Te queda menos de un día', { exact: true }).waitFor();
+  subscription = { ...subscription, expiresAt: null, daysRemaining: null, status: 'unlimited' };
+  await refresh();
+  await page.getByText('Sin vencimiento', { exact: true }).waitFor();
+  if (await page.getByRole('status').count()) throw new Error('Unlimited account must not show warning');
+  subscription = { ...subscription, expiresAt: '2029-12-31T12:00:00Z', daysRemaining: 0, status: 'expired' };
+  await refresh();
+  await page.getByRole('heading', { name: 'Suscripción vencida', exact: true }).waitFor();
+  if (await page.locator('#account-overview-title').count()) throw new Error('Expired account rendered protected content');
+  await page.screenshot({ path: '.playwright-cli/subscription-expired-1280.png', fullPage: true });
+  subscription = { ...subscription, expiresAt: '2030-02-01T12:00:00Z', daysRemaining: 31, status: 'active' };
+  await page.getByRole('button', { name: 'Volver a comprobar' }).click();
+  await page.getByText('Te quedan 31 días', { exact: true }).waitFor();
+  if (await page.getByRole('status').count()) throw new Error('Renewed account must not show warning');
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  return { status: 'ok', writes: writes.map(w => w.method), responsiveChecks: geometry.length + 2, states: ['active', 'sub-day', 'unlimited', 'expired', 'renewed'], runtimeErrors: errors };
+}

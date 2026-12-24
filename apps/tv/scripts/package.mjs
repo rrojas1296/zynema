@@ -13,16 +13,18 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const [platform, mode] = process.argv.slice(2);
-if (!["tizen", "tizen6", "webos"].includes(platform) || (mode && mode !== "--stage")) {
-  console.error("Uso: node scripts/package.mjs tizen|tizen6|webos [--stage]");
+if (!["tizen", "tizen6", "webos", "webos22"].includes(platform) || (mode && mode !== "--stage")) {
+  console.error("Uso: node scripts/package.mjs tizen|tizen6|webos|webos22 [--stage]");
   process.exit(1);
 }
 const legacy = platform === "tizen6";
-const samsung = platform !== "webos";
-const dist = resolve(root, legacy ? "dist-tizen6" : "dist");
+const webos22 = platform === "webos22";
+const samsung = platform === "tizen" || legacy;
+const buildCommand = legacy ? "build:tizen6" : webos22 ? "build:webos22" : "build";
+const dist = resolve(root, legacy ? "dist-tizen6" : webos22 ? "dist-webos22" : "dist");
 if (!existsSync(resolve(dist, "index.html"))) {
   console.error(
-    `Ejecuta pnpm ${legacy ? "build:tizen6" : "build"} antes de preparar el paquete TV.`,
+    `Ejecuta pnpm ${buildCommand} antes de preparar el paquete TV.`,
   );
   process.exit(1);
 }
@@ -52,7 +54,9 @@ if (mode === "--stage") {
   const executable = samsung ? "tizen" : "ares-package";
   const args = samsung
     ? ["package", "-t", "wgt", "-s", profile, "--", stage]
-    : [stage, "-o", resolve(root, "artifacts")];
+    : webos22
+      ? [stage, "--no-minify", "-o", stage]
+      : [stage, "-o", resolve(root, "artifacts")];
   const run = spawnSync(executable, args, { stdio: "inherit", cwd: stage });
   if (run.error) console.error(`No se pudo ejecutar ${executable}: ${run.error.message}`);
   console.log({ erro: run.error });
