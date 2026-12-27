@@ -17,6 +17,7 @@ import { ImportsModule } from "./modules/imports/imports.module.js";
 import { PlaybackModule } from "./modules/playback/playback.module.js";
 import { HomeModule } from "./modules/home/home.module.js";
 import { UploadsModule } from "./modules/uploads/uploads.module.js";
+import { BillingModule } from "./modules/billing/billing.module.js";
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { UploadsModule } from "./modules/uploads/uploads.module.js";
     PrismaModule,
     ServerModule,
     AuthModule,
+    BillingModule,
     SetupModule,
     StorageModule,
     ProfilesModule,

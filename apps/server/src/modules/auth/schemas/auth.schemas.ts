@@ -20,6 +20,18 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const registerSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    planId: z.string().trim().min(1).max(100).optional(),
+    email: emailSchema,
+    password: passwordSchema,
+    confirmation: passwordSchema,
+    device: deviceSchema,
+  })
+  .strict();
+export type RegisterInput = z.infer<typeof registerSchema>;
+
 export const refreshSchema = z.object({ refreshToken: z.string().max(120) });
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),

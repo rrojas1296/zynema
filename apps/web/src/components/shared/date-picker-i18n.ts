@@ -1,0 +1,36 @@
+export const datePickerEs = {
+  chooseDate: "Selecciona una fecha",
+  calendar: "Calendario",
+  today: "Hoy",
+  clear: "Quitar fecha",
+  previousMonth: "Mes anterior",
+  nextMonth: "Mes siguiente",
+  month: "Mes",
+  year: "Año",
+  hour: "Hora (24 horas)",
+  minute: "Minutos",
+};
+export const datePickerEn = {
+  chooseDate: "Choose a date",
+  calendar: "Calendar",
+  today: "Today",
+  clear: "Clear date",
+  previousMonth: "Previous month",
+  nextMonth: "Next month",
+  month: "Month",
+  year: "Year",
+  hour: "Hour (24-hour clock)",
+  minute: "Minutes",
+};
+export const datePickerPt = {
+  chooseDate: "Selecione uma data",
+  calendar: "Calendário",
+  today: "Hoje",
+  clear: "Remover data",
+  previousMonth: "Mês anterior",
+  nextMonth: "Próximo mês",
+  month: "Mês",
+  year: "Ano",
+  hour: "Hora (24 horas)",
+  minute: "Minutos",
+};

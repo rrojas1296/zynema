@@ -15,6 +15,7 @@ export const storedSessionSchema = z.object({
       email: z.email().max(254),
       role: z.enum(["ROOT", "ADMIN", "USER"]),
       mustChangePassword: z.boolean(),
+      activationPending: z.boolean().optional(),
     }),
     accessToken: z.string().min(1).max(16384),
     refreshToken: z.string().min(1).max(16384),

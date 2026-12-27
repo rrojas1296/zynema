@@ -6,7 +6,7 @@ export interface Subscription {
   expiresAt: string | null;
   serverNow: string;
   daysRemaining: number | null;
-  status: "active" | "expired" | "unlimited";
+  status: "active" | "expired" | "unlimited" | "pending";
 }
 
 export async function fetchSubscriptionService(signal?: AbortSignal) {

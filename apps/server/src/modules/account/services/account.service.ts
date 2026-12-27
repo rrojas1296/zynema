@@ -29,10 +29,10 @@ export class AccountService {
   async subscription(userId: string) {
     const user = await this.db.user.findFirst({
       where: { id: userId, deleted: false, suspended: false },
-      select: { expiresAt: true },
+      select: { expiresAt: true, activationPending: true },
     });
     if (!user) throw new NotFoundException("NOT_FOUND");
-    return subscriptionStatus(user.expiresAt);
+    return subscriptionStatus(user.expiresAt, new Date(), user.activationPending);
   }
 
   async preferences(userId: string) {

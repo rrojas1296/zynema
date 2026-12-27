@@ -51,6 +51,9 @@ export function AccountOverviewPage() {
             serverNow={subscription.data.data.serverNow}
           />
         ) : null}
+        <Button asChild variant="outline">
+          <Link to="/subscription">{t("billing.title")}</Link>
+        </Button>
         {subscription.isError ? (
           <Button variant="outline" onClick={() => void subscription.refetch()}>
             {t("common.retry")}

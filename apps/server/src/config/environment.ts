@@ -34,6 +34,7 @@ const schema = z.object({
     .default(""),
   CLOUDINARY_API_KEY: z.string().trim().max(100).regex(/^\d*$/).default(""),
   CLOUDINARY_API_SECRET: z.string().trim().max(256).default(""),
+  CLOUDINARY_FOLDER_MODE: z.enum(["dynamic", "fixed"]).default("dynamic"),
 });
 
 export function readEnvironment() {

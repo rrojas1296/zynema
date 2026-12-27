@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { LoaderCircle } from "lucide-react";
 import { AdminPageHeader } from "@/features/admin/components/admin-page-header";
 import { AdminSection } from "@/features/admin/components/admin-section";
@@ -13,6 +13,7 @@ import { Feedback } from "@/components/shared/feedback";
 import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/shared/date-picker";
 import { SelectItem } from "@/components/ui/select";
 import { ControlledSelect } from "@/components/shared/controlled-select";
 import { ControlledCheckbox } from "@/components/shared/controlled-checkbox";
@@ -26,6 +27,7 @@ import { PasswordInput } from "@/features/auth/components/password-input";
 import { useAuthStore } from "@/stores/auth-store";
 import { previewSubscription, subscriptionUpdate } from "@/features/account/utils/subscription";
 import { SubscriptionSummary } from "@/features/account/components/subscription-summary";
+import { generateUserPassword } from "@/features/admin/utils/generate-user-password";
 
 const schema = z
   .object({
@@ -35,6 +37,7 @@ const schema = z
     maxProfiles: z.number().int().min(1).max(20),
     maxDevices: z.number().int().min(1).max(50),
     suspended: z.boolean(),
+    activationPending: z.boolean(),
     mustChangePassword: z.boolean(),
     subscriptionMode: z.enum(["keep", "months", "date", "unlimited"]),
     subscriptionMonths: z.unknown(),
@@ -44,6 +47,7 @@ const schema = z
   })
   .refine(
     (value) =>
+      value.activationPending ||
       value.subscriptionMode !== "months" ||
       (typeof value.subscriptionMonths === "number" &&
         Number.isInteger(value.subscriptionMonths) &&
@@ -52,7 +56,10 @@ const schema = z
     { path: ["subscriptionMonths"], message: "VALIDATION_FAILED" },
   )
   .refine(
-    (value) => value.subscriptionMode !== "date" || /^\d{4}-\d{2}-\d{2}$/.test(value.expiration),
+    (value) =>
+      value.activationPending ||
+      value.subscriptionMode !== "date" ||
+      /^\d{4}-\d{2}-\d{2}$/.test(value.expiration),
     {
       path: ["expiration"],
       message: "VALIDATION_FAILED",
@@ -66,6 +73,7 @@ const defaults: Form = {
   maxProfiles: 4,
   maxDevices: 5,
   suspended: false,
+  activationPending: false,
   mustChangePassword: true,
   subscriptionMode: "months",
   subscriptionMonths: 1,
@@ -94,13 +102,18 @@ export function AdminUserFormPage() {
       ? {
           ...defaults,
           ...user,
-          subscriptionMode: "keep",
+          activationPending: user.activationPending ?? false,
+          subscriptionMode: user.activationPending ? "months" : "keep",
+          subscriptionMonths: user.activationPending
+            ? (user.requestedSubscriptionMonths ?? defaults.subscriptionMonths)
+            : defaults.subscriptionMonths,
           expiration: user.expiresAt?.slice(0, 10) ?? "",
         }
       : defaults,
     resetOptions: { keepDirtyValues: true },
   });
   const mode = useWatch({ control: form.control, name: "subscriptionMode" });
+  const activationPending = useWatch({ control: form.control, name: "activationPending" });
   const months = Number(useWatch({ control: form.control, name: "subscriptionMonths" }));
   const preview = mode === "months" ? previewSubscription(user?.expiresAt, months) : null;
   return (
@@ -153,7 +166,9 @@ export function AdminUserFormPage() {
               }
               const input = {
                 ...fields,
-                ...subscriptionUpdate(subscriptionMode, Number(subscriptionMonths), expiration),
+                ...(!fields.activationPending
+                  ? subscriptionUpdate(subscriptionMode, Number(subscriptionMonths), expiration)
+                  : {}),
               };
               // Reuse the operation ID after a timeout/lost response, but not for changed input.
               const signature = JSON.stringify({ id, input });
@@ -164,7 +179,7 @@ export function AdminUserFormPage() {
               setRenewalOperation(operation);
               const writeInput = {
                 ...input,
-                ...(id && subscriptionMode === "months"
+                ...(id && !fields.activationPending && subscriptionMode === "months"
                   ? { subscriptionOperationId: operation.id }
                   : {}),
               };
@@ -215,6 +230,34 @@ export function AdminUserFormPage() {
           >
             {!id ? (
               <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={create.isPending}
+                    aria-describedby="generate-password-help"
+                    onClick={() => {
+                      const password = generateUserPassword();
+                      form.setValue("password", password, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                      form.setValue("confirmation", password, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                      form.clearErrors("root");
+                    }}
+                  >
+                    {t("users.generatePassword")}
+                  </Button>
+                  <p
+                    id="generate-password-help"
+                    className="text-sm leading-6 text-muted-foreground"
+                  >
+                    {t("users.generatePasswordHelp")}
+                  </p>
+                </div>
                 <FormField id="new-password" label={t("auth.password")}>
                   <PasswordInput
                     id="new-password"
@@ -268,8 +311,29 @@ export function AdminUserFormPage() {
             title={t("subscription.title")}
             description={t(id ? "subscription.editHint" : "subscription.createHint")}
           >
-            {user ? <SubscriptionSummary expiresAt={user.expiresAt ?? null} /> : null}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {user?.requestedSubscriptionMonths ? (
+              <p className="text-sm leading-6 text-muted-foreground">
+                {t("billing.requestedMonths", { count: user.requestedSubscriptionMonths })}
+              </p>
+            ) : null}
+            {user ? (
+              user.activationPending ? (
+                <p className="text-sm text-warning">{t("billing.pendingActivation")}</p>
+              ) : (
+                <SubscriptionSummary expiresAt={user.expiresAt ?? null} />
+              )
+            ) : null}
+            <label className="flex min-h-10 items-center gap-3 text-sm">
+              <ControlledCheckbox control={form.control} name="activationPending" />
+              {t("billing.pendingAccount")}
+            </label>
+            <p className="text-sm leading-6 text-muted-foreground">
+              {t("billing.pendingAccountHelp")}
+            </p>
+            <fieldset
+              disabled={activationPending}
+              className="grid gap-4 disabled:opacity-50 sm:grid-cols-2"
+            >
               <FormField id="subscription-mode" label={t("subscription.action")}>
                 <ControlledSelect
                   id="subscription-mode"
@@ -315,20 +379,32 @@ export function AdminUserFormPage() {
                     form.formState.errors.expiration ? t("errors.VALIDATION_FAILED") : undefined
                   }
                 >
-                  <Input
-                    id="expiration"
-                    type="date"
-                    required
-                    aria-describedby="subscription-date-hint"
-                    {...form.register("expiration")}
+                  <Controller
+                    control={form.control}
+                    name="expiration"
+                    render={({ field, fieldState }) => (
+                      <DatePicker
+                        id="expiration"
+                        required
+                        name={field.name}
+                        ref={field.ref}
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        onBlur={field.onBlur}
+                        disabled={form.formState.isSubmitting || activationPending}
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby="subscription-date-hint"
+                      />
+                    )}
                   />
                   <p id="subscription-date-hint" className="text-sm text-muted-foreground">
                     {t("subscription.dateHint")}
                   </p>
                 </FormField>
               ) : null}
-            </div>
-            {mode === "months" ? (
+            </fieldset>
+            <p className="text-sm leading-6 text-muted-foreground">{t("billing.courtesyHelp")}</p>
+            {mode === "months" && !activationPending ? (
               <div className="space-y-2 text-sm">
                 <p id="subscription-months-hint" className="text-muted-foreground">
                   {t("subscription.renewalHint")}

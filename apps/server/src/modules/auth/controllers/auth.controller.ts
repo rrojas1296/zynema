@@ -15,7 +15,12 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { parse } from "../../../common/utils/validation.js";
 import { AllowExpiredSubscription, AllowPendingPassword, AuthGuard } from "../guards/auth.guard.js";
-import { changePasswordSchema, loginSchema, refreshSchema } from "../schemas/auth.schemas.js";
+import {
+  changePasswordSchema,
+  loginSchema,
+  refreshSchema,
+  registerSchema,
+} from "../schemas/auth.schemas.js";
 import { AuthService } from "../services/auth.service.js";
 import type { AuthenticatedRequest } from "../utils/session-account.js";
 import { SessionService } from "../services/session.service.js";
@@ -41,6 +46,26 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 8 } })
   login(@Body() body: unknown) {
     return this.auth.login(parse(loginSchema, body));
+  }
+
+  @Post("register")
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  register(@Body() body: unknown) {
+    return this.auth.register(parse(registerSchema, body));
+  }
+
+  @Post("web/register")
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  async webRegister(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    requireSameOrigin(req, res);
+    const session = await this.auth.register(parse(registerSchema, body));
+    return setWebSession(res, session, new Date(Date.now() + sessionExpiryMs));
   }
 
   @DocumentedBody(refreshSchema)
@@ -91,6 +116,7 @@ export class AuthController {
 
   @Get("session")
   @ApiBearerAuth()
+  @AllowExpiredSubscription()
   @AllowPendingPassword()
   @UseGuards(AuthGuard)
   session(@Req() { principal }: AuthenticatedRequest) {
@@ -107,6 +133,7 @@ export class AuthController {
     return this.sessions.revoke(principal.sessionId);
   }
 
+  @AllowExpiredSubscription()
   @DocumentedBody(changePasswordSchema)
   @Post("change-password")
   @HttpCode(200)

@@ -58,7 +58,11 @@ export function AdminUsersPage() {
                   <p className="break-all text-muted-foreground">{user.email}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <SubscriptionSummary expiresAt={user.expiresAt ?? null} compact />
+                  {user.activationPending ? (
+                    <span className="text-warning">{t("billing.pendingActivation")}</span>
+                  ) : (
+                    <SubscriptionSummary expiresAt={user.expiresAt ?? null} compact />
+                  )}
                   <span className="text-muted-foreground">{t(`users.${user.role}`)}</span>
                   {user.suspended ? (
                     <span className="text-warning">{t("users.suspended")}</span>

@@ -5,7 +5,7 @@ async page => {
   const errors = [];
   let failNextRenewalResponse = false;
   page.on('pageerror', error => errors.push(error.message));
-  const user = { id: 'fixture', name: 'Ada', email: 'ada@example.test', role: 'USER', maxProfiles: 4, maxDevices: 5, suspended: false, mustChangePassword: false, expiresAt: '2090-01-31T12:00:00.000Z' };
+  const user = { id: 'fixture', name: 'Ada', email: 'ada@example.test', role: 'USER', requestedSubscriptionMonths: 3, maxProfiles: 4, maxDevices: 5, suspended: false, mustChangePassword: false, expiresAt: '2090-01-31T12:00:00.000Z' };
   let subscription = { expiresAt: '2030-01-06T12:00:00.000Z', serverNow: '2030-01-01T12:00:00.000Z', daysRemaining: 5, status: 'active' };
   const ok = data => ({ message: 'OK', status: 200, data });
   await page.route('**/api/**', async route => {
@@ -19,6 +19,8 @@ async page => {
       }
       return route.fulfill({ json: ok(user) });
     }
+    if (path === '/api/billing/settings') return route.fulfill({ json: ok({ enabled: false, registrationEnabled: false, androidEnabled: false, instructions: '', methods: [], plans: [] }) });
+    if (path === '/api/billing/requests') return route.fulfill({ json: ok([]) });
     if (path === '/api/account/subscription') return route.fulfill({ json: ok(subscription) });
     if (path === '/api/account/preferences') return route.fulfill({ json: ok({ locale: 'es' }) });
     if (path === '/api/health') return route.fulfill({ json: ok({ healthy: true }) });
@@ -38,7 +40,7 @@ async page => {
     await import('/src/lib/i18n.ts');
     queryClient.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
     queryClient.setQueryData(['admin', 'users', user.id], { message: 'OK', status: 200, data: user });
-    useConnectionStore.setState({ url: location.origin });
+    useConnectionStore.setState({ url: location.origin, selectedUrl: location.origin });
     useAuthStore.setState({ checked: true, session: { accessToken: 'fixture', account: { id: 'fixture-root', name: 'Root', email: 'root@example.test', role: 'ROOT', mustChangePassword: false } } });
     document.getElementById('root').style.display = 'none';
     const host = document.createElement('div');
@@ -69,12 +71,20 @@ async page => {
   await page.evaluate(() => window.__subscription.i18n.changeLanguage('es'));
   await page.locator('#user-name').fill('New user');
   await page.locator('#user-email').fill('new@example.test');
-  await page.locator('#new-password').fill('A-long-test-password-123!');
-  await page.locator('#confirm-password').fill('A-long-test-password-123!');
+  const generate = page.getByRole('button', { name: 'Generar contraseña', exact: true });
+  await generate.click();
+  const initialPassword = await page.locator('#new-password').inputValue();
+  if (!/^[A-Za-z0-9]{16}$/.test(initialPassword) || !/[A-Z]/.test(initialPassword) || !/[a-z]/.test(initialPassword) || !/[0-9]/.test(initialPassword)) throw new Error('Generated password does not match requested character groups');
+  if (await page.locator('#confirm-password').inputValue() !== initialPassword) throw new Error('Generated password confirmation differs');
+  await generate.click();
+  const generatedPassword = await page.locator('#new-password').inputValue();
+  if (generatedPassword === initialPassword || await page.locator('#confirm-password').inputValue() !== generatedPassword) throw new Error('Regeneration did not replace both fields');
+  if (writes.length) throw new Error('Generate button submitted the form');
   await page.locator('#subscriptionMonths').fill('3');
   await page.locator('button[type="submit"]').last().click();
   await page.locator('#saved-fixture').waitFor();
-  if (writes[0]?.input.subscriptionMonths !== 3 || 'expiresAt' in writes[0].input) throw new Error(`Wrong create ${JSON.stringify(writes)}`);
+  if (writes[0]?.input.subscriptionMonths !== 3 || 'expiresAt' in writes[0].input) throw new Error('Wrong create subscription fields');
+  if (writes[0].input.password !== generatedPassword || writes[0].input.confirmation !== generatedPassword) throw new Error('Generated password did not reach the create request');
 
   const edit = async () => {
     await page.evaluate(() => window.__subscription.router.navigate('/admin/users/fixture/edit'));
@@ -89,7 +99,9 @@ async page => {
     await page.locator('#saved-fixture').waitFor();
   };
   await edit();
+  if (await page.getByRole('button', { name: 'Generar contraseña', exact: true }).count()) throw new Error('Create-only generator appeared during user editing');
   if (await page.locator('#subscriptionMonths').count()) throw new Error('Edit must default to keep');
+  await page.getByText('Al registrarse solicitó 3 meses. Esta elección no acredita un pago ni activa la suscripción.', { exact: true }).waitFor();
   await page.locator('#user-name').fill('Renamed');
   await selectMode('Añadir meses');
   await page.locator('#subscriptionMonths').fill('0');
@@ -117,7 +129,20 @@ async page => {
   await selectMode('Añadir meses');
   await page.locator('#subscriptionMonths').fill('0');
   await selectMode('Establecer fecha de vencimiento');
-  await page.locator('#expiration').fill('2031-02-28');
+  await page.locator('#expiration').click();
+  const calendar = page.getByRole('dialog', { name: 'Calendario', exact: true });
+  await calendar.getByRole('button', { name: 'Quitar fecha', exact: true }).click();
+  const writesBeforeEmptyDate = writes.length;
+  await page.locator('#subscription-fixture button[type="submit"]').click();
+  await page.waitForFunction(() => document.getElementById('expiration')?.getAttribute('aria-invalid') === 'true');
+  if (writes.length !== writesBeforeEmptyDate) throw new Error('Empty required expiration was submitted');
+  await page.locator('#expiration').click();
+  await calendar.getByRole('combobox', { name: 'Año', exact: true }).click();
+  await page.getByRole('option', { name: '2031', exact: true }).click();
+  await calendar.getByRole('combobox', { name: 'Mes', exact: true }).click();
+  await page.getByRole('option', { name: 'febrero', exact: true }).click();
+  await calendar.locator('button[data-day="2031-02-28"]').click();
+  await calendar.waitFor({ state: 'hidden' });
   await save();
   if (writes[5].input.expiresAt !== '2031-02-28T23:59:59.999Z') throw new Error('Manual date payload');
 
@@ -139,13 +164,31 @@ async page => {
   if (await page.getByRole('status').count()) throw new Error('Unlimited account must not show warning');
   subscription = { ...subscription, expiresAt: '2029-12-31T12:00:00Z', daysRemaining: 0, status: 'expired' };
   await refresh();
-  await page.getByRole('heading', { name: 'Suscripción vencida', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Suscripción y pagos', exact: true }).waitFor();
   if (await page.locator('#account-overview-title').count()) throw new Error('Expired account rendered protected content');
   await page.screenshot({ path: '.playwright-cli/subscription-expired-1280.png', fullPage: true });
   subscription = { ...subscription, expiresAt: '2030-02-01T12:00:00Z', daysRemaining: 31, status: 'active' };
   await page.getByRole('button', { name: 'Volver a comprobar' }).click();
   await page.getByText('Te quedan 31 días', { exact: true }).waitFor();
   if (await page.getByRole('status').count()) throw new Error('Renewed account must not show warning');
+  await page.evaluate(() => window.__subscription.router.navigate('/admin/users/new'));
+  await page.locator('#user-name').fill('Pending user');
+  await page.locator('#user-email').fill('pending@example.test');
+  await page.locator('#new-password').fill('A-long-test-password-123!');
+  await page.locator('#confirm-password').fill('A-long-test-password-123!');
+  await page.getByRole('checkbox', { name: 'Pendiente de activación (sin acceso al contenido)', exact: true }).check();
+  await save();
+  const pendingInput = writes.at(-1).input;
+  if (!pendingInput.activationPending || 'subscriptionMonths' in pendingInput || 'expiresAt' in pendingInput) throw new Error('Pending account received accidental subscription credit');
+  user.activationPending = true;
+  await page.evaluate(() => window.__subscription.queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }));
+  await edit();
+  await page.waitForFunction(() => document.getElementById('subscriptionMonths')?.value === '3');
+  if (!(await page.locator('#subscriptionMonths').isDisabled())) throw new Error('Pending user subscription inputs must stay disabled');
+  await page.getByRole('checkbox', { name: 'Pendiente de activación (sin acceso al contenido)', exact: true }).uncheck();
+  await save();
+  const activation = writes.at(-1).input;
+  if (activation.activationPending || activation.subscriptionMonths !== 3 || 'requestedSubscriptionMonths' in activation) throw new Error('Manual activation did not use the requested months or modified historical intent');
   if (errors.length) throw new Error(JSON.stringify(errors));
   return { status: 'ok', writes: writes.map(w => w.method), responsiveChecks: geometry.length + 2, states: ['active', 'sub-day', 'unlimited', 'expired', 'renewed'], runtimeErrors: errors };
 }

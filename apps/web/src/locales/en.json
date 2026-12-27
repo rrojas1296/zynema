@@ -277,6 +277,8 @@
     "suspended": "Suspended",
     "expiration": "Expiry (optional)",
     "mustChange": "Require password change",
+    "generatePassword": "Generate password",
+    "generatePasswordHelp": "16 characters with numbers, uppercase and lowercase letters, without symbols. Confirmation is filled too. You can reveal or edit it before saving.",
     "confirmDelete": "Move this account to the trash and revoke its sessions?",
     "reset": "Reset password"
   },

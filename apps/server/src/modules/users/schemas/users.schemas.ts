@@ -6,6 +6,7 @@ const settings = z.object({
   email: emailSchema,
   role: z.enum(["USER", "ADMIN"]),
   suspended: z.boolean(),
+  activationPending: z.boolean(),
   mustChangePassword: z.boolean(),
   expiresAt: z.iso
     .datetime()
@@ -26,6 +27,7 @@ const subscriptionError = {
 
 export const newUserSchema = settings
   .extend({
+    activationPending: z.boolean().default(false),
     password: passwordSchema,
     confirmation: passwordSchema,
   })

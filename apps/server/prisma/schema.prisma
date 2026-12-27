@@ -9,6 +9,57 @@ datasource db {
   provider = "postgresql"
 }
 
+enum BillingRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model BillingSettings {
+  id                  String   @id @default("manual")
+  enabled             Boolean  @default(false)
+  registrationEnabled Boolean  @default(false)
+  androidEnabled      Boolean  @default(false)
+  instructions        String   @default("")
+  destinations        Json     @default("[]")
+  methods             String[] @default([])
+  plans               Json     @default("[]")
+  updatedAt           DateTime @updatedAt
+}
+
+model BillingRequest {
+  id                String               @id @default(uuid()) @db.Uuid
+  userId            String               @db.Uuid
+  user              User                 @relation(fields: [userId], references: [id])
+  operationId       String               @db.Uuid
+  fingerprint       String
+  status            BillingRequestStatus @default(PENDING)
+  planName          String
+  months            Int
+  amountCents       Int
+  currency          String               @default("PEN")
+  method            String
+  reference         String
+  paidAt            DateTime
+  notes             String?
+  channel           String
+  hasEvidence       Boolean              @default(false)
+  evidence          Bytes?
+  evidencePublicId  String?              @unique
+  evidenceMime      String?
+  createdAt         DateTime             @default(now())
+  reviewedAt        DateTime?
+  reviewedById      String?              @db.Uuid
+  reviewReason      String?
+  previousExpiresAt DateTime?
+  newExpiresAt      DateTime?
+
+  @@unique([userId, operationId])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
 enum UserRole {
   ROOT
   ADMIN
@@ -54,25 +105,28 @@ model ServerSettings {
 }
 
 model User {
-  id                 String          @id @default(uuid()) @db.Uuid
-  name               String
-  email              String          @unique
-  passwordHash       String
-  role               UserRole        @default(USER)
-  suspended          Boolean         @default(false)
-  expiresAt          DateTime?
-  mustChangePassword Boolean         @default(false)
-  passwordChangedAt  DateTime?
-  maxProfiles        Int             @default(4)
-  maxDevices         Int             @default(5)
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
-  deleted            Boolean         @default(false)
-  deletedAt          DateTime?
-  profiles           Profile[]
-  devices            Device[]
-  sessions           Session[]
-  preferences        UserPreference?
+  id                          String           @id @default(uuid()) @db.Uuid
+  name                        String
+  email                       String           @unique
+  passwordHash                String
+  role                        UserRole         @default(USER)
+  suspended                   Boolean          @default(false)
+  activationPending           Boolean          @default(false)
+  requestedSubscriptionMonths Int?
+  expiresAt                   DateTime?
+  mustChangePassword          Boolean          @default(false)
+  passwordChangedAt           DateTime?
+  maxProfiles                 Int              @default(4)
+  maxDevices                  Int              @default(5)
+  createdAt                   DateTime         @default(now())
+  updatedAt                   DateTime         @updatedAt
+  deleted                     Boolean          @default(false)
+  deletedAt                   DateTime?
+  profiles                    Profile[]
+  devices                     Device[]
+  sessions                    Session[]
+  preferences                 UserPreference?
+  billingRequests             BillingRequest[]
 }
 
 model UserPreference {

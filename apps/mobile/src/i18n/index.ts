@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { authResources } from "./auth-resources";
+import { billingErrors } from "@/features/billing/errors";
 
 const es = {
   common: {
@@ -182,9 +183,15 @@ const pt = {
 
 void i18n.use(initReactI18next).init({
   resources: {
-    es: { translation: { ...es, ...authResources.es } },
-    en: { translation: { ...en, ...authResources.en } },
-    pt: { translation: { ...pt, ...authResources.pt } },
+    es: {
+      translation: { ...es, ...authResources.es, errors: { ...es.errors, ...billingErrors.es } },
+    },
+    en: {
+      translation: { ...en, ...authResources.en, errors: { ...en.errors, ...billingErrors.en } },
+    },
+    pt: {
+      translation: { ...pt, ...authResources.pt, errors: { ...pt.errors, ...billingErrors.pt } },
+    },
   },
   lng: "es",
   fallbackLng: "en",

@@ -14,6 +14,7 @@ import {
   type SessionContext,
 } from "@/stores/auth-store";
 import { useServerStore } from "@/stores/server-store";
+import { hasSubscriptionAccess, isContentPath } from "@/features/billing/access";
 
 type ScopedConfig = InternalAxiosRequestConfig & {
   _zynemaOwner?: SessionContext;
@@ -43,6 +44,8 @@ api.interceptors.request.use(
       /[\\#]/.test(config.url)
     )
       throw new Error("RELATIVE_API_PATH_REQUIRED");
+    if (isContentPath(config.url) && !hasSubscriptionAccess())
+      throw new Error("SUBSCRIPTION_REQUIRED");
     config._zynemaOwner = owner;
     config._zynemaDataSignal ??= requestSignal();
     if (config._zynemaDataSignal.aborted) throw new axios.CanceledError("PROFILE_CHANGED");
@@ -85,6 +88,8 @@ api.interceptors.response.use(
       config._zynemaDataSignal?.aborted
     )
       throw new axios.CanceledError("SESSION_CHANGED");
+    if (isContentPath(config.url ?? "") && !hasSubscriptionAccess())
+      throw new axios.CanceledError("SUBSCRIPTION_REQUIRED");
     return response;
   },
   async (error: unknown) => {

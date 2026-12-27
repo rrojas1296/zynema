@@ -1,0 +1,256 @@
+async page => {
+  const origin = new URL(page.url()).origin;
+  const errors = [], uploads = [], checks = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const ok = data => ({ message: 'OK', status: 200, data });
+  const account = { id: 'fixture', name: 'Ada', email: 'ada@example.test', role: 'USER', mustChangePassword: false, activationPending: true };
+  let subscription = { expiresAt: null, serverNow: '2030-01-01T12:00:00Z', daysRemaining: 0, status: 'pending' };
+  let settings = { enabled: false, registrationEnabled: false, androidEnabled: false, instructions: '', destinations: [], plans: [], methods: [] };
+  let requests = [], failUpload = false, failSubscription = false;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
+  await page.route('**/api/**', async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname;
+    if (path === '/api/health') return route.fulfill({ json: ok({ healthy: true }) });
+    if (path === '/api/server/info') return route.fulfill({ json: ok({ product: 'Zynema', apiVersion: 1, id: '00000000-0000-4000-8000-000000000001', name: 'Fixture', description: null, logo: null }) });
+    if (path === '/api/setup/status') return route.fulfill({ json: ok({ configured: true }) });
+    if (path === '/api/account/subscription') return failSubscription ? route.fulfill({ status: 503, json: { message: 'UNAVAILABLE', status: 503 } }) : route.fulfill({ json: ok(subscription) });
+    if (path === '/api/account/preferences') return route.fulfill({ json: ok({ locale: 'es' }) });
+    if (path === '/api/auth/register' || path === '/api/auth/web/register') {
+      const input = req.postDataJSON();
+      subscription = { ...subscription, status: 'pending', expiresAt: null, daysRemaining: 0 };
+      if (input.password !== input.confirmation || !input.device || input.planId !== 'three') throw new Error('Wrong registration contract or missing selected period');
+      return route.fulfill({ json: ok({ account, accessToken: 'fixture', refreshToken: 'fixture-refresh' }) });
+    }
+    if (path === '/api/billing/settings' || path === '/api/billing/admin/settings') {
+      if (req.method() === 'PUT') settings = req.postDataJSON();
+      return route.fulfill({ json: ok(settings) });
+    }
+    if (/\/evidence$/.test(path)) return route.fulfill({ contentType: 'image/png', body: png, headers: { 'Cache-Control': 'private, no-store' } });
+    if (path === '/api/billing/requests' && req.method() === 'POST') {
+      const raw = req.postDataBuffer().toString();
+      const part = raw.match(/name="payload"\r\n\r\n([^]*?)\r\n--/);
+      if (!part || !req.headers()['content-type'].includes('boundary=')) throw new Error('Invalid multipart boundary');
+      const input = JSON.parse(part[1]); const evidence = raw.includes('name="evidence"'); uploads.push({ input, evidence });
+      if ('paidAt' in input) throw new Error('Client must not choose the submission timestamp');
+      if (!evidence) return route.fulfill({ status: 400, json: { message: 'BILLING_EVIDENCE_REQUIRED', status: 400 } });
+      if (failUpload) { failUpload = false; return route.abort('failed'); }
+      const plan = settings.plans.find(p => p.id === input.planId);
+      const request = { id: `request-${uploads.length}`, userId: account.id, ...input, planName: plan.name, months: plan.months, amountCents: plan.amountCents, currency: 'PEN', status: 'PENDING', hasEvidence: evidence, paidAt: '2030-01-01T12:00:00Z', createdAt: '2030-01-01T12:00:00Z', reviewedAt: null, reviewReason: null, previousExpiresAt: null, newExpiresAt: null };
+      requests.unshift(request); return route.fulfill({ status: 201, json: ok(request) });
+    }
+    if (path === '/api/billing/requests' || path === '/api/billing/admin/requests') {
+      const filter = url.searchParams.get('status');
+      return route.fulfill({ json: ok(requests.filter(r => !filter || r.status === filter).map(r => path.includes('/admin/') ? { ...r, user: account } : r)) });
+    }
+    const action = path.match(/\/billing\/(?:admin\/)?requests\/(request-\d+)\/(cancel|approve|reject)$/);
+    if (action) {
+      const request = requests.find(r => r.id === action[1]); request.status = { cancel: 'CANCELLED', approve: 'APPROVED', reject: 'REJECTED' }[action[2]];
+      request.reviewedAt = '2030-01-01T12:01:00Z';
+      if (action[2] === 'reject') request.reviewReason = req.postDataJSON().reason;
+      if (action[2] === 'approve') {
+        request.newExpiresAt = '2030-02-01T12:00:00Z'; subscription = { ...subscription, status: 'active', expiresAt: request.newExpiresAt, daysRemaining: 31 };
+      }
+      return route.fulfill({ json: ok(request) });
+    }
+    return route.fulfill({ status: 404, json: { message: 'NOT_FOUND', status: 404 } });
+  });
+  await page.goto(`${origin}/connect`); await page.locator('main').waitFor();
+  await page.evaluate(async account => {
+    const dep = name => performance.getEntriesByType('resource').find(e => e.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, router, { QueryClientProvider }, { queryClient }, { useAuthStore }, { useConnectionStore }, { AdminPaymentSettingsPage }, { AdminPaymentsPage }, { SubscriptionPage }, { RegisterPage }, { SessionGate }, { default: i18n }] = await Promise.all([
+      import(dep('react.js')), import(dep('react-dom_client.js')), import(dep('react-router.js')), import(dep('@tanstack_react-query.js')),
+      import('/src/lib/query-client.ts'), import('/src/stores/auth-store.ts'), import('/src/stores/connection-store.ts'),
+      import('/src/features/billing/pages/admin-payment-settings-page.tsx'), import('/src/features/billing/pages/admin-payments-page.tsx'), import('/src/features/billing/pages/subscription-page.tsx'), import('/src/features/billing/pages/register-page.tsx'), import('/src/features/auth/layouts/session-gate.tsx'), import(dep('i18next.js')),
+    ]);
+    await import('/src/lib/i18n.ts');
+    queryClient.clear(); queryClient.setDefaultOptions({ queries: { retry: false } });
+    useConnectionStore.setState({ url: location.origin, selectedUrl: location.origin }); useAuthStore.setState({ checked: true, session: { account, accessToken: 'fixture' } });
+    document.getElementById('root').style.display = 'none';
+    const host = document.createElement('div'); host.id = 'billing-fixture'; host.className = 'mx-auto max-w-5xl p-4 sm:p-8'; document.body.append(host);
+    const h = React.createElement;
+    const memory = router.createMemoryRouter([
+      { path: '/admin/payments/settings', element: h(AdminPaymentSettingsPage) }, { path: '/admin/payments', element: h(AdminPaymentsPage) },
+      { path: '/register', element: h(RegisterPage) }, { path: '/login', element: h('div', {}, 'Login fixture') },
+      { element: h(SessionGate), children: [{ path: '/subscription', element: h(SubscriptionPage) }, { path: '/catalog', element: h('div', { id: 'protected-content' }, 'Protected catalog') }, { path: '/profiles', element: h('div', { id: 'protected-content' }, 'Protected profiles') }] },
+    ], { initialEntries: ['/admin/payments/settings'] });
+    window.__billing = { memory, queryClient, i18n, useAuthStore, account };
+    ReactDOM.createRoot(host).render(h(QueryClientProvider, { client: queryClient }, h(router.RouterProvider, { router: memory })));
+  }, account);
+  const navigate = path => page.evaluate(path => window.__billing.memory.navigate(path), path);
+  await page.locator('#add-payment-method').waitFor();
+  if (await page.locator('#billing-fixture textarea').count()) throw new Error('General instructions textarea must be removed');
+  const select = async (id, label) => {
+    await page.locator(id).click();
+    await page.getByRole('option', { name: label, exact: true }).click();
+  };
+  if (!(await page.getByLabel('Habilitar pagos externos en Android').isDisabled())) throw new Error('Android should start unavailable');
+  await page.getByLabel('Habilitar pagos manuales', { exact: true }).check();
+  await page.getByLabel('Permitir registro público de cuentas pendientes').check();
+  if (await page.getByLabel('Habilitar pagos externos en Android').isChecked()) throw new Error('Android must remain opt-in');
+  await select('#add-payment-method', 'Yape');
+  await page.locator('#destination-YAPE-holder').fill('Fixture Yape');
+  await page.locator('#destination-YAPE-phone').fill('900000001');
+  await select('#add-payment-method', 'Plin');
+  await page.locator('#destination-PLIN-holder').fill('Fixture Plin');
+  await page.locator('#destination-PLIN-phone').fill('900000002');
+  await select('#add-payment-method', 'Transferencia bancaria');
+  await page.locator('#destination-TRANSFER-holder').fill('Fixture Bank');
+  await page.locator('#destination-TRANSFER-bank').fill('Banco de prueba');
+  await page.locator('#destination-TRANSFER-account').fill('00000000000000000001');
+  if (!(await page.locator('#add-payment-method').isDisabled())) throw new Error('Duplicate method can be added');
+  await page.getByRole('group', { name: 'Plin', exact: true }).getByRole('button', { name: 'Quitar método' }).click();
+  await select('#add-payment-method', 'Plin');
+  await page.locator('#destination-PLIN-holder').fill('Fixture Plin');
+  await page.locator('#destination-PLIN-phone').fill('900000002');
+  await page.getByRole('button', { name: 'Añadir período' }).click();
+  await page.locator('[id^="plan-name-"]').fill('Un mes'); await page.locator('[id^="plan-months-"]').fill('1'); await page.locator('[id^="plan-price-"]').fill('25.50');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.getByText('Configuración guardada.', { exact: true }).waitFor();
+  if (settings.plans[0].amountCents !== 2550 || settings.androidEnabled || settings.destinations.length !== 3 || settings.instructions !== '') throw new Error('Wrong settings payload');
+  for (const locale of ['es', 'en', 'pt']) {
+    await page.evaluate(locale => window.__billing.i18n.changeLanguage(locale), locale);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Settings overflow ${locale}/${width}`);
+      checks.push(`${locale}/${width}`);
+      if (locale === 'es') await page.screenshot({ path: `.playwright-cli/manual-settings-${width}.png`, fullPage: true, scale: 'css' });
+    }
+  }
+  await page.evaluate(() => window.__billing.i18n.changeLanguage('es'));
+  await navigate('/catalog'); await page.getByRole('heading', { name: 'Activa tu cuenta' }).waitFor();
+  if (await page.locator('#protected-content').count()) throw new Error('Pending account reached catalog');
+  if (await page.locator('#payment-method').evaluate(el => el.tagName) !== 'BUTTON' || await page.locator('#payment-plan').evaluate(el => el.tagName) !== 'BUTTON') throw new Error('Payment selectors must use shadcn');
+  const choosePaymentPlan = async () => {
+    await page.locator('#payment-plan').click();
+    await page.getByRole('option', { name: /Un mes/ }).click();
+  };
+  const submit = page.getByRole('button', { name: 'Enviar para revisión' });
+  if (!(await submit.isDisabled())) throw new Error('Empty form allows submission');
+  await page.locator('#payment-evidence').setInputFiles({ name: 'only-photo.png', mimeType: 'image/png', buffer: png });
+  if (!(await submit.isDisabled())) throw new Error('Photo alone enables submission');
+  await page.locator('#payment-reference').fill('123');
+  if (!(await submit.isDisabled())) throw new Error('Missing plan and method enables submission');
+  await select('#payment-method', 'Yape');
+  if (!(await submit.isDisabled())) throw new Error('Missing plan enables submission');
+  await choosePaymentPlan();
+  if (await submit.isDisabled()) throw new Error('Complete form remains disabled');
+  await page.locator('#payment-reference').fill(' \t ');
+  if (!(await submit.isDisabled())) throw new Error('Blank operation number enables submission');
+  await page.locator('#payment-reference').evaluate(el => { el.form.noValidate = true; el.form.requestSubmit(); el.form.noValidate = false; });
+  if (uploads.length) throw new Error('Programmatic submission bypassed required fields');
+  await page.locator('#payment-reference').fill('');
+  await page.getByRole('button', { name: 'Quitar imagen', exact: true }).click();
+  await page.getByText('900000001', { exact: true }).waitFor();
+  await select('#payment-method', 'Plin');
+  await page.getByText('900000002', { exact: true }).waitFor();
+  if (await page.getByText('900000001', { exact: true }).count()) throw new Error('Details from another payment method remained visible');
+  await select('#payment-method', 'Transferencia bancaria');
+  await page.getByText('Banco de prueba', { exact: true }).waitFor();
+  await page.getByText('00000000000000000001', { exact: true }).waitFor();
+  await select('#payment-method', 'Yape');
+  for (const locale of ['es', 'en', 'pt']) {
+    await page.evaluate(locale => window.__billing.i18n.changeLanguage(locale), locale);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Payment form overflow ${locale}/${width}`);
+      checks.push(`payment-${locale}/${width}`);
+      if (locale === 'es') await page.screenshot({ path: `.playwright-cli/manual-form-${width}.png`, fullPage: true, scale: 'css' });
+    }
+  }
+  await page.evaluate(() => window.__billing.i18n.changeLanguage('es'));
+  await page.getByLabel('Número de operación', { exact: true }).fill('first-with-evidence');
+  if (await page.locator('#payment-date').count()) throw new Error('Editable payment date must not exist');
+  if (!(await page.getByRole('button', { name: 'Enviar para revisión' }).isDisabled())) throw new Error('Missing required image did not block submission');
+  if (await page.locator('#payment-evidence').getAttribute('aria-required') !== 'true') throw new Error('Required image is not exposed to assistive technology');
+  const lastField = await page.locator('#payment-reference').evaluate(el => [...el.form.querySelectorAll('input, textarea')].at(-1)?.id);
+  if (lastField !== 'payment-notes') throw new Error('Optional observations must be the last field');
+  await page.locator('#payment-reference').evaluate(el => el.form.requestSubmit());
+  if (uploads.length) throw new Error('Programmatic submission bypassed required image');
+  await page.locator('#payment-evidence').setInputFiles({ name: 'first.png', mimeType: 'image/png', buffer: png });
+  await page.locator('#payment-notes').fill('Observaciones al final');
+  await page.getByRole('button', { name: 'Enviar para revisión' }).click(); await page.getByRole('button', { name: 'Cancelar solicitud' }).waitFor();
+  if (!uploads[0].evidence || 'paidAt' in uploads[0].input || uploads[0].input.notes !== 'Observaciones al final') throw new Error('Wrong receipt/time/notes contract');
+  await page.getByRole('button', { name: 'Cancelar solicitud' }).click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar solicitud' }).click();
+  await page.locator('#payment-reference').waitFor();
+  await choosePaymentPlan();
+  await select('#payment-method', 'Yape');
+  const dropzone = page.getByTestId('payment-evidence-dropzone');
+  await dropzone.drop({ files: { name: 'invalid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not an image') } });
+  if (!(await page.getByRole('button', { name: 'Enviar para revisión' }).isDisabled())) throw new Error('Unsupported drop accepted');
+  await page.getByRole('button', { name: 'Descartar archivo', exact: true }).click();
+  if (!(await page.getByRole('button', { name: 'Enviar para revisión' }).isDisabled())) throw new Error('Discarding invalid evidence must still require a valid image');
+  await dropzone.drop({ files: [{ name: 'one.png', mimeType: 'image/png', buffer: png }, { name: 'two.png', mimeType: 'image/png', buffer: png }] });
+  if (!(await page.getByRole('button', { name: 'Enviar para revisión' }).isDisabled())) throw new Error('Multiple evidence images accepted');
+  await dropzone.drop({ files: { name: 'dropped.png', mimeType: 'image/png', buffer: png } });
+  await page.getByAltText('Evidencia de pago adjunta').waitFor();
+  await page.getByRole('status').filter({ hasText: 'dropped.png' }).waitFor();
+  await page.getByRole('button', { name: 'Quitar imagen', exact: true }).click();
+  if (await page.getByAltText('Evidencia de pago adjunta').count()) throw new Error('Preview was not removed');
+  if (!(await page.getByRole('button', { name: 'Enviar para revisión' }).isDisabled())) throw new Error('Removing the image allowed submission');
+  await page.locator('#payment-evidence').setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+  if (!(await page.getByRole('button', { name: 'Enviar para revisión' }).isDisabled())) throw new Error('Oversize evidence accepted');
+  // The CLI handles native chooser dialogs separately; keep this fixture uninterrupted.
+  await page.locator('#payment-evidence').setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: png });
+  await page.getByAltText('Evidencia de pago adjunta').waitFor();
+  await page.locator('#payment-reference').fill('second-with-evidence');
+  failUpload = true;
+  await page.getByRole('button', { name: 'Enviar para revisión' }).click(); await page.getByRole('alert').last().waitFor();
+  await page.getByRole('button', { name: 'Enviar para revisión' }).click();
+  const secondRequest = page.getByRole('listitem').filter({ hasText: 'second-with-evidence' });
+  await secondRequest.getByRole('button', { name: 'Ver evidencia', exact: true }).waitFor();
+  if (uploads[1].input.operationId !== uploads[2].input.operationId) throw new Error('Ambiguous retry changed operation ID');
+  if (!uploads[2].evidence) throw new Error('Multipart lost selected image');
+  await secondRequest.getByRole('button', { name: 'Ver evidencia', exact: true }).click();
+  await page.getByAltText('Evidencia de pago adjunta').waitFor();
+  await page.screenshot({ path: '.playwright-cli/manual-pending-1280.png', fullPage: true, scale: 'css' });
+  await navigate('/admin/payments'); await page.getByRole('button', { name: 'Confirmar ingreso y activar' }).waitFor();
+  await page.getByRole('button', { name: 'Rechazar', exact: true }).click();
+  await page.locator('textarea').fill('No se encontró el ingreso. Contacta al administrador.');
+  await page.getByRole('button', { name: 'Rechazar con motivo' }).click();
+  await page.getByRole('button', { name: 'Rechazar con motivo' }).waitFor({ state: 'detached' });
+  await navigate('/subscription'); await page.locator('#payment-reference').waitFor();
+  await page.getByText('Motivo: No se encontró el ingreso. Contacta al administrador.').waitFor();
+  await choosePaymentPlan();
+  await select('#payment-method', 'Yape');
+  await page.locator('#payment-reference').fill('third-approved');
+  await page.locator('#payment-evidence').setInputFiles({ name: 'third.png', mimeType: 'image/png', buffer: png });
+  await page.getByRole('button', { name: 'Enviar para revisión' }).click(); await page.getByRole('button', { name: 'Cancelar solicitud' }).waitFor();
+  await navigate('/admin/payments'); await page.getByRole('button', { name: 'Confirmar ingreso y activar' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Confirmar ingreso y activar' }).click();
+  await page.getByRole('button', { name: 'Confirmar ingreso y activar' }).waitFor({ state: 'detached' });
+  await navigate('/catalog'); await page.locator('#protected-content').waitFor();
+  subscription = { ...subscription, expiresAt: '2030-01-01T12:00:01Z', daysRemaining: 1 };
+  await page.evaluate(() => window.__billing.queryClient.invalidateQueries({ queryKey: ['account', 'subscription'] }));
+  failSubscription = true;
+  await page.getByRole('heading', { name: 'Suscripción y pagos' }).waitFor();
+  if (await page.locator('#protected-content').count()) throw new Error('Expiry left protected content mounted after status refresh failed');
+  failSubscription = false;
+  settings = { ...settings, plans: [...settings.plans, { id: 'three', name: 'Tres meses', months: 3, amountCents: 6000, currency: 'PEN', enabled: true }] };
+  await page.evaluate(() => window.__billing.useAuthStore.setState({ checked: true, session: null }));
+  await navigate('/register'); await page.locator('input[type="email"]').waitFor();
+  await page.locator('#register-name').fill('New fixture');
+  await page.locator('input[type="email"]').fill('new@example.test'); const passwords = page.locator('input[type="password"]');
+  await passwords.nth(0).fill('A-long-fixture-password-123!'); await passwords.nth(1).fill('A-long-fixture-password-123!');
+  if (!(await page.getByRole('button', { name: 'Crear cuenta', exact: true }).isDisabled())) throw new Error('Registration allowed without choosing a period');
+  if (await page.locator('#register-plan').evaluate(el => el.tagName) !== 'BUTTON') throw new Error('Registration selector must use shadcn');
+  await page.locator('#register-plan').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('option', { name: /Tres meses/ }).click();
+  for (const locale of ['es', 'en', 'pt']) {
+    await page.evaluate(locale => window.__billing.i18n.changeLanguage(locale), locale);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Registration plan selector overflow');
+      checks.push(`registration-${locale}/${width}`);
+      if (locale === 'es') {
+        await page.locator('#register-plan').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `.playwright-cli/registration-plan-${width}.png`, scale: 'css' });
+      }
+    }
+  }
+  await page.evaluate(() => window.__billing.i18n.changeLanguage('es'));
+  await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+  await page.waitForFunction(() => window.__billing.useAuthStore.getState().session?.account?.activationPending === true);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  return { status: 'ok', uploads: uploads.length, retryOperationStable: true, requiredEvidence: true, serverSubmissionTime: true, observationsLast: true, responsiveChecks: checks, states: requests.map(r => r.status), runtimeErrors: errors };
+}

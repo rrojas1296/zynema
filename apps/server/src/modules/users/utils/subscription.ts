@@ -17,7 +17,12 @@ export function renewalExpiration(current: Date | null, months: number, now = ne
   return addSubscriptionMonths(current && current > now ? current : now, months);
 }
 
-export function subscriptionStatus(expiresAt: Date | null, now = new Date()) {
+export function subscriptionStatus(
+  expiresAt: Date | null,
+  now = new Date(),
+  activationPending = false,
+) {
+  if (activationPending) return { expiresAt, serverNow: now, daysRemaining: 0, status: "pending" };
   const remainingMs = expiresAt ? Math.max(0, expiresAt.getTime() - now.getTime()) : null;
   return {
     expiresAt,

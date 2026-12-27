@@ -1,6 +1,14 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { Prisma } from "../../../generated/prisma/client.js";
+import { BillingSettingsService } from "../../billing/services/billing-settings.service.js";
+import { profileIdentity } from "../../profiles/utils/profile-identity.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
-import type { changePasswordSchema, LoginInput } from "../schemas/auth.schemas.js";
+import type { changePasswordSchema, LoginInput, RegisterInput } from "../schemas/auth.schemas.js";
 import type { z } from "zod";
 import { hashPassword, validatePassword, verifyPassword } from "../utils/password.js";
 import type { AuthenticatedRequest } from "../utils/session-account.js";
@@ -13,6 +21,7 @@ export class AuthService {
   constructor(
     private readonly db: PrismaService,
     private readonly sessions: SessionService,
+    private readonly billingSettings: BillingSettingsService,
   ) {}
 
   async login(input: LoginInput) {
@@ -25,10 +34,47 @@ export class AuthService {
       input.password,
     );
     if (!valid || !user) throw new UnauthorizedException("INVALID_CREDENTIALS");
-    // Reveal subscription state only after verifying the account's credentials.
-    if (user.expiresAt && user.expiresAt <= new Date())
-      throw new ForbiddenException("SUBSCRIPTION_EXPIRED");
+    // Pending/expired accounts can sign in to billing; content still requires activeAccount.
     return this.sessions.create(user.id, input.device, user.passwordHash);
+  }
+
+  async register(input: RegisterInput) {
+    // Check the default-off gate before password work, and recheck under a shared lock.
+    await this.billingSettings.requireRegistration();
+    validatePassword(input.password, input.confirmation, input.email);
+    const passwordHash = await hashPassword(input.password);
+    let user: { id: string };
+    try {
+      user = await this.db.$transaction(async (tx) => {
+        const settings = await this.billingSettings.requireRegistration(tx);
+        const plan = input.planId
+          ? settings.plans.find((plan) => plan.enabled && plan.id === input.planId)
+          : undefined;
+        if (input.planId && !plan) throw new BadRequestException("BILLING_OPTION_UNAVAILABLE");
+        const created = await tx.user.create({
+          data: {
+            name: input.name,
+            email: input.email,
+            passwordHash,
+            role: "USER",
+            activationPending: true,
+            requestedSubscriptionMonths: plan?.months ?? null,
+            preferences: { create: {} },
+            profiles: { create: profileIdentity({ name: input.name }) },
+          },
+          select: { id: true },
+        });
+        await tx.activityLog.create({
+          data: { userId: created.id, subjectId: created.id, action: "USER_REGISTERED" },
+        });
+        return created;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+        throw new ConflictException("EMAIL_ALREADY_USED");
+      throw error;
+    }
+    return this.sessions.create(user.id, input.device, passwordHash);
   }
 
   async changePassword(

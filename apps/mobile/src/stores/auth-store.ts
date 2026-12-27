@@ -53,7 +53,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     // Cancel even non-query requests, but not a rotating auth refresh, on profile changes.
     cancelProfileRequests();
     void queryClient.cancelQueries();
-    queryClient.clear();
+    // Billing belongs to the account, not the selected profile. Removing its verified
+    // subscription makes navigation briefly treat an active account as unverified.
+    // Session/server transitions still clear every query through resetAuth.
+    queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== "billing" });
+    queryClient.getMutationCache().clear();
     set({ profileId: id });
   },
 }));

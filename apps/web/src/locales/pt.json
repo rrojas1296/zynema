@@ -277,6 +277,8 @@
     "suspended": "Suspenso",
     "expiration": "Expiração (opcional)",
     "mustChange": "Exigir alteração de senha",
+    "generatePassword": "Gerar senha",
+    "generatePasswordHelp": "16 caracteres com números, letras maiúsculas e minúsculas, sem símbolos. A confirmação também é preenchida. Você pode mostrar ou editar a senha antes de salvar.",
     "confirmDelete": "Mover esta conta para a lixeira e revogar as sessões?",
     "reset": "Redefinir senha"
   },

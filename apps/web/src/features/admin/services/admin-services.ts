@@ -7,6 +7,7 @@ export interface UserFields {
   email: string;
   role: "ADMIN" | "USER";
   suspended: boolean;
+  activationPending?: boolean;
   mustChangePassword: boolean;
   maxProfiles: number;
   maxDevices: number;
@@ -18,6 +19,7 @@ export interface UserWriteFields extends UserFields {
 }
 export interface UserSummary extends UserFields {
   id: string;
+  requestedSubscriptionMonths?: number | null;
 }
 export interface ManagedMedia {
   id: string;

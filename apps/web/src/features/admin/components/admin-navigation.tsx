@@ -10,6 +10,7 @@ import {
   ScanLine,
   Trash,
   Settings,
+  Receipt,
   CircleUserRound,
   ChevronsUpDown,
 } from "lucide-react";
@@ -43,6 +44,7 @@ const groups = [
     links: [
       ["/admin/storage", "storage", Server],
       ["/admin/users", "users", Users],
+      ["/admin/payments", "payments", Receipt],
       ["/admin/devices", "devices", Monitor],
     ],
   },
@@ -96,7 +98,7 @@ export function AdminNavigation() {
                     <NavLink
                       to={path}
                       end={path === "/admin"}
-                      title={t(`nav.${label}`)}
+                      title={t(label === "payments" ? "billing.reviewTitle" : `nav.${label}`)}
                       aria-current={label === "media" && legacyMedia ? "page" : undefined}
                       className={({ isActive }) =>
                         cn(
@@ -109,7 +111,7 @@ export function AdminNavigation() {
                     >
                       <Icon className="size-4 shrink-0" aria-hidden="true" />
                       <span className={cn("truncate", collapsed && "md:sr-only")}>
-                        {t(`nav.${label}`)}
+                        {t(label === "payments" ? "billing.reviewTitle" : `nav.${label}`)}
                       </span>
                     </NavLink>
                   </li>

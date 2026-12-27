@@ -25,11 +25,24 @@
       "predictiveBackGestureEnabled": true,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ]
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -54,11 +67,7 @@
       [
         "expo-localization",
         {
-          "supportedLocales": [
-            "es",
-            "en",
-            "pt"
-          ]
+          "supportedLocales": ["es", "en", "pt"]
         }
       ],
       [

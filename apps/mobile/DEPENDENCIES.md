@@ -44,6 +44,19 @@ Versiones resueltas en `pnpm-lock.yaml` al implementar el cliente. Se conserva E
 
 Los componentes base Text y Button adaptan el código fuente de React Native Reusables, no un paquete monolítico. Atribución y licencia en `THIRD_PARTY_NOTICES.md`. `react-native-css-interop` 0.2.7 es una dependencia de NativeWind 4.2.7. Metro expone explícitamente su directorio mediante `extraNodeModules` porque Babel importa su JSX runtime desde los archivos de la app y pnpm aísla las dependencias transitivas. Esto reutiliza la copia instalada por NativeWind, sin hoisting global ni versiones duplicadas. NativeWind estable 4 utiliza Tailwind 3; por ello se utiliza tailwind-merge 2, no su rama para Tailwind 4. La tipografía de la interfaz es la del sistema, sin fuentes adicionales.
 
+### Evidencias y fecha del pago manual
+
+Se añadieron con `expo install --pnpm`, manteniendo SDK 58:
+
+| Paquete                                | Versión |
+| -------------------------------------- | ------- |
+| expo-image-picker                      | 58.0.10 |
+| @react-native-community/datetimepicker | 9.2.1   |
+
+Android usa el selector de fotos del sistema y exige una imagen del comprobante para enviar. El formulario no pide fecha/hora: el servidor registra el instante de recepción. `datetimepicker` permanece instalado desde la implementación inicial, pero ya no interviene en este flujo. No se solicita cámara ni acceso general a la galería: `app.json` bloquea esos permisos. El selector de fotos es un módulo nativo: reconstruir el development client/APK si todavía no lo incorpora; una actualización OTA no basta. El borrador guarda número de operación e URI local por servidor/cuenta, nunca credenciales; la fecha antigua se restaura solo por compatibilidad y no se envía. Si el sistema elimina la imagen temporal, hay que volver a seleccionarla.
+
+La exportación JavaScript Android se verificó, pero no sustituye una prueba en APK/dispositivo: selección y cancelación de foto, cambio a Yape/Plin y regreso, reapertura con borrador, bloqueo del envío sin imagen, pérdida de conexión y aprobación administrativa. El flujo externo continúa deshabilitado por defecto y no se expone en iOS.
+
 ## Datos, estado y formularios
 
 | Paquete                                   | Versión |

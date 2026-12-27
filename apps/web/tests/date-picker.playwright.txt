@@ -1,0 +1,81 @@
+async page => {
+  const origin = new URL(page.url()).origin;
+  const errors = [], checks = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`${origin}/connect`);
+  await page.locator('main').waitFor();
+  await page.evaluate(async () => {
+    const dep = name => performance.getEntriesByType('resource').find(entry => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, { DateTimePicker }, { default: i18n }] = await Promise.all([
+      import(dep('react.js')), import(dep('react-dom_client.js')), import('/src/components/shared/date-time-picker.tsx'), import(dep('i18next.js')),
+    ]);
+    await import('/src/lib/i18n.ts');
+    document.getElementById('root').style.display = 'none';
+    const host = document.createElement('main'); host.className = 'mx-auto max-w-lg p-4 sm:p-8'; document.body.append(host);
+    const h = React.createElement;
+    function Fixture() {
+      const [value, setValue] = React.useState('2028-02-29T23:59');
+      const [disabled, setDisabled] = React.useState(false);
+      return h('div', { className: 'space-y-5' },
+        h('h1', { className: 'text-xl font-semibold' }, 'Fecha y hora'),
+        h('label', { htmlFor: 'date-fixture', className: 'block text-sm' }, 'Fecha de pago'),
+        h(DateTimePicker, { id: 'date-fixture', value, onValueChange: setValue, disabled, required: true }),
+        h('output', { id: 'selected-value', className: 'block text-sm text-muted-foreground' }, value || 'empty'),
+        h('button', { id: 'toggle-disabled', onClick: () => setDisabled(current => !current) }, 'Toggle disabled'),
+      );
+    }
+    window.__datePicker = { i18n };
+    ReactDOM.createRoot(host).render(h(Fixture));
+  });
+  await page.locator('#date-fixture').waitFor();
+  if (await page.locator('input[type="date"],input[type="datetime-local"],input[type="time"]').count()) throw new Error('Native date/time input remains');
+  for (const [locale, title, month, year] of [['es', 'Calendario', 'Mes', 'Año'], ['en', 'Calendar', 'Month', 'Year'], ['pt', 'Calendário', 'Mês', 'Ano']]) {
+    await page.evaluate(locale => window.__datePicker.i18n.changeLanguage(locale), locale);
+    for (const width of [320, 375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.locator('#date-fixture').click();
+      const calendar = page.getByRole('dialog', { name: title, exact: true });
+      await calendar.getByRole('combobox', { name: month, exact: true }).waitFor();
+      await calendar.getByRole('combobox', { name: year, exact: true }).waitFor();
+      const bounds = await calendar.boundingBox();
+      if (!bounds || bounds.x < 0 || bounds.x + bounds.width > width + 1 || await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error(`Calendar overflow ${locale}/${width}: ${JSON.stringify(bounds)}`);
+      if (locale === 'es' && width !== 320) await page.screenshot({ path: `.playwright-cli/date-picker-${width}.png`, scale: 'css' });
+      await calendar.locator('button[data-day="2028-02-29"]').press('Escape');
+      await calendar.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => document.activeElement?.id === 'date-fixture');
+      checks.push(`${locale}/${width}`);
+    }
+  }
+  await page.evaluate(() => window.__datePicker.i18n.changeLanguage('es'));
+  await page.locator('#date-fixture').press('Enter');
+  const calendar = page.getByRole('dialog', { name: 'Calendario', exact: true });
+  await calendar.locator('button[data-day="2028-02-29"]').press('ArrowLeft');
+  await calendar.locator('button[data-day="2028-02-28"]').press('Enter');
+  await calendar.waitFor({ state: 'hidden' });
+  if (await page.locator('#selected-value').textContent() !== '2028-02-28T23:59') throw new Error('Keyboard selection lost date/time');
+  await page.locator('#date-fixture-hour').click();
+  await page.getByRole('option', { name: '07', exact: true }).click();
+  await page.locator('#date-fixture-minute').click();
+  await page.getByRole('option', { name: '05', exact: true }).click();
+  if (await page.locator('#selected-value').textContent() !== '2028-02-28T07:05') throw new Error('Hour/minute selection lost date');
+  await page.locator('#date-fixture').click();
+  await calendar.getByRole('button', { name: 'Quitar fecha', exact: true }).click();
+  if (await page.locator('#selected-value').textContent() !== 'empty' || !(await page.locator('#date-fixture-hour').isDisabled())) throw new Error('Clear left stale date/time');
+  await page.locator('#date-fixture').click();
+  await calendar.getByRole('button', { name: 'Hoy', exact: true }).click();
+  const today = await page.evaluate(() => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T00:00`; });
+  if (await page.locator('#selected-value').textContent() !== today) throw new Error('Today shifted calendar date');
+  await page.setViewportSize({ width: 375, height: 480 });
+  await page.locator('#date-fixture').click();
+  await calendar.waitFor();
+  const smallBounds = await calendar.boundingBox();
+  if (!smallBounds || smallBounds.y < 0 || smallBounds.y + smallBounds.height > 481) throw new Error(`Short viewport clipped the calendar: ${JSON.stringify(smallBounds)}`);
+  await calendar.getByRole('button', { name: 'Hoy', exact: true }).press('Escape');
+  await calendar.waitFor({ state: 'hidden' });
+  checks.push('es/375x480');
+  await page.locator('#toggle-disabled').click();
+  for (const id of ['#date-fixture', '#date-fixture-hour', '#date-fixture-minute']) if (!(await page.locator(id).isDisabled())) throw new Error(`${id} ignored disabled state`);
+  await page.locator('#toggle-disabled').click();
+  if (errors.length) throw new Error(errors.join('\n'));
+  return { status: 'ok', responsiveChecks: checks, keyboard: true, leapDate: true, timePreserved: true, clearAndToday: true, disabled: true, runtimeErrors: errors };
+}

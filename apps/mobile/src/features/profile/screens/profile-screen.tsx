@@ -3,7 +3,8 @@ import { Alert, ScrollView, View } from "react-native";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useBottomTabBarHeight } from "expo-router/tabs";
-import { LogOut, Server, Settings, Users } from "lucide-react-native";
+import { CalendarDays, LogOut, Server, Settings, Users } from "lucide-react-native";
+import { useSubscription } from "@/features/billing/hooks";
 import { useTranslation } from "react-i18next";
 import { Screen } from "@/components/shared/screen";
 import { Text } from "@/components/ui/text";
@@ -24,6 +25,7 @@ export function ProfileScreen() {
   const profileId = useAuthStore((state) => state.profileId);
   const server = useServerStore((state) => state.activeServer);
   const profiles = useProfiles();
+  const subscription = useSubscription();
   const profile = profiles.data?.find((item) => item.id === profileId);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -76,6 +78,15 @@ export function ProfileScreen() {
           <Feedback loading title={t("common.loading")} />
         ) : (
           <View className="divide-y divide-border">
+            <ProfileAction
+              icon={CalendarDays}
+              label={
+                subscription.data?.status === "unlimited"
+                  ? "Suscripción · sin vencimiento"
+                  : `Suscripción · ${subscription.data?.daysRemaining ?? 0} días restantes`
+              }
+              onPress={() => router.push("/subscription")}
+            />
             <ProfileAction
               icon={Users}
               label={t("profile.select")}

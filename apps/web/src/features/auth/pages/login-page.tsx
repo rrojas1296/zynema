@@ -15,6 +15,7 @@ import { getDevice } from "@/features/auth/utils/device";
 import { useDiscoverServer } from "@/features/connection/hooks/use-discover-server";
 import { useAuthStore } from "@/stores/auth-store";
 import { selectServerAddress, useConnectionStore } from "@/stores/connection-store";
+import { useBillingSettings } from "@/features/billing/hooks/use-billing";
 
 const schema = z.object({ email: z.email().max(254), password: z.string().min(1).max(128) });
 
@@ -22,6 +23,7 @@ export function LoginPage() {
   const { t } = useTranslation();
   const discover = useDiscoverServer();
   const login = useLoginUser();
+  const billing = useBillingSettings();
   const navigate = useNavigate();
   const account = useAuthStore((state) => state.session?.account);
   const serverUrl = useConnectionStore(selectServerAddress);
@@ -116,6 +118,11 @@ export function LoginPage() {
           {!login.isPending ? <ArrowRight aria-hidden="true" /> : null}
         </Button>
       </form>
+      {billing.data?.enabled && billing.data.registrationEnabled ? (
+        <Button asChild variant="link" className="mt-4 w-full">
+          <Link to="/register">{t("billing.register")}</Link>
+        </Button>
+      ) : null}
     </>
   );
 }

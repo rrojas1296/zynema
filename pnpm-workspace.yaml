@@ -5,6 +5,8 @@ allowBuilds:
   "@prisma/engines": true
   "@scarf/scarf": false
   prisma: true
+  # sharp uses its platform-specific prebuilt optional packages; do not run source-build scripts.
+  sharp: false
 minimumReleaseAgeExclude:
   - "@expo/cli@58.1.25"
   - "@expo/metro-config@58.0.27"

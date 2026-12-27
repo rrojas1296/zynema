@@ -297,6 +297,8 @@
     "suspended": "Suspendido",
     "expiration": "Expiración (opcional)",
     "mustChange": "Requerir cambio de contraseña",
+    "generatePassword": "Generar contraseña",
+    "generatePasswordHelp": "16 caracteres con números, mayúsculas y minúsculas, sin símbolos. También se rellena la confirmación. Puedes mostrarla o editarla antes de guardar.",
     "confirmDelete": "¿Mover la cuenta a la papelera y revocar sus sesiones?",
     "reset": "Restablecer contraseña"
   },

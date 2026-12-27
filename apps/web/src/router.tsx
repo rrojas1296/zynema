@@ -25,6 +25,12 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: "/register",
+                lazy: async () => ({
+                  Component: (await import("@/features/billing/pages/register-page")).RegisterPage,
+                }),
+              },
+              {
                 path: "/setup/:step",
                 lazy: async () => ({
                   Component: (await import("@/features/setup/pages/setup-page")).SetupPage,
@@ -100,6 +106,21 @@ export const router = createBrowserRouter([
                     lazy: async () => ({
                       Component: (await import("@/features/admin/pages/admin-users-page"))
                         .AdminUsersPage,
+                    }),
+                  },
+                  {
+                    path: "payments",
+                    lazy: async () => ({
+                      Component: (await import("@/features/billing/pages/admin-payments-page"))
+                        .AdminPaymentsPage,
+                    }),
+                  },
+                  {
+                    path: "payments/settings",
+                    lazy: async () => ({
+                      Component: (
+                        await import("@/features/billing/pages/admin-payment-settings-page")
+                      ).AdminPaymentSettingsPage,
                     }),
                   },
                   {
@@ -276,6 +297,13 @@ export const router = createBrowserRouter([
           {
             element: <SessionGate />,
             children: [
+              {
+                path: "/subscription",
+                lazy: async () => ({
+                  Component: (await import("@/features/billing/pages/subscription-page"))
+                    .SubscriptionPage,
+                }),
+              },
               {
                 path: "/profiles",
                 lazy: async () => ({

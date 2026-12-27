@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import type { DeviceInput } from "../schemas/auth.schemas.js";
-import { accountSelect, activeAccount, activeSession } from "../utils/session-account.js";
+import { accountSelect, activeSession } from "../utils/session-account.js";
 import {
   digestRefresh,
   refreshSecret,
@@ -35,7 +35,7 @@ export class SessionService {
     const { account, sessionId } = await this.db.$transaction(async (tx) => {
       await this.lockAccount(tx, userId);
       const user = await tx.user.findFirst({
-        where: { id: userId, passwordHash: expectedPasswordHash, ...activeAccount(new Date()) },
+        where: { id: userId, passwordHash: expectedPasswordHash, deleted: false, suspended: false },
         select: { ...accountSelect, maxDevices: true },
       });
       if (!user) throw new UnauthorizedException("INVALID_CREDENTIALS");

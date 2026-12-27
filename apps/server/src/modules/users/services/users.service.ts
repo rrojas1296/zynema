@@ -23,6 +23,8 @@ const fields = {
   email: true,
   role: true,
   suspended: true,
+  activationPending: true,
+  requestedSubscriptionMonths: true,
   expiresAt: true,
   maxProfiles: true,
   maxDevices: true,

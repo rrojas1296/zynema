@@ -1,4 +1,7 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
+import { router } from "expo-router";
+import { useBillingSettings } from "@/features/billing/hooks";
+import { registrationAllowed } from "@/features/billing/payment-utils";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
@@ -21,6 +24,8 @@ export function LoginScreen() {
   const { t } = useTranslation();
   const server = useServerStore((state) => state.activeServer);
   const login = useLogin();
+  const billing = useBillingSettings();
+  const canRegister = !billing.isError && registrationAllowed(Platform.OS, billing.data);
   const disconnect = useDisconnectServer();
   const {
     control,
@@ -119,6 +124,15 @@ export function LoginScreen() {
         <Button variant="ghost" disabled={pending} onPress={() => disconnect.mutate()}>
           <Text>{t("profile.switchServer")}</Text>
         </Button>
+        {canRegister ? (
+          <Button
+            variant="outline"
+            disabled={pending}
+            onPress={() => router.push("/(auth)/register")}
+          >
+            <Text>Crear cuenta</Text>
+          </Button>
+        ) : null}
         <Text className="text-center text-xs text-muted-foreground">
           {t("auth.noRegistration", {
             defaultValue: "Usa la cuenta que te ha proporcionado el administrador del servidor.",

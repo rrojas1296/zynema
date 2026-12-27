@@ -10,6 +10,7 @@ const sectionLabels: Record<string, string> = {
   imports: "media",
   storage: "storage",
   users: "users",
+  payments: "payments",
   devices: "devices",
   genres: "genres",
   activity: "activity",
@@ -24,12 +25,14 @@ export function adminBreadcrumbs(pathname: string): AdminBreadcrumb[] {
   const crumbs: AdminBreadcrumb[] = [
     { label: "nav.admin", to: "/admin" },
     {
-      label: `nav.${label}`,
+      label: label === "payments" ? "billing.reviewTitle" : `nav.${label}`,
       to: section ? `/admin/${label === "media" ? "media" : section}` : undefined,
     },
   ];
   if (detail) {
-    if (section === "media" && detail === "imports") {
+    if (section === "payments" && detail === "settings") {
+      crumbs.push({ label: "billing.settingsTitle" });
+    } else if (section === "media" && detail === "imports") {
       crumbs.push({ label: "mediaAdmin.history", to: "/admin/media/imports" });
       if (subpage) crumbs.push({ label: "catalog.details" });
     } else if (section === "media" && ["upload", "import"].includes(detail)) {

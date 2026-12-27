@@ -194,7 +194,7 @@ test("subscription is scoped to the authenticated account", async () => {
   assert.equal((await service.subscription("self")).status, "unlimited");
 });
 
-test("only subscription status and logout opt in to expired-account access", async () => {
+test("subscription, session restoration, password changes and logout allow restricted accounts", async () => {
   const seen = [];
   const guard = new AuthGuard(
     {
@@ -221,7 +221,7 @@ test("only subscription status and logout opt in to expired-account access", asy
       switchToHttp: () => ({ getRequest: () => request }),
     });
   }
-  assert.deepEqual(seen, [true, false, false, true, false, false]);
+  assert.deepEqual(seen, [true, false, false, true, true, true]);
 });
 
 test("status access still requires an active session, device and non-suspended account", async () => {
@@ -276,7 +276,7 @@ test("refresh restores status access for expired accounts without extending sess
   }
 });
 
-test("expired login is disclosed only after correct credentials and never creates a session", async () => {
+test("expired login verifies credentials before creating a restricted session", async () => {
   const password = "A-long-test-password-123!";
   const passwordHash = await hashPassword(password);
   const service = new AuthService(
@@ -286,17 +286,15 @@ test("expired login is disclosed only after correct credentials and never create
       },
     },
     {
-      create: () => {
-        throw new Error("must not create session");
-      },
+      create: (id) => ({ account: { id }, accessToken: "restricted" }),
     },
   );
   await assert.rejects(
     service.login({ email: "ada@example.test", password: "wrong" }),
     /INVALID_CREDENTIALS/,
   );
-  await assert.rejects(
-    service.login({ email: "ada@example.test", password }),
-    /SUBSCRIPTION_EXPIRED/,
+  assert.equal(
+    (await service.login({ email: "ada@example.test", password })).accessToken,
+    "restricted",
   );
 });

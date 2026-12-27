@@ -6,6 +6,7 @@ export const accountSchema = z.object({
   email: z.email(),
   role: z.enum(["ROOT", "ADMIN", "USER"]),
   mustChangePassword: z.boolean(),
+  activationPending: z.boolean().default(false),
 });
 export type Account = z.infer<typeof accountSchema>;
 
@@ -24,6 +25,11 @@ export interface DeviceInput {
 export interface LoginInput {
   email: string;
   password: string;
+}
+export interface RegisterInput extends LoginInput {
+  planId: string;
+  name: string;
+  confirmation: string;
 }
 export interface ChangePasswordInput {
   currentPassword: string;

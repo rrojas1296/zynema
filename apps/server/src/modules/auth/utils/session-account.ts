@@ -6,6 +6,7 @@ export const accountSelect = {
   email: true,
   role: true,
   mustChangePassword: true,
+  activationPending: true,
 } satisfies Prisma.UserSelect;
 
 export type Account = Prisma.UserGetPayload<{ select: typeof accountSelect }>;
@@ -17,6 +18,7 @@ export function activeAccount(now: Date): Prisma.UserWhereInput {
   return {
     deleted: false,
     suspended: false,
+    activationPending: false,
     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
   };
 }

@@ -2,6 +2,8 @@ import { Stack } from "expo-router";
 import { useAuthStore } from "@/stores/auth-store";
 import { useServerStore } from "@/stores/server-store";
 import { useTheme } from "@/hooks/use-theme";
+import { useSubscription } from "@/features/billing/hooks";
+import { subscriptionIsCurrent } from "@/features/billing/access";
 
 export function RootNavigator() {
   const account = useAuthStore((state) => state.account);
@@ -11,10 +13,15 @@ export function RootNavigator() {
   const { colors } = useTheme();
   const authenticated = status === "authenticated";
   const needsPassword = authenticated && Boolean(account?.mustChangePassword);
-  const allowed = authenticated && !needsPassword;
+  const subscription = useSubscription();
+  const allowed =
+    authenticated &&
+    !needsPassword &&
+    subscription.isSuccess &&
+    subscriptionIsCurrent(subscription.data, subscription.dataUpdatedAt);
   // Send session transitions straight to a visible screen, not through the bootstrap redirect.
   const signedOutRoute = hasServer ? "(auth)/login" : "(auth)/server";
-  const signedInRoute = needsPassword ? "change-password" : "profiles";
+  const signedInRoute = needsPassword ? "change-password" : allowed ? "profiles" : "activation";
   return (
     <Stack
       screenOptions={{
@@ -29,6 +36,7 @@ export function RootNavigator() {
         redirectTo={authenticated ? signedInRoute : "(auth)/server"}
       >
         <Stack.Screen name="(auth)/login" />
+        <Stack.Screen name="(auth)/register" />
       </Stack.Protected>
       <Stack.Protected
         guard={!authenticated && !hasServer}
@@ -38,15 +46,19 @@ export function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected
         guard={needsPassword}
-        redirectTo={authenticated ? "profiles" : signedOutRoute}
+        redirectTo={authenticated ? signedInRoute : signedOutRoute}
       >
         <Stack.Screen name="change-password" />
       </Stack.Protected>
       <Stack.Protected
-        guard={allowed}
-        redirectTo={authenticated ? "change-password" : signedOutRoute}
+        guard={authenticated && !needsPassword && !allowed}
+        redirectTo={authenticated ? signedInRoute : signedOutRoute}
       >
+        <Stack.Screen name="activation" />
+      </Stack.Protected>
+      <Stack.Protected guard={allowed} redirectTo={authenticated ? signedInRoute : signedOutRoute}>
         <Stack.Screen name="profiles" />
+        <Stack.Screen name="subscription" />
       </Stack.Protected>
       <Stack.Protected
         guard={allowed && Boolean(profileId)}

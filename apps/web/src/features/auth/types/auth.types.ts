@@ -4,6 +4,7 @@ export interface Account {
   email: string;
   role: "ROOT" | "ADMIN" | "USER";
   mustChangePassword: boolean;
+  activationPending?: boolean;
 }
 
 export interface Session {
