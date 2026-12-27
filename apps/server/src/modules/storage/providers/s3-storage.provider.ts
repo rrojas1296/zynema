@@ -6,6 +6,7 @@ import {
   CreateMultipartUploadCommand,
   UploadPartCommand,
   ListPartsCommand,
+  ListMultipartUploadsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
@@ -68,8 +69,8 @@ export class S3StorageProvider implements StorageProvider {
     return this.config.prefix ? `${this.config.prefix}/${path}` : path;
   }
 
-  private sendOptions() {
-    return { abortSignal: AbortSignal.timeout(12_000) };
+  private sendOptions(signal?: AbortSignal) {
+    return { abortSignal: AbortSignal.any([AbortSignal.timeout(12_000), ...(signal ? [signal] : [])]) };
   }
 
   private async verifyStage<T>(stage: ConnectionStage, operation: () => Promise<T>) {
@@ -118,10 +119,10 @@ export class S3StorageProvider implements StorageProvider {
     await cleanup();
   }
 
-  async discardManaged(key: string) {
+  async discardManaged(key: string, signal?: AbortSignal) {
     await this.client.send(
       new DeleteObjectCommand({ Bucket: this.config.bucket, Key: this.key(key) }),
-      this.sendOptions(),
+      this.sendOptions(signal),
     );
   }
 
@@ -173,13 +174,13 @@ export class S3StorageProvider implements StorageProvider {
     );
   }
 
-  stat(key: string) {
+  stat(key: string, signal?: AbortSignal) {
     return this.client.send(
       new HeadObjectCommand({
         Bucket: this.config.bucket,
         Key: this.key(key),
       }),
-      this.sendOptions(),
+      this.sendOptions(signal),
     );
   }
 
@@ -198,20 +199,53 @@ export class S3StorageProvider implements StorageProvider {
     this.client.destroy();
   }
 
-  async startUpload(key: string, mime: string) {
+  async findUploads(key: string, signal?: AbortSignal) {
+    const uploads: string[] = [];
+    let keyMarker: string | undefined;
+    let uploadIdMarker: string | undefined;
+    do {
+      const page = await this.client.send(new ListMultipartUploadsCommand({
+        Bucket: this.config.bucket, Prefix: this.key(key), KeyMarker: keyMarker,
+        UploadIdMarker: uploadIdMarker,
+      }), this.sendOptions(signal));
+      for (const item of page.Uploads ?? []) {
+        if (item.Key === this.key(key) && item.UploadId) uploads.push(item.UploadId);
+      }
+      keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
+      uploadIdMarker = page.IsTruncated ? page.NextUploadIdMarker : undefined;
+      if (page.IsTruncated && !keyMarker) throw new Error("Invalid multipart pagination");
+    } while (keyMarker);
+    return uploads;
+  }
+
+  async completedUpload(key: string, id: string, size: number, legacy = false, signal?: AbortSignal) {
+    try {
+      const object = await this.stat(key, signal);
+      if (object.ContentLength !== size || (!legacy && object.Metadata?.["zynema-upload"] !== id))
+        throw new Error("Existing upload object mismatch");
+      return true;
+    } catch (error) {
+      if (error instanceof Error && ["NotFound", "NoSuchKey"].includes(error.name)) return false;
+      throw error;
+    }
+  }
+
+  async startUpload(key: string, mime: string, id?: string, signal?: AbortSignal) {
     const result = await this.client.send(
       new CreateMultipartUploadCommand({
         Bucket: this.config.bucket,
         Key: this.key(key),
         ContentType: mime,
+        ChecksumAlgorithm: "SHA256",
+        Metadata: id ? { "zynema-upload": id } : undefined,
       }),
-      this.sendOptions(),
+      this.sendOptions(signal),
     );
     if (!result.UploadId) throw new Error("Multipart not available");
     return result.UploadId;
   }
 
-  signPart(key: string, uploadId: string, index: number, length: number) {
+  signPart(key: string, uploadId: string, index: number, length: number, checksum?: string) {
     return getSignedUrl(
       this.client,
       new UploadPartCommand({
@@ -220,39 +254,54 @@ export class S3StorageProvider implements StorageProvider {
         UploadId: uploadId,
         PartNumber: index,
         ContentLength: length,
+        ChecksumAlgorithm: "SHA256",
+        ChecksumSHA256: checksum ? Buffer.from(checksum, "hex").toString("base64") : undefined,
       }),
       { expiresIn: 900, signableHeaders: new Set(["content-length"]) },
     );
   }
 
-  async completeUpload(key: string, uploadId: string, size: number, partSize: number) {
+  async listParts(key: string, uploadId: string, signal?: AbortSignal) {
     const base = { Bucket: this.config.bucket, Key: this.key(key), UploadId: uploadId };
-    const parts: { PartNumber: number; ETag: string }[] = [];
+    const parts: { number: number; size: number; etag: string; checksum: string | null }[] = [];
     let cursor: string | undefined;
     do {
       const page = await this.client.send(
-        new ListPartsCommand({ ...base, PartNumberMarker: cursor }),
-        this.sendOptions(),
+        new ListPartsCommand({ ...base, PartNumberMarker: cursor }), this.sendOptions(signal),
       );
       for (const part of page.Parts ?? []) {
-        const number = parts.length + 1;
-        const length = Math.min(partSize, size - (number - 1) * partSize);
-        if (number !== part.PartNumber || !part.ETag || part.Size !== length || length <= 0) {
+        if (!part.PartNumber || !part.ETag || !part.Size || part.PartNumber > 1024)
           throw new Error("Unexpected multipart manifest");
-        }
-        parts.push({ PartNumber: number, ETag: part.ETag });
+        parts.push({ number: part.PartNumber, size: part.Size, etag: part.ETag,
+          checksum: part.ChecksumSHA256 ? Buffer.from(part.ChecksumSHA256, "base64").toString("hex") : null });
       }
-      cursor = page.IsTruncated ? page.NextPartNumberMarker : undefined;
-    } while (cursor && parts.length <= 1024);
-    if (parts.length !== Math.ceil(size / partSize))
-      throw new Error("Incomplete multipart manifest");
-    await this.client.send(
-      new CompleteMultipartUploadCommand({ ...base, MultipartUpload: { Parts: parts } }),
-      this.sendOptions(),
-    );
+      const next = page.IsTruncated ? page.NextPartNumberMarker : undefined;
+      if (page.IsTruncated && (!next || next === cursor)) throw new Error("Invalid multipart pagination");
+      cursor = next;
+      if (parts.length > 1024) throw new Error("Unexpected multipart manifest");
+    } while (cursor);
+    return parts;
   }
 
-  async abortUpload(key: string, uploadId: string) {
+  async completeUpload(key: string, uploadId: string, size: number, partSize: number,
+    confirmed?: { number: number; size: number; checksum: string; etag: string | null }[], signal?: AbortSignal) {
+    const parts = await this.listParts(key, uploadId, signal);
+    if (parts.length !== Math.ceil(size / partSize)) throw new Error("Incomplete multipart manifest");
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index]!;
+      const saved = confirmed?.find((item) => item.number === part.number);
+      if (part.number !== index + 1 || part.size !== Math.min(partSize, size - index * partSize) ||
+        (confirmed && (!saved || saved.etag !== part.etag || saved.checksum !== part.checksum)))
+        throw new Error("Unexpected multipart manifest");
+    }
+    await this.client.send(new CompleteMultipartUploadCommand({
+      Bucket: this.config.bucket, Key: this.key(key), UploadId: uploadId,
+      MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.number, ETag: part.etag,
+        ChecksumSHA256: part.checksum ? Buffer.from(part.checksum, "hex").toString("base64") : undefined })) },
+    }), this.sendOptions(signal));
+  }
+
+  async abortUpload(key: string, uploadId: string, signal?: AbortSignal) {
     try {
       await this.client.send(
         new AbortMultipartUploadCommand({
@@ -260,7 +309,7 @@ export class S3StorageProvider implements StorageProvider {
           Key: this.key(key),
           UploadId: uploadId,
         }),
-        this.sendOptions(),
+        this.sendOptions(signal),
       );
     } catch (error) {
       if (!(error instanceof Error) || error.name !== "NoSuchUpload") throw error;

@@ -1,0 +1,154 @@
+async page => {
+  const origin = new URL(page.url()).origin;
+  const errors = [], requests = [], sessions = new Map(), remote = new Map();
+  const accountId = '00000000-0000-4000-8000-000000000011';
+  const serverId = '00000000-0000-4000-8000-000000000012';
+  const storageId = '00000000-0000-4000-8000-000000000013';
+  const targetId = '00000000-0000-4000-8000-000000000014';
+  const ids = ['00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000023'];
+  const ok = data => ({ message:'OK', status:200, data });
+  let delay = 250, nextMode = 'local', failOnce = false, preferredLocale = 'es';
+  page.on('pageerror', error => errors.push(error.message));
+  await page.context().route('**/signed/**', async route => {
+    if (route.request().headers().authorization) throw new Error('API credentials leaked to object storage');
+    const [id, number] = new URL(route.request().url()).pathname.split('/').slice(2);
+    remote.set(`${id}:${number}`, route.request().postDataBuffer());
+    await route.fulfill({ status:200, body:'', headers:{ ETag:'fixture' } });
+  });
+  await page.context().route('**/api/**', async route => {
+    const request = route.request(), path = new URL(request.url()).pathname, method = request.method();
+    if (path === '/api/health') return route.fulfill({ json:ok({ healthy:true }) });
+    if (path === '/api/server/info') return route.fulfill({ json:ok({ id:serverId, name:'Fixture', product:'Zynema', apiVersion:1, description:null, logo:null }) });
+    if (path === '/api/setup/status') return route.fulfill({ json:ok({ configured:true }) });
+    if (path === '/api/account/subscription') return route.fulfill({ json:ok({ status:'unlimited', expiresAt:null, serverNow:new Date().toISOString(), daysRemaining:null }) });
+    if (path === '/api/account/preferences') return route.fulfill({ json:ok({ locale:preferredLocale }) });
+    if (path === '/api/admin/genres') return route.fulfill({ json:ok({ items:[], total:0, page:1, limit:20, pages:0 }) });
+    if (path === '/api/uploads' && method === 'GET') return route.fulfill({ json:ok([...sessions.values()]) });
+    if (path === '/api/uploads' && method === 'POST') {
+      const input = request.postDataJSON(); requests.push({ action:'create', id:input.id });
+      if (!sessions.has(input.id)) sessions.set(input.id, { ...input, size:String(input.size), status:'UPLOADING', mode:nextMode, partSize:4, parts:[], error:null, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(), expiresAt:'2035-01-01T00:00:00Z' });
+      const session = sessions.get(input.id); return route.fulfill({ json:ok({ id:input.id, mode:session.mode, partSize:4 }) });
+    }
+    const part = path.match(/^\/api\/uploads\/([^/]+)\/parts\/(\d+)(\/confirm)?$/);
+    if (part) {
+      const session = sessions.get(part[1]), number = Number(part[2]);
+      if (method === 'POST' && !part[3]) {
+        if (!/^[a-f0-9]{64}$/.test(request.postDataJSON()?.checksum ?? '')) throw new Error('S3 signature missing checksum');
+        return route.fulfill({ json:ok({ url:`${origin}/signed/${part[1]}/${number}` }) });
+      }
+      requests.push({ action:'part', id:part[1], number });
+      if (failOnce && number === 2) { failOnce = false; return route.abort('failed'); }
+      const body = method === 'PUT' ? request.postDataBuffer() : remote.get(`${part[1]}:${number}`);
+      const checksum = method === 'PUT' ? request.headers()['x-upload-checksum'] : request.postDataJSON().checksum;
+      if (!body || !/^[0-9a-f]{64}$/.test(checksum)) throw new Error('Missing chunk checksum');
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      if (session.status === 'CANCELLED') { try { await route.fulfill({status:409,json:{status:409,message:'UPLOAD_CANCELLED'}}); } catch {} return; }
+      session.parts = [...session.parts.filter(p => p.number !== number), { number, size:body.length, checksum }]; session.updatedAt = new Date().toISOString();
+      try { await route.fulfill({ json:ok({ received:true }) }); } catch { /* client pause can abort an already received chunk */ }
+      return;
+    }
+    const sessionPath = path.match(/^\/api\/uploads\/([^/]+)(?:\/(complete|retry))?$/);
+    if (sessionPath) {
+      const session = sessions.get(sessionPath[1]);
+      if (method === 'DELETE') { requests.push({ action:'cancel', id:session.id }); session.status = 'CANCELLED'; session.updatedAt = new Date().toISOString(); return route.fulfill({ status:204 }); }
+      if (method === 'POST') {
+        if (session.parts.reduce((sum,p)=>sum+p.size,0) !== Number(session.size)) throw new Error('Completion before all parts received');
+        session.status = 'QUEUED'; session.updatedAt = new Date().toISOString();
+      }
+      return route.fulfill({ json:ok(session) });
+    }
+    return route.fulfill({ status:404, json:{ status:404, message:'NOT_FOUND' } });
+  });
+  const bootstrap = async (tab = page) => tab.evaluate(async ({ accountId, serverId }) => {
+    const module = path => performance.getEntriesByType('resource').find(entry=>new URL(entry.name).pathname===path)?.name ?? path;
+    const [{ useAuthStore }, { useConnectionStore }, { queryClient }, { router }, queue] = await Promise.all([
+      import(module('/src/stores/auth-store.ts')), import(module('/src/stores/connection-store.ts')), import(module('/src/lib/query-client.ts')), import(module('/src/router.tsx')), import(module('/src/features/uploads/upload-store.ts')),
+    ]);
+    useConnectionStore.setState({ url:location.origin, selectedUrl:location.origin, identity:serverId });
+    useAuthStore.setState({ checked:true, serverUrl:location.origin, serverIdentity:serverId, session:{ accessToken:'fixture', account:{ id:accountId, name:'Admin', email:'admin@example.test', role:'ROOT', mustChangePassword:false } } });
+    queryClient.setDefaultOptions({ queries:{ retry:false } });
+    const {default:i18n} = await import(module('/src/lib/i18n.ts'));
+    window.__uploads = { ...queue, router, queryClient, useAuthStore, i18n };
+    await router.navigate('/admin/uploads');
+  }, { accountId, serverId });
+  await page.goto(`${origin}/connect`);
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith('zynema.uploads.v1:')) localStorage.removeItem(key); });
+  await bootstrap();
+  await page.getByRole('heading', { name:'Centro de subidas', exact:true }).waitFor();
+  const enqueue = (id, name='fixture.mp4') => page.evaluate(({id,storageId,targetId,name}) => window.__uploads.uploadManager.enqueue([{id,file:new File(['0123456789'],name,{lastModified:100}),target:{storageId,targetId,kind:'movie',folder:''}}]), {id,storageId,targetId,name});
+  const state = (id, state) => page.waitForFunction(({id,state}) => window.__uploads.useUploadQueue.getState().jobs.find(job=>job.id===id)?.state===state, {id,state});
+  const navigate = path => page.evaluate(path => window.__uploads.router.navigate(path), path);
+  await enqueue(ids[0]);
+  await page.waitForFunction(id => window.__uploads.useUploadQueue.getState().jobs.find(job=>job.id===id)?.state==='UPLOADING', ids[0]);
+  await navigate('/admin/genres');
+  await page.getByRole('link', { name:'Ver subidas', exact:true }).waitFor();
+  await state(ids[0], 'QUEUED');
+  if (requests.some(r=>r.action==='cancel')) throw new Error('Navigation cancelled transfer');
+  await page.getByRole('link', { name:'Ver subidas', exact:true }).click();
+  await page.getByText('Archivo recibido. El servidor continúa la validación aunque cierres esta página.', {exact:true}).waitFor();
+  if (await page.locator(`[data-upload-id="${ids[0]}"]`).getByLabel('Listo').count()) throw new Error('100 percent transfer is not READY');
+  sessions.get(ids[0]).status = 'READY'; sessions.get(ids[0]).updatedAt = new Date().toISOString();
+  await page.getByRole('button', {name:'Actualizar estados'}).click(); await state(ids[0], 'READY');
+
+  // Ambiguous failure preserves the first chunk and exact session, then pause before reload.
+  delay = 0; failOnce = true; await enqueue(ids[1], 'pelicula-con-nombre-largo-para-comprobar-el-ajuste-en-una-pantalla-movil.mp4');
+  await state(ids[1], 'RETRY_WAIT');
+  await page.locator(`[data-upload-id="${ids[1]}"]`).getByRole('button', { name:'Pausar',exact:true }).click();
+  await state(ids[1], 'PAUSED');
+  await page.evaluate(() => window.__uploads.uploadManager.bind(null,null));
+  await page.reload(); await bootstrap();
+  await state(ids[1], 'NEEDS_FILE');
+  const row = page.locator(`[data-upload-id="${ids[1]}"]`);
+  const beforeMismatch = requests.filter(r=>r.action==='part'&&r.id===ids[1]).length;
+  await row.locator('input[type=file]').setInputFiles({ name:'wrong.mp4',mimeType:'video/mp4',buffer:Buffer.from('xxxxxxxxxx') });
+  await state(ids[1], 'ERROR');
+  if (requests.filter(r=>r.action==='part'&&r.id===ids[1]).length !== beforeMismatch) throw new Error('Mismatched file sent new bytes');
+  await row.locator('input[type=file]').setInputFiles({ name:'original.mp4',mimeType:'video/mp4',buffer:Buffer.from('0123456789') });
+  await state(ids[1], 'QUEUED');
+  if (requests.filter(r=>r.action==='part'&&r.id===ids[1]&&r.number===1).length !== 1) throw new Error('Confirmed chunk uploaded again');
+
+  // S3 signed PUT and checksum acknowledgement, with no API credentials sent to object storage.
+  nextMode = 'multipart'; await enqueue(ids[2], 's3-fixture.mp4'); await state(ids[2], 'QUEUED');
+  if (remote.size !== 3) throw new Error('Missing signed multipart bytes');
+  // Real browser tab coordination: only one writer; cancelling in another tab stops it.
+  const fourth = '00000000-0000-4000-8000-000000000024';
+  nextMode = 'local'; delay = 2000; await enqueue(fourth, 'cross-tab.mp4');
+  await page.waitForFunction(id=>window.__uploads.useUploadQueue.getState().jobs.find(job=>job.id===id)?.state==='UPLOADING',fourth);
+  const other = await page.context().newPage(); other.on('pageerror',error=>errors.push(error.message));
+  await other.goto(`${origin}/connect`); await bootstrap(other);
+  await other.waitForFunction(id=>window.__uploads.useUploadQueue.getState().jobs.some(job=>job.id===id),fourth);
+  await other.evaluate(id=>window.__uploads.uploadManager.attach(id,new File(['0123456789'],'cross-tab.mp4',{lastModified:100})),fourth);
+  await other.waitForFunction(id=>window.__uploads.useUploadQueue.getState().jobs.find(job=>job.id===id)?.state==='OTHER_TAB',fourth);
+  await other.evaluate(id=>window.__uploads.uploadManager.cancel(id),fourth);
+  await state(fourth,'CANCELLED');
+  await other.close(); delay=0;
+  // All bytes received before a lost /complete response: Resume needs no File.
+  const fifth='00000000-0000-4000-8000-000000000025';
+  sessions.set(fifth,{...sessions.get(ids[0]),id:fifth,originalName:'received-before-reload.mp4',status:'UPLOADING',updatedAt:new Date().toISOString()});
+  await page.getByRole('button',{name:'Actualizar estados',exact:true}).click();
+  await state(fifth,'PAUSED');
+  const receivedRow=page.locator(`[data-upload-id="${fifth}"]`);
+  if(await receivedRow.locator('input[type=file]').count()) throw new Error('Fully received source must not require reselection');
+  await receivedRow.getByRole('button',{name:'Reanudar',exact:true}).click(); await state(fifth,'QUEUED');
+  if(requests.some(r=>r.action==='part'&&r.id===fifth)) throw new Error('Fully received source uploaded bytes again');
+  const checks=[];
+  for (const locale of ['es','en','pt']) for (const width of [320,375,1280]) {
+    await page.setViewportSize({width,height:900});
+    preferredLocale=locale;
+    await page.evaluate(async locale => { window.__uploads.queryClient.setQueryData(['account','preferences'],{data:{locale}}); await window.__uploads.i18n.changeLanguage(locale); },locale);
+    await page.getByRole('heading',{name:{es:'Centro de subidas',en:'Upload center',pt:'Central de uploads'}[locale],exact:true}).waitFor();
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
+    if(overflow) throw new Error(`Overflow ${locale}/${width}`);
+    checks.push({locale,width});
+  }
+  preferredLocale='es';
+  await page.evaluate(async () => { window.__uploads.queryClient.setQueryData(['account','preferences'],{data:{locale:'es'}}); await window.__uploads.i18n.changeLanguage('es'); });
+  await page.setViewportSize({width:375,height:900});
+  await page.screenshot({path:'.playwright-cli/upload-center-375.png',scale:'css',fullPage:true});
+  await page.setViewportSize({width:1280,height:900});
+  await page.screenshot({path:'.playwright-cli/upload-center-1280.png',scale:'css'});
+  await page.evaluate(()=>window.__uploads.useAuthStore.getState().clear());
+  await page.waitForFunction(()=>window.__uploads.useUploadQueue.getState().jobs.length===0);
+  if(errors.length) throw new Error(JSON.stringify(errors));
+  return {status:'ok',checks,parts:requests.filter(r=>r.action==='part'),runtimeErrors:errors};
+}

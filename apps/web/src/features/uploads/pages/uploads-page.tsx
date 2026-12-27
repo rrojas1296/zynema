@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Upload } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Feedback } from "@/components/shared/feedback";
 import { FormField } from "@/components/shared/form-field";
@@ -11,7 +11,7 @@ import { EMPTY_SELECT_VALUE, SelectField } from "@/components/shared/select-fiel
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { useFetchAdminMediaDetails } from "@/features/admin/hooks/use-admin-data";
 import { useFetchStorage } from "@/features/storage/hooks/use-storage";
-import { useUploadFile } from "@/features/uploads/hooks/use-upload-file";
+import { uploadManager } from "@/features/uploads/upload-store";
 import { v4 } from "@/lib/installation-id";
 
 interface Job {
@@ -30,15 +30,14 @@ export function UploadsPage() {
   const [episodeId, setEpisode] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [running, setRunning] = useState(false);
-  const current = useRef<AbortController | null>(null);
+  const navigate = useNavigate();
+  const [queueError, setQueueError] = useState<unknown>();
   const storage = useFetchStorage();
   const media = useFetchAdminMediaDetails(id);
-  const upload = useUploadFile();
   const item = media.data?.data;
   const total = jobs.reduce((size, job) => size + job.file.size, 0);
   const loaded = jobs.reduce((size, job) => size + job.bytes, 0);
   const base = `/admin/${item?.type === "SERIES" ? "series" : "movies"}/${id}`;
-  useEffect(() => () => current.current?.abort(), []);
 
   function append(files: File[]) {
     if (!running)
@@ -52,38 +51,23 @@ export function UploadsPage() {
       );
   }
 
-  async function run() {
+  function run() {
     if (!item || !storageId || running) return;
     const kind = item.type === "MOVIE" ? "movie" : "episode";
     const targetId = kind === "movie" ? id : episodeId;
     if (!targetId) return;
-    const controller = new AbortController();
-    current.current = controller;
     setRunning(true);
-    const patch = (id: string, properties: Partial<Job>) =>
-      setJobs((batch) => batch.map((job) => (job.id === id ? { ...job, ...properties } : job)));
     try {
-      for (const job of jobs.filter(({ status }) => status !== "READY")) {
-        if (controller.signal.aborted) break;
-        patch(job.id, { status: "UPLOADING", bytes: 0, error: undefined });
-        try {
-          await upload.mutateAsync({
-            file: job.file,
-            target: { kind, targetId, storageId, folder },
-            signal: controller.signal,
-            progress: (bytes) => patch(job.id, { bytes: Math.min(job.file.size, bytes) }),
-          });
-          patch(job.id, { status: "READY", bytes: job.file.size });
-        } catch (error) {
-          patch(job.id, {
-            status: controller.signal.aborted ? "PENDING" : "ERROR",
-            bytes: 0,
-            error: controller.signal.aborted ? undefined : error,
-          });
-        }
-      }
-    } finally {
-      current.current = null;
+      uploadManager.enqueue(
+        jobs.map((job) => ({
+          id: job.id,
+          file: job.file,
+          target: { kind, targetId, storageId, folder },
+        })),
+      );
+      void navigate("/admin/uploads");
+    } catch (error) {
+      setQueueError(error);
       setRunning(false);
     }
   }
@@ -94,7 +78,7 @@ export function UploadsPage() {
         <Link to={base}>{t("common.back")}</Link>
       </Button>
       <h1 className="text-2xl font-semibold">{t("uploads.title")}</h1>
-      <Feedback error={media.error ?? storage.error} />
+      <Feedback error={queueError ?? media.error ?? storage.error} />
       <FormField id="upload-storage" label={t("nav.storage")}>
         <SelectField
           id="upload-storage"
@@ -198,11 +182,6 @@ export function UploadsPage() {
         >
           {t("uploads.submit")}
         </Button>
-        {running ? (
-          <Button variant="outline" type="button" onClick={() => current.current?.abort()}>
-            {t("player.cancel")}
-          </Button>
-        ) : null}
       </div>
     </section>
   );

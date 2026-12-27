@@ -460,6 +460,28 @@ model ImportItem {
   @@index([jobId, deleted])
 }
 
+enum UploadStatus {
+  UPLOADING
+  QUEUED
+  PROCESSING
+  READY
+  ERROR
+  CANCELLED
+}
+
+model UploadPart {
+  sessionId String        @db.Uuid
+  session   UploadSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  number    Int
+  size      Int
+  checksum  String
+  etag      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@id([sessionId, number])
+}
+
 model UploadSession {
   id        String    @id @default(uuid()) @db.Uuid
   storageId String    @db.Uuid
@@ -467,6 +489,20 @@ model UploadSession {
   userId    String    @db.Uuid
   uploadId  String?
   size      BigInt
+  status    UploadStatus @default(UPLOADING)
+  mode      String       @default("local")
+  partSize  Int          @default(67108864)
+  folder    String       @default("")
+  originalName String    @default("")
+  targetId  String?      @db.Uuid
+  kind      String       @default("movie")
+  lastModified BigInt?
+  legacy    Boolean      @default(false)
+  initialized Boolean    @default(false)
+  sourceComplete Boolean @default(false)
+  cleanedAt DateTime?
+  error     String?
+  parts     UploadPart[]
   expiresAt DateTime
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -475,6 +511,8 @@ model UploadSession {
 
   @@unique([storageId, key])
   @@index([expiresAt, deleted])
+  @@index([status, initialized, cleanedAt])
+  @@index([userId, createdAt])
 }
 
 model ScanPath {

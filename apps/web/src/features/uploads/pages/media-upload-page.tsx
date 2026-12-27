@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
+import { useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Upload, FileVideo, X, ArrowLeft, Check, FolderUp } from "lucide-react";
 import { AdminPageHeader } from "@/features/admin/components/admin-page-header";
@@ -17,13 +16,10 @@ import { ImportTargetFields } from "@/features/imports/components/import-target-
 import { EpisodeMetadataFields } from "@/features/imports/components/episode-metadata-fields";
 import type { ImportTarget } from "@/features/imports/components/import-target-fields";
 import { MediaTargetPicker } from "@/features/admin/components/media-target-picker";
-import { addEpisodeService } from "@/features/admin/services/operations-services";
 import { useFetchStorageDetail } from "@/features/storage/hooks/use-storage";
 import { StorageTargetPicker } from "@/features/storage/components/storage-target-picker";
 import { inferMediaName } from "@/features/imports/utils/infer-media-name";
-import { useUploadFile } from "@/features/uploads/hooks/use-upload-file";
-import { resolveUploadTarget } from "@/features/uploads/services/resolve-upload-target";
-import { abortUploadService } from "@/features/uploads/services/upload-services";
+import { uploadManager } from "@/features/uploads/upload-store";
 import type { MediaType } from "@/features/catalog/types/catalog.types";
 import { v4 } from "@/lib/installation-id";
 
@@ -61,16 +57,12 @@ export function MediaUploadPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [storageId, setStorageId] = useState("");
-  const [stage, setStage] = useState<"configure" | "review" | "result">("configure");
+  const [stage, setStage] = useState<"configure" | "review">("configure");
   const [running, setRunning] = useState(false);
-  const [cleaning, setCleaning] = useState(false);
+  const [queueError, setQueueError] = useState<unknown>();
   const input = useRef<HTMLInputElement>(null);
-  const controller = useRef<AbortController | null>(null);
-  const targets = useRef(new Map<string, string>());
   const storage = useFetchStorageDetail(storageId);
-  const upload = useUploadFile();
-  const client = useQueryClient();
-  useEffect(() => () => controller.current?.abort(), []);
+  const navigate = useNavigate();
   const valid =
     jobs.length > 0 &&
     Boolean(storage.data?.data.enabled) &&
@@ -146,117 +138,35 @@ export function MediaUploadPage() {
     setJobs(next);
     setWarnings(issues);
   }
-  async function run() {
+  function run() {
     if (running || !valid) return;
-    const active = new AbortController();
-    controller.current = active;
     setRunning(true);
+    const seriesOperation = v4();
     try {
-      for (const job of jobs.filter((item) => item.status !== "READY")) {
-        if (active.signal.aborted) break;
-        patch(job.id, { status: "UPLOADING", error: undefined });
-        let sessionId = job.cleanupId;
-        try {
-          let targetId = job.targetId;
-          if (!targetId) {
-            const identity =
-              mode === "existing" ? { mediaId } : type === "SERIES" ? series : job.metadata;
-            const key = JSON.stringify([
-              type,
-              identity,
-              mode === "new" && type === "MOVIE" && !job.metadata.tmdbId ? job.id : undefined,
-            ]);
-            let parent = targets.current.get(key);
-            if (!parent) {
-              parent = await resolveUploadTarget({ type, ...identity }, active.signal);
-              targets.current.set(key, parent);
-            }
-            if (active.signal.aborted) throw new DOMException("Aborted", "AbortError");
-            targetId =
-              type === "SERIES"
-                ? (
-                    await addEpisodeService({
-                      id: parent,
-                      season: job.season!,
-                      episode: job.episode!,
-                      title: inferMediaName(job.file.name).title || job.file.name,
-                    })
-                  ).data.id
-                : parent;
-            patch(job.id, { targetId });
-          }
-          if (active.signal.aborted) throw new DOMException("Aborted", "AbortError");
-          await upload.mutateAsync({
-            file: job.file,
-            target: {
-              kind: type === "MOVIE" ? "movie" : "episode",
-              targetId,
-              storageId,
-              folder: "",
-            },
-            signal: active.signal,
-            cleanupId: sessionId,
-            session: (id) => {
-              sessionId = id;
-              patch(job.id, { cleanupId: id });
-            },
-            progress: (bytes) =>
-              patch(job.id, {
-                bytes: Math.min(bytes, job.file.size),
-                status: bytes >= job.file.size ? "PROCESSING" : "UPLOADING",
-              }),
-          });
-          patch(job.id, { status: "READY", bytes: job.file.size });
-        } catch (error) {
-          patch(job.id, {
-            status: active.signal.aborted && !sessionId ? "PENDING" : "ERROR",
-            bytes: 0,
-            error: active.signal.aborted && !sessionId ? undefined : error,
-          });
-        }
-      }
-    } finally {
-      controller.current = null;
-      setRunning(false);
-      setStage("result");
-    }
-  }
-  async function cleanup(job: Job) {
-    if (!job.cleanupId || running) return;
-    setRunning(true);
-    setCleaning(true);
-    try {
-      const status = await abortUploadService(job.cleanupId);
-      await Promise.all(
-        [
-          ["admin", "media"],
-          ["admin", "processing"],
-          ["admin", "dashboard"],
-          ["catalog"],
-          ["home"],
-          ["media"],
-          ["favorites"],
-        ].map((queryKey) => client.invalidateQueries({ queryKey })),
+      uploadManager.enqueue(
+        jobs.map((job) => ({
+          id: job.id,
+          file: job.file,
+          target: {
+            storageId,
+            targetId: mode === "existing" && type === "MOVIE" ? mediaId : "",
+            kind: type === "MOVIE" ? "movie" : "episode",
+            folder: "",
+          },
+          assignment: {
+            type,
+            operationId: type === "SERIES" ? seriesOperation : job.id,
+            ...(mode === "existing" ? { mediaId } : type === "SERIES" ? series : job.metadata),
+            season: job.season,
+            episode: job.episode,
+          },
+        })),
       );
-      patch(job.id, {
-        cleanupId: undefined,
-        error: undefined,
-        status: status === "READY" ? "READY" : "PENDING",
-        bytes: status === "READY" ? job.file.size : 0,
-      });
+      void navigate("/admin/uploads");
     } catch (error) {
-      patch(job.id, { error });
-    } finally {
+      setQueueError(error);
       setRunning(false);
-      setCleaning(false);
     }
-  }
-  function reset() {
-    setJobs([]);
-    setWarnings([]);
-    targets.current.clear();
-    setStage("configure");
-    setSeries({});
   }
   const storageField = (
     <FormField id="upload-target-storage" label={t("nav.storage")}>
@@ -507,21 +417,6 @@ export function MediaUploadPage() {
                   />
                 ) : null}
                 <Feedback error={job.error} />
-                {job.cleanupId && !running ? (
-                  <div className="space-y-2">
-                    <p className="break-all text-xs text-warning">
-                      {t("mediaAdmin.cleanupPending", { id: job.cleanupId })}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={running}
-                      onClick={() => void cleanup(job)}
-                    >
-                      {t("mediaAdmin.retryCleanup")}
-                    </Button>
-                  </div>
-                ) : null}
                 {job.targetId && job.status === "READY" ? (
                   <Button asChild variant="link" className="h-auto p-0">
                     <Link to="/admin/media">{t("mediaAdmin.viewMedia")}</Link>
@@ -530,21 +425,6 @@ export function MediaUploadPage() {
               </li>
             ))}
           </ul>
-        </AdminSection>
-      ) : null}
-      {stage === "result" && jobs.some((job) => job.status !== "READY") ? (
-        <AdminSection
-          title={t("adminUi.ingestUploadDestination", { defaultValue: "Storage destination" })}
-          description={t("adminUi.ingestUploadDestinationHelp", {
-            defaultValue: "Choose enabled storage for this batch.",
-          })}
-        >
-          <fieldset
-            disabled={running || jobs.some((job) => job.cleanupId)}
-            className="min-w-0 sm:max-w-md"
-          >
-            {storageField}
-          </fieldset>
         </AdminSection>
       ) : null}
       {stage !== "configure" && total > 0 ? (
@@ -566,16 +446,7 @@ export function MediaUploadPage() {
           })}
         </p>
       ) : null}
-      {stage === "result" ? (
-        <p role="status" className="surface-panel rounded-lg bg-card p-4 text-sm">
-          {t("adminUi.ingestUploadResult", {
-            defaultValue:
-              "{{ready}} of {{total}} files ready. Review file statuses above before retrying unfinished uploads or starting a new batch.",
-            ready: jobs.filter((job) => job.status === "READY").length,
-            total: jobs.length,
-          })}
-        </p>
-      ) : null}
+      <Feedback error={queueError} />
       <div className="flex flex-wrap gap-2 border-t border-border pt-4">
         {stage === "configure" ? (
           <Button type="button" disabled={!valid} onClick={() => setStage("review")}>
@@ -589,31 +460,16 @@ export function MediaUploadPage() {
               onClick={() => void run()}
             >
               <Upload aria-hidden="true" />
-              {t(stage === "result" ? "mediaAdmin.retryPending" : "uploads.submit")}
+              {t("uploads.submit")}
             </Button>
-            {running ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={cleaning}
-                onClick={() => controller.current?.abort()}
-              >
-                {t("player.cancel")}
-              </Button>
-            ) : stage === "review" || jobs.every((job) => !job.targetId && !job.cleanupId) ? (
-              <Button type="button" variant="outline" onClick={() => setStage("configure")}>
-                {t("common.back")}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={jobs.some((job) => Boolean(job.cleanupId))}
-                onClick={reset}
-              >
-                {t("mediaAdmin.startNew")}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={running}
+              onClick={() => setStage("configure")}
+            >
+              {t("common.back")}
+            </Button>
           </>
         )}
       </div>

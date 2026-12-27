@@ -1,0 +1,119 @@
+# Resilient media uploads
+
+Implemented scope: navigating within the web app does not stop a transfer; local storage and compatible S3 multipart uploads resume confirmed chunks; PostgreSQL and **pg-boss 12** finalize uploads in a separate worker. No Redis, transcoding, HLS conversion or desktop agent is required.
+
+## What the administrator sees
+
+- Both movie and episode upload forms add work to `/admin/uploads`. A global indicator remains available on other authenticated pages.
+- The upload center shows bytes, transfer speed/ETA, pause/resume, cancellation, source reselection and processing retry. Transfer concurrency is initially **one file per browser manager**; existing batches remain limited to 20 files and the manager retains up to 100 jobs, prioritizing unfinished work over terminal history.
+- `100%` means bytes have arrived, **not** that the video is ready. Only successful worker inspection publishes `READY`.
+- Internal navigation keeps the browser's File reference. **Reloading or closing the tab stops browser transfer**. On return, select the source again; every retained chunk is SHA-256 checked before any new bytes are sent. Name, size and modification date alone are not proof of identity. If every chunk was already received, Resume can finalize without selecting a file.
+- Network errors retain the session and confirmed chunks. The browser retries transient failures with bounded exponential delay; pause never deletes server data. Explicit cancellation records durable intent, including cross-tab cancellation.
+- Web Locks prevent two tabs from writing the same upload concurrently. A modern browser with Web Locks and Web Crypto is required: HTTPS in deployment, or a secure localhost context in development.
+- Logout, server/account switch, password requirements or expired access stop local work. Queue metadata is scoped by server URL, server identity and account; runtime requests also fence authentication revision changes. Tokens, signed URLs and movie bytes are never persisted in browser storage.
+
+## Shared HTTP contract
+
+Routes below are under `/api`. All require active ADMIN/ROOT access and each session belongs to the authenticated account. Normal responses use the existing `{data: ...}` envelope.
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /uploads` | `{id,storageId,targetId,kind,folder,originalName,size,lastModified?}`. Client UUID is idempotent for identical input; conflicting input cannot overwrite a session. Returns `{id,mode:'local'|'multipart',partSize}`. |
+| `GET /uploads` | Own unfinished sessions plus up to 100 terminal sessions updated in the last seven days. |
+| `GET /uploads/:id` | Current snapshot, without waiting behind a transfer or inspection lock. |
+| `POST /uploads/:id/parts/:number` | S3 signing request **`{checksum:<hex SHA256>}`**. Response `{url}` binds this checksum; renew the signature for every attempt. |
+| `PUT /uploads/:id/parts/:number` | Local binary chunk, `Content-Type: application/octet-stream` and `X-Upload-Checksum: <hex SHA256>`. Exact expected size and digest are required. |
+| `POST /uploads/:id/parts/:number/confirm` | S3 acknowledgement `{checksum}`. Checks provider size, ETag and SHA-256 before persisting confirmation. |
+| `POST /uploads/:id/complete` | Persist `QUEUED` and return a snapshot promptly. Repeated calls are safe; inspection is not part of this HTTP request. |
+| `POST /uploads/:id/retry` | Retry a failed complete source. If an unpublished source lost provider parts, reopen `UPLOADING`, retaining valid confirmations and renewing inactivity retention, so missing chunks can be resent. Never reopen a published/terminal source. |
+| `DELETE /uploads/:id` | Idempotent cancellation, HTTP 204, with eventual worker cleanup. Never deletes a READY file. |
+
+`UploadSnapshot`:
+
+```text
+{id,status,mode,partSize,size:string,storageId,targetId,kind:'movie'|'episode',
+ folder,originalName,lastModified:number|null,
+ parts:[{number:number,size:number,checksum:string}],error:string|null,
+ createdAt,updatedAt,expiresAt}
+```
+
+Statuses: `UPLOADING | QUEUED | PROCESSING | READY | ERROR | CANCELLED`. Snapshot/history expose neither credentials nor signed URLs. Source formats remain MP4/M4V/MOV/WebM/MKV, maximum 64 GiB per file, 64 MiB parts and at most 1024 parts. Legacy sessions and the old local `/data` endpoint remain recoverable/addressable.
+
+For manual catalog titles, `POST /imports/target` accepts optional `operationId` UUID. New upload assignments persist it before resolution: one key per movie, shared by episodes of the same newly entered series. Concurrent/repeated manual creation resolves to one media ID; changed identity, translations, genres or a deleted record conflicts instead of creating a duplicate. Existing-media and TMDB resolution retain their established identities. Older callers without an operation ID retain existing behavior.
+
+## Worker and recovery model
+
+- Durable `UploadSession` states are an outbox: creation/queue/cancellation intent is committed before external effects. The worker periodically republishes unfinished intents, so a missed enqueue acknowledgement does not lose work.
+- Only `worker.ts` starts pg-boss and its dedicated schema. API processes accept chunks and state transitions, but do not run the processing consumer.
+- PostgreSQL advisory locks serialize provider changes across processes and canonical UUID aliases. A separate bounded pool avoids blocking ordinary DB updates. Lock heartbeats, abort signals and pre-publication ownership checks fence operations that lose their lock connection.
+- Local chunks use verified temporary writes, fsync and atomic publication without overwriting a different existing file. The worker retains existing root/allowlist/symlink protections. Cancellation removes staging and UUID-suffixed assembly artifacts left by interrupted workers.
+- S3 creation reconciles multipart IDs after lost acknowledgements. Finalization first checks for an already completed owned object, and cleanup repeatedly reconciles late remote completions. Worker retries cannot delete a committed READY source.
+- Processing errors retain complete sources for explicit retry; **they are not automatically discarded by the inactivity timeout**. Operators must monitor failed work and cancel unwanted sources to reclaim space. Expired incomplete sessions and cancelled sessions are cleaned by a running worker, even if storage was subsequently disabled.
+- Queue payloads contain only the upload UUID, not video bytes. Back up the application database, pg-boss schema, storage credentials/encryption key and media/staging volume together.
+
+## Running it
+
+Node 24 and the existing PostgreSQL 18 development stack satisfy pg-boss requirements (Node >=22.12/PostgreSQL >=13). No new infrastructure service is needed. The DB role needs permission for pg-boss to initialize/migrate its dedicated schema; the application Prisma migration remains an explicit operator action.
+
+New application migration: `20261226000000_durable_uploads`. **It has not been applied to the application database by this implementation.** For an existing development installation:
+
+```sh
+# From the repository root. No down -v and no reset are needed.
+docker compose -f compose.dev.yaml stop worker
+docker compose -f compose.dev.yaml up --build -d database server
+docker compose -f compose.dev.yaml exec server pnpm exec prisma migrate deploy
+docker compose -f compose.dev.yaml up --build -d worker web
+```
+
+After initial migration, `pnpm dev` starts all services; `pnpm dev:backend` includes the worker and `pnpm dev:web` starts it through Compose dependencies. The worker shares the API's environment, `LOCAL_STORAGE_ROOTS` and `${ZYNEMA_MEDIA_DIR:-./media}:/media` volume. It has no public port. Compose restarts it after crashes and allows one minute for graceful shutdown; unfinished operations are recovered if the process is ultimately killed.
+
+Outside Docker, generate/build once and run API and worker as separate processes:
+
+```sh
+pnpm --filter server db:generate
+pnpm --filter server build
+pnpm --filter server start:prod
+# In another process with the SAME DB, encryption key and media-volume configuration:
+pnpm --filter server start:worker
+```
+
+Optional environment settings (also in `apps/server/.env.development.example`):
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `UPLOAD_INACTIVITY_HOURS` | `72` | 1..2160; incomplete transfer inactivity. |
+| `UPLOAD_WORKER_CONCURRENCY` | `2` | 1..8; finalization workers, not browser transfer concurrency. |
+| `UPLOAD_DISPATCH_SECONDS` | `5` | 1..300; reconciliation interval. |
+| `UPLOAD_LOCK_TIMEOUT_SECONDS` | `7200` | 7200..14400; bounded long-operation lock. |
+| `UPLOAD_QUEUE_SCHEMA` | `upload_jobs` | Dedicated non-system schema; do not point at application tables. |
+
+For S3-compatible storage, configure bucket CORS for the web origin and PUT requests. The provider must support SHA-256 multipart checksums and expose them through ListParts; ETags alone are not trusted as SHA-256. API CORS also permits `X-Upload-Checksum`. Browser uploads to signed URLs carry **no API Authorization header**. Real provider compatibility/cost must be checked against the deployed bucket; automated tests use a provider double, not paid cloud resources.
+
+Monitor `docker compose -f compose.dev.yaml logs -f worker` and the upload center. If jobs stay QUEUED, check worker availability, migration status, dedicated-schema permissions, storage access and ffprobe. Jobs retry/back off, but unavailable infrastructure is not hidden as successful progress.
+
+## Verification
+
+All DB verification used a separate disposable PostgreSQL 18 container, never the application database. Apply Prisma migrations only to that explicitly chosen test database before opt-in tests:
+
+```sh
+UPLOADS_TEST_DATABASE_URL=postgresql://.../uploads_test pnpm --filter server test:uploads
+node --test apps/web/tests/*.test.mjs
+pnpm --filter server build
+pnpm --filter server lint
+pnpm --filter web build
+pnpm --filter web lint
+```
+
+The upload suite has 27 passing tests including nested DB cases: real local streaming/atomic publication, corruption/truncation/interruption/symlink checks, S3 ACK/manifest reconciliation, cancellation and READY safety, lock-connection loss, restart recovery, actual pg-boss dispatch, and an HTTP test using real authentication/PostgreSQL/ffmpeg/ffprobe. The HTTP test also checks concurrent manual-title creation, ownership and roles. Existing server suites also passed against the isolated DB.
+
+Web Node tests cover global lifetime, resumability, every retained chunk's digest, atomic batches, account/server isolation, cancellation races, durable pre-session cancellation, cross-tab storage and terminal-history bounds. Browser tests MUST use `playwright-cli` (see root `AGENTS.md`):
+
+```sh
+pnpm --filter web dev --host 127.0.0.1 --port 5194
+# Separate terminal; fixture defaults to this local test URL:
+playwright-cli -s=upload-queue open http://127.0.0.1:5194/ --mobile
+playwright-cli -s=upload-queue run-code --filename=apps/web/tests/uploads-queue.playwright.txt
+playwright-cli -s=upload-queue close
+```
+
+This fixture mounts the actual app with mocked HTTP: navigate during upload, failed request/reload/reselection, no retransmission of confirmed chunks, fully received file-free finalization, signed S3 checksum/no credential forwarding, two real browser tabs/Web Locks/cancellation, logout fencing, and translated headings/no horizontal overflow at 320/375/1280 px in es/en/pt. Runtime errors were empty. This does not replace testing a real deployed S3-compatible bucket or browser/OS background-tab restrictions.

@@ -16,7 +16,7 @@ import { z } from "zod";
 import { parse } from "../../../common/utils/validation.js";
 import { AuthGuard, Roles } from "../../auth/guards/auth.guard.js";
 import type { AuthenticatedRequest } from "../../auth/utils/session-account.js";
-import { uploadInput, UploadsService } from "../services/uploads.service.js";
+import { checksumInput, uploadInput, UploadsService } from "../services/uploads.service.js";
 
 @ApiTags("uploads")
 @ApiBearerAuth()
@@ -32,6 +32,11 @@ export class UploadsController {
     return this.uploads.create(principal.account.id, parse(uploadInput, body));
   }
 
+  @Get()
+  list(@Req() { principal }: AuthenticatedRequest) {
+    return this.uploads.list(principal.account.id);
+  }
+
   @Get(":id")
   status(@Req() { principal }: AuthenticatedRequest, @Param("id") id: string) {
     return this.uploads.status(principal.account.id, parse(z.uuid(), id));
@@ -42,12 +47,33 @@ export class UploadsController {
     @Req() { principal }: AuthenticatedRequest,
     @Param("id") id: string,
     @Param("number") part: string,
+    @Body() body: unknown,
   ) {
     return this.uploads.sign(
       principal.account.id,
       parse(z.uuid(), id),
       parse(z.coerce.number().int().min(1).max(1024), part),
+      parse(z.object({ checksum: checksumInput.optional() }), body ?? {}).checksum,
     );
+  }
+
+  @Put(":id/parts/:number")
+  localPart(@Req() request: AuthenticatedRequest, @Param("id") id: string, @Param("number") number: string) {
+    return this.uploads.localPart(request.principal.account.id, parse(z.uuid(), id),
+      parse(z.coerce.number().int().min(1).max(1024), number), request);
+  }
+
+  @Post(":id/parts/:number/confirm")
+  confirm(@Req() { principal }: AuthenticatedRequest, @Param("id") id: string,
+    @Param("number") number: string, @Body() body: unknown) {
+    return this.uploads.confirm(principal.account.id, parse(z.uuid(), id),
+      parse(z.coerce.number().int().min(1).max(1024), number),
+      parse(z.object({ checksum: checksumInput }), body).checksum);
+  }
+
+  @Post(":id/retry")
+  retry(@Req() { principal }: AuthenticatedRequest, @Param("id") id: string) {
+    return this.uploads.retry(principal.account.id, parse(z.uuid(), id));
   }
 
   @Put(":id/data")

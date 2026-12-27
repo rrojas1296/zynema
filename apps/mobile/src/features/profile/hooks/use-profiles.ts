@@ -2,8 +2,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import {
   createProfileService,
+  editProfileService,
+  deleteProfileService,
   fetchProfilesService,
-  type CreateProfileInput,
+  type Profile,
 } from "@/features/profile/services/profiles.service";
 import { queryClient } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
@@ -37,13 +39,27 @@ export function useProfiles() {
   });
 }
 export function useCreateProfile() {
+  return useProfileMutation(createProfileService);
+}
+
+export function useEditProfile() {
+  return useProfileMutation(editProfileService);
+}
+
+export function useDeleteProfile() {
+  return useProfileMutation(deleteProfileService);
+}
+
+function useProfileMutation<Input, Result extends Profile | string>(
+  service: (input: Input) => Promise<Result>,
+) {
   const server = useServerStore((state) => state.activeServer);
   const accountId = useAuthStore((state) => state.account?.id);
   const revision = useAuthStore((state) => state.revision);
   return useMutation({
     retry: false,
     gcTime: 0,
-    mutationFn: async (input: CreateProfileInput) => {
+    mutationFn: async (input: Input) => {
       const owner = sessionContext();
       if (
         owner.revision !== revision ||
@@ -52,15 +68,53 @@ export function useCreateProfile() {
         useAuthStore.getState().account?.id !== accountId
       )
         throw new axios.CanceledError("SESSION_CHANGED");
-      const profile = await createProfileService(input);
+      const profile = await service(input);
       if (!isCurrentSession(owner)) throw new axios.CanceledError("SESSION_CHANGED");
       return profile;
     },
-    onSuccess: async () => {
-      if (useAuthStore.getState().revision !== revision) return;
-      await queryClient.invalidateQueries({
-        queryKey: [...queryKeys.scope(server?.id), server?.url, "account", accountId, "profiles"],
+    onSuccess: async (result) => {
+      const state = useAuthStore.getState();
+      const activeServer = useServerStore.getState().activeServer;
+      if (
+        state.transitioning ||
+        state.revision !== revision ||
+        state.account?.id !== accountId ||
+        activeServer?.id !== server?.id ||
+        activeServer?.url !== server?.url
+      )
+        return;
+      const queryKey = [
+        ...queryKeys.scope(server?.id),
+        server?.url,
+        "account",
+        accountId,
+        "profiles",
+      ];
+      const previousProfiles = queryClient.getQueryData<Profile[]>(queryKey);
+      // Clear profile-scoped data, but preserve the account and verified subscription.
+      if (typeof result === "string" && state.profileId === result) {
+        state.selectProfile(null);
+      }
+      await queryClient.cancelQueries({ queryKey });
+      // Session ownership may change while query cancellation settles.
+      if (
+        useAuthStore.getState().revision !== revision ||
+        useAuthStore.getState().transitioning ||
+        useAuthStore.getState().account?.id !== accountId ||
+        useServerStore.getState().activeServer?.id !== server?.id ||
+        useServerStore.getState().activeServer?.url !== server?.url
+      )
+        return;
+      queryClient.setQueryData<Profile[]>(queryKey, (cached) => {
+        const current = cached ?? previousProfiles;
+        if (!current) return current;
+        if (typeof result === "string") return current.filter((profile) => profile.id !== result);
+        const saved: Profile = result;
+        return current.some((profile) => profile.id === saved.id)
+          ? current.map((profile) => (profile.id === saved.id ? saved : profile))
+          : [...current, saved];
       });
+      await queryClient.invalidateQueries({ queryKey });
     },
   });
 }

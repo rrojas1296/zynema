@@ -66,19 +66,52 @@ export class ImportMediaService {
     }
     if (!input.title) throw new NotFoundException("NOT_FOUND");
     const title = input.title;
-    return this.db.$transaction(async (tx) => {
-      const media = await tx.media.create({
-        data: {
-          type: input.type,
-          originalTitle: title,
-          year: input.year,
-          enabled: true,
-          translations: { create: input.translations ?? [{ locale: "es", title, overview: "" }] },
-        },
+    return this.db
+      .$transaction(async (tx) => {
+        const media = await tx.media.create({
+          data: {
+            id: input.operationId,
+            type: input.type,
+            originalTitle: title,
+            year: input.year,
+            enabled: true,
+            translations: { create: input.translations ?? [{ locale: "es", title, overview: "" }] },
+          },
+        });
+        if (input.genres) await this.setGenres(tx, media.id, input.genres);
+        return media;
+      })
+      .catch(async (error: unknown) => {
+        if (
+          !input.operationId ||
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== "P2002"
+        )
+          throw error;
+        const existing = await this.db.media.findUnique({
+          where: { id: input.operationId },
+          include: { translations: true, genres: true },
+        });
+        if (!existing) throw error;
+        const translations = (values: { locale: string; title: string; overview: string }[]) =>
+          JSON.stringify(
+            values
+              .map(({ locale, title, overview }) => ({ locale, title, overview }))
+              .sort((a, b) => a.locale.localeCompare(b.locale)),
+          );
+        const genres = (ids: string[]) => JSON.stringify([...new Set(ids)].sort());
+        if (
+          existing.deleted ||
+          existing.type !== input.type ||
+          existing.originalTitle !== title ||
+          existing.year !== (input.year ?? null) ||
+          translations(existing.translations) !==
+            translations(input.translations ?? [{ locale: "es", title, overview: "" }]) ||
+          genres(existing.genres.map((genre) => genre.genreId)) !== genres(input.genres ?? [])
+        )
+          throw new ConflictException("UPLOAD_TARGET_CONFLICT");
+        return existing;
       });
-      if (input.genres) await this.setGenres(tx, media.id, input.genres);
-      return media;
-    });
   }
 
   private async setGenres(tx: Prisma.TransactionClient, id: string, ids: string[]) {

@@ -5,6 +5,12 @@ import en from "@/locales/en.json";
 import pt from "@/locales/pt.json";
 import { billingEs, billingEn, billingPt } from "@/features/billing/i18n";
 import { billingErrors } from "@/features/billing/errors";
+import {
+  uploadQueueEs,
+  uploadQueueEn,
+  uploadQueuePt,
+  uploadQueueErrors,
+} from "@/features/uploads/i18n";
 import { datePickerEs, datePickerEn, datePickerPt } from "@/components/shared/date-picker-i18n";
 
 void i18next.use(initReactI18next).init({
@@ -14,7 +20,8 @@ void i18next.use(initReactI18next).init({
         ...es,
         datePicker: datePickerEs,
         billing: billingEs,
-        errors: { ...es.errors, ...billingErrors.es },
+        uploadQueue: uploadQueueEs,
+        errors: { ...es.errors, ...billingErrors.es, ...uploadQueueErrors.es },
       },
     },
     en: {
@@ -22,7 +29,8 @@ void i18next.use(initReactI18next).init({
         ...en,
         datePicker: datePickerEn,
         billing: billingEn,
-        errors: { ...en.errors, ...billingErrors.en },
+        uploadQueue: uploadQueueEn,
+        errors: { ...en.errors, ...billingErrors.en, ...uploadQueueErrors.en },
       },
     },
     pt: {
@@ -30,7 +38,8 @@ void i18next.use(initReactI18next).init({
         ...pt,
         datePicker: datePickerPt,
         billing: billingPt,
-        errors: { ...pt.errors, ...billingErrors.pt },
+        uploadQueue: uploadQueuePt,
+        errors: { ...pt.errors, ...billingErrors.pt, ...uploadQueueErrors.pt },
       },
     },
   },
@@ -41,3 +50,5 @@ void i18next.use(initReactI18next).init({
 i18next.on("languageChanged", (locale) => {
   document.documentElement.lang = locale;
 });
+
+export default i18next;

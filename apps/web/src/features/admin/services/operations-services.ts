@@ -99,16 +99,19 @@ export async function createDraftService(input: {
 }
 export async function addEpisodeService({
   id,
+  signal,
   ...input
 }: {
   id: string;
   season: number;
   episode: number;
   title: string;
+  signal?: AbortSignal;
 }) {
   const { data } = await api.post<HttpResponse<{ id: string }>>(
     `/admin/media/${id}/episodes`,
     input,
+    { signal },
   );
   return data;
 }

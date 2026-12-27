@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { constants, createWriteStream } from "node:fs";
 import { Transform } from "node:stream";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { lstat, mkdir, opendir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, open, opendir, readFile, realpath, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { ConflictException, ForbiddenException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, UnprocessableEntityException } from "@nestjs/common";
 import type { StorageEntry, StoragePage, StorageProvider } from "../interfaces/storage-provider.js";
 
 function inside(root: string, target: string) {
@@ -129,9 +129,204 @@ export class LocalStorageProvider implements StorageProvider {
     }
   }
 
+  private async ensureDirectory(key: string) {
+    const segments = key.split("/");
+    for (let depth = 1; depth <= segments.length; depth++) {
+      try {
+        await this.createDirectory(segments.slice(0, depth).join("/"));
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+      }
+      // Persist each directory entry as well as the file/leaf directory before confirming a part.
+      await this.syncPath(await this.existingPath(segments.slice(0, depth - 1).join("/")));
+    }
+    return this.existingPath(key);
+  }
+
+  private stagingKey(id: string) {
+    if (!/^[a-f0-9-]{36}$/i.test(id)) throw new ForbiddenException("INVALID_STORAGE_PATH");
+    return `..zynema-uploads/${id}`;
+  }
+
+  private async syncPath(path: string) {
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /** Only a verified, fsynced part is atomically installed under its stable name. */
+  async writePart(id: string, number: number, source: Readable, size: number, checksum: string,
+    guard?: { assertHeld(): Promise<void>; signal: AbortSignal }) {
+    const key = this.stagingKey(id);
+    const directory = await this.ensureDirectory(key);
+    const temporary = join(directory, `.part-${randomUUID()}`);
+    let written = 0;
+    const hash = createHash("sha256");
+    const limiter = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        written += chunk.length;
+        hash.update(chunk);
+        callback(written > size ? new Error("Upload too large") : null, chunk);
+      },
+    });
+    try {
+      const handle = await open(temporary, "wx", 0o600);
+      await pipeline(source, limiter, handle.createWriteStream(), {
+        signal: AbortSignal.any([AbortSignal.timeout(60 * 60_000), ...(guard ? [guard.signal] : [])]),
+      });
+      if (written !== size || hash.digest("hex") !== checksum)
+        throw new UnprocessableEntityException("UPLOAD_CHECKSUM_MISMATCH");
+      await this.syncPath(temporary);
+      // Recheck containment before publishing; rename never follows a destination symlink.
+      await this.existingPath(key);
+      await guard?.assertHeld();
+      await rename(temporary, join(directory, String(number)));
+      await this.syncPath(directory);
+    } finally {
+      await unlink(temporary).catch(() => undefined);
+    }
+  }
+
+  async partExists(id: string, number: number, size: number) {
+    try {
+      const stat = await lstat(await this.existingPath(`${this.stagingKey(id)}/${number}`));
+      return stat.isFile() && stat.size === size;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  async managedExists(key: string, size: number) {
+    try {
+      const stat = await lstat(await this.existingPath(key));
+      if (!stat.isFile() || stat.size !== size) throw new Error("Upload size mismatch");
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  async publishParts(
+    id: string,
+    key: string,
+    parts: { number: number; size: number; checksum: string }[],
+    guard?: { assertHeld(): Promise<void>; signal: AbortSignal },
+  ) {
+    const segments = key.split("/");
+    const name = segments.pop()!;
+    const directory = await this.ensureDirectory(segments.join("/"));
+    await guard?.assertHeld();
+    // A unique attempt name prevents a stale operation's finally block unlinking its successor.
+    const temporary = join(directory, `.assemble-${id}-${randomUUID()}`);
+    await this.discardAssemblies(id, key, guard);
+    const existingPath = (key: string) => this.existingPath(key);
+    const stagingKey = this.stagingKey(id);
+    async function* chunks() {
+      for (const part of parts) {
+        await guard?.assertHeld();
+        const path = await existingPath(`${stagingKey}/${part.number}`);
+        const hash = createHash("sha256");
+        let size = 0;
+        const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          if (!(await handle.stat()).isFile()) throw new Error("Invalid upload part");
+          for await (const chunk of handle.createReadStream()) {
+            size += chunk.length;
+            if (size > part.size) throw new Error("Upload size mismatch");
+            hash.update(chunk);
+            yield chunk;
+          }
+        } finally {
+          await handle.close();
+        }
+        if (size !== part.size || hash.digest("hex") !== part.checksum)
+          throw new Error("Upload checksum mismatch");
+      }
+    }
+    try {
+      const handle = await open(temporary, "wx", 0o640);
+      await pipeline(chunks(), handle.createWriteStream(), {
+        signal: AbortSignal.any([AbortSignal.timeout(60 * 60_000), ...(guard ? [guard.signal] : [])]),
+      });
+      await this.syncPath(temporary);
+      await this.existingPath(segments.join("/"));
+      await guard?.assertHeld();
+      // Hard-link publication is atomic and refuses to replace an existing managed object.
+      // Retrying after an uncertain acknowledgement validates it against the verified assembly.
+      try {
+        await link(temporary, join(directory, name));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        const existing = await this.existingPath(key);
+        const digest = async (path: string) => {
+          const hash = createHash("sha256");
+          const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+          try {
+            for await (const chunk of handle.createReadStream()) hash.update(chunk);
+          } finally {
+            await handle.close();
+          }
+          return hash.digest("hex");
+        };
+        if ((await digest(existing)) !== (await digest(temporary)))
+          throw new Error("Existing upload object mismatch");
+      }
+      await this.syncPath(directory);
+    } finally {
+      await unlink(temporary).catch(() => undefined);
+    }
+  }
+
+  async discardAssemblies(id: string, key: string, guard?: { assertHeld(): Promise<void> }) {
+    this.stagingKey(id); // validate the session identifier before matching internal artifact names
+    const segments = key.split("/");
+    segments.pop();
+    let directory: string;
+    try {
+      directory = await this.existingPath(segments.join("/"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    const prefix = `.assemble-${id}`;
+    for await (const entry of await opendir(directory)) {
+      if (entry.name !== prefix && !(entry.name.startsWith(`${prefix}-`) && /^[a-f0-9-]{36}$/.test(entry.name.slice(prefix.length + 1)))) continue;
+      await guard?.assertHeld();
+      if (!entry.isFile()) throw new ForbiddenException("INVALID_STORAGE_PATH");
+      await this.discardManaged([...segments, entry.name].join("/"));
+    }
+  }
+
+  async discardParts(id: string, guard?: { assertHeld(): Promise<void> }) {
+    const key = this.stagingKey(id);
+    let path: string;
+    try {
+      path = await this.existingPath(key);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    for await (const entry of await opendir(path)) {
+      if (!entry.isFile() || !/^(?:[1-9][0-9]{0,3}|\.part-[a-f0-9-]{36})$/.test(entry.name))
+        throw new ForbiddenException("INVALID_STORAGE_PATH");
+      await guard?.assertHeld();
+      await this.discardManaged(`${key}/${entry.name}`);
+    }
+    await guard?.assertHeld();
+    await rmdir(path);
+    await this.syncPath(await this.existingPath("..zynema-uploads"));
+  }
+
   async discardManaged(key: string) {
     try {
-      await unlink(await this.existingPath(key));
+      const path = await this.existingPath(key);
+      await unlink(path);
+      await this.syncPath(join(path, ".."));
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }

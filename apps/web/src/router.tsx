@@ -4,9 +4,11 @@ import { SessionGate } from "@/features/auth/layouts/session-gate";
 import { ConnectPage } from "@/features/connection/pages/connect-page";
 import { ServerGate } from "@/features/connection/components/server-gate";
 import { RouteErrorPage } from "@/components/shared/route-error-page";
+import { UploadShell } from "@/features/uploads/components/upload-shell";
 
 export const router = createBrowserRouter([
   {
+    element: <UploadShell />,
     errorElement: <RouteErrorPage />,
     children: [
       { path: "/server", element: <Navigate to="/connect" replace /> },
@@ -64,6 +66,13 @@ export const router = createBrowserRouter([
                     lazy: async () => ({
                       Component: (await import("@/features/dashboard/pages/dashboard-page"))
                         .DashboardPage,
+                    }),
+                  },
+                  {
+                    path: "uploads",
+                    lazy: async () => ({
+                      Component: (await import("@/features/uploads/pages/upload-center-page"))
+                        .UploadCenterPage,
                     }),
                   },
                   {

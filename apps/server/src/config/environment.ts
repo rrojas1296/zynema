@@ -25,6 +25,13 @@ const schema = z.object({
         .map((item) => item.trim())
         .filter(Boolean),
     ),
+  UPLOAD_INACTIVITY_HOURS: z.coerce.number().int().min(1).max(2160).default(72),
+  UPLOAD_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+  UPLOAD_DISPATCH_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
+  UPLOAD_LOCK_TIMEOUT_SECONDS: z.coerce.number().int().min(7200).max(14400).default(7200),
+  UPLOAD_QUEUE_SCHEMA: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/)
+    .refine((value) => !["public", "information_schema"].includes(value) && !value.startsWith("pg_"))
+    .default("upload_jobs"),
   TMDB_ACCESS_TOKEN: z.string().optional(),
   CLOUDINARY_CLOUD_NAME: z
     .string()

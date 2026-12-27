@@ -42,6 +42,12 @@ export const authResources = {
       name: "Nombre del perfil",
       nameLength: "El nombre debe tener entre 1 y 50 caracteres.",
       createAndSelect: "Crear y usar perfil",
+      edit: "Editar perfil",
+      editNamed: "Editar perfil de {{name}}",
+      delete: "Eliminar perfil",
+      deleteConfirmTitle: "¿Eliminar el perfil de {{name}}?",
+      deleteConfirm:
+        "Este perfil dejará de estar disponible en tu cuenta. Esta acción no se puede deshacer.",
     },
     authErrors: {
       INVALID_URL: "Introduce una dirección sin credenciales, parámetros ni fragmentos.",
@@ -105,6 +111,12 @@ export const authResources = {
       name: "Profile name",
       nameLength: "The name must contain 1–50 characters.",
       createAndSelect: "Create and use profile",
+      edit: "Edit profile",
+      editNamed: "Edit {{name}}’s profile",
+      delete: "Delete profile",
+      deleteConfirmTitle: "Delete {{name}}’s profile?",
+      deleteConfirm:
+        "This profile will no longer be available in your account. This action cannot be undone.",
     },
     authErrors: {
       INVALID_URL: "Enter an address without credentials, parameters or fragments.",
@@ -165,6 +177,12 @@ export const authResources = {
       name: "Nome do perfil",
       nameLength: "O nome deve ter de 1 a 50 caracteres.",
       createAndSelect: "Criar e usar perfil",
+      edit: "Editar perfil",
+      editNamed: "Editar perfil de {{name}}",
+      delete: "Excluir perfil",
+      deleteConfirmTitle: "Excluir o perfil de {{name}}?",
+      deleteConfirm:
+        "Este perfil não estará mais disponível na sua conta. Esta ação não pode ser desfeita.",
     },
     authErrors: {
       INVALID_URL: "Informe um endereço sem credenciais, parâmetros ou fragmentos.",

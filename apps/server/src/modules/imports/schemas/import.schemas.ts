@@ -18,7 +18,13 @@ const basic = z.object({
 const key = storageKey.refine(Boolean);
 const fileTarget = basic.omit({ storageId: true });
 export const mediaTargetSchema = fileTarget
-  .extend({ type: z.enum(["MOVIE", "SERIES"]) })
+  .extend({
+    type: z.enum(["MOVIE", "SERIES"]),
+    operationId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+  })
   .refine(
     (target) =>
       Number(Boolean(target.tmdbId)) +

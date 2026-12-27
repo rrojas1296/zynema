@@ -16,7 +16,7 @@ async function bootstrap() {
   app.enableCors({
     origin: environment.CORS_ORIGINS,
     credentials: false,
-    allowedHeaders: ["Content-Type", "Authorization", "Range"],
+    allowedHeaders: ["Content-Type", "Authorization", "Range", "X-Upload-Checksum"],
     exposedHeaders: ["Accept-Ranges", "Content-Range"],
     maxAge: 600,
   });

@@ -63,6 +63,14 @@ export class StorageService {
     return this.operate(this.encryption.open(id, storage.credentials), action);
   }
 
+  // Recovery must still be able to clean up a disabled/soft-deleted storage.
+  // This is internal only; user-facing creation/transfer uses operateSaved.
+  async operateUploadRecovery<T>(id: string, action: (provider: Provider) => Promise<T>) {
+    const storage = await this.db.storage.findUnique({ where: { id }, select: { credentials: true } });
+    if (!storage) throw new NotFoundException("NOT_FOUND");
+    return this.operate(this.encryption.open(id, storage.credentials), action);
+  }
+
   list(query: { q: string; page: number; limit: number }) {
     const where = { deleted: false, name: { contains: query.q, mode: "insensitive" as const } };
     return this.db

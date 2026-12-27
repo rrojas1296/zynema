@@ -11,6 +11,7 @@ services:
       - "5173:5173"
     depends_on:
       - server
+      - worker
     networks:
       - zynema
     volumes:
@@ -30,6 +31,30 @@ services:
       dockerfile: apps/server/Dockerfile.dev
     ports:
       - "8000:8000"
+    env_file:
+      - apps/server/.env.development
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - zynema
+    volumes:
+      - ./apps/server/src:/app/apps/server/src
+      - ./apps/server/prisma:/app/apps/server/prisma:ro
+      - ./apps/server/prisma.config.ts:/app/apps/server/prisma.config.ts:ro
+      - ./apps/server/tsconfig.json:/app/apps/server/tsconfig.json:ro
+      - ./apps/server/tsconfig.build.json:/app/apps/server/tsconfig.build.json:ro
+      - ./apps/server/nest-cli.json:/app/apps/server/nest-cli.json:ro
+      - ${ZYNEMA_MEDIA_DIR:-./media}:/media
+
+  worker:
+    container_name: zynema-upload-worker
+    restart: unless-stopped
+    stop_grace_period: 1m
+    command: sh -c 'pnpm db:generate && pnpm start:worker:dev'
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile.dev
     env_file:
       - apps/server/.env.development
     depends_on:

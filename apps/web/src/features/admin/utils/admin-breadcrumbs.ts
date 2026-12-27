@@ -15,6 +15,7 @@ const sectionLabels: Record<string, string> = {
   genres: "genres",
   activity: "activity",
   processing: "processing",
+  uploads: "uploads",
   trash: "trash",
   settings: "settings",
 };

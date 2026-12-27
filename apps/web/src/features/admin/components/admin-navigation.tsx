@@ -8,6 +8,7 @@ import {
   ListFilter,
   Activity,
   ScanLine,
+  Upload,
   Trash,
   Settings,
   Receipt,
@@ -36,6 +37,7 @@ const groups = [
     links: [
       ["/admin", "dashboard", LayoutDashboard],
       ["/admin/media", "media", Clapperboard],
+      ["/admin/uploads", "uploads", Upload],
       ["/admin/genres", "genres", ListFilter],
     ],
   },
