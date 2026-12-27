@@ -13,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { test } from "node:test";
 import { LocalStorageProvider } from "../node_modules/.cache/upload-tests/modules/storage/providers/local-storage.provider.js";
 import { S3StorageProvider } from "../node_modules/.cache/upload-tests/modules/storage/providers/s3-storage.provider.js";
@@ -169,9 +169,10 @@ function serviceFixture(provider, overrides = {}) {
   };
 }
 
-function remoteFixture() {
+function remoteFixture(type = "S3") {
   const provider = new S3StorageProvider({
-    type: "S3",
+    type,
+    ...(type === "BACKBLAZE_B2" ? { endpoint: "https://s3.us-west-004.backblazeb2.com" } : {}),
     region: "us-east-1",
     bucket: "fixture",
     prefix: "",
@@ -385,6 +386,200 @@ test("S3 signatures carry the requested SHA256 without making a provider request
   );
   assert.equal(url.searchParams.get("partNumber"), "1");
   provider.destroy();
+});
+
+test("B2 multipart omits AWS-only checksum fields in creation, signing and completion", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const commands = [];
+  provider.client.send = async (command) => {
+    commands.push(command);
+    if (command.constructor.name === "CreateMultipartUploadCommand")
+      return { UploadId: "b2-upload" };
+    if (command.constructor.name === "ListPartsCommand")
+      return { Parts: [{ PartNumber: 1, Size: bytes.length, ETag: '"etag"' }] };
+    return {};
+  };
+  assert.equal(await provider.startUpload("movie.mp4", "video/mp4", randomUUID()), "b2-upload");
+  assert.equal(commands[0].input.ChecksumAlgorithm, undefined);
+  const url = new URL(
+    await provider.signPart("movie.mp4", "b2-upload", 1, bytes.length, sha(bytes)),
+  );
+  assert.equal(url.searchParams.has("x-amz-checksum-sha256"), false);
+  assert.equal(url.searchParams.has("x-amz-sdk-checksum-algorithm"), false);
+  // Exercise the real provider methods, not remoteFixture's doubles.
+  provider.listParts = S3StorageProvider.prototype.listParts.bind(provider);
+  await S3StorageProvider.prototype.completeUpload.call(
+    provider,
+    "movie.mp4",
+    "b2-upload",
+    bytes.length,
+    67108864,
+    [{ number: 1, size: bytes.length, checksum: sha(bytes), etag: '"etag"' }],
+  );
+  assert.equal(commands.at(-1).input.MultipartUpload.Parts[0].ChecksumSHA256, undefined);
+  await assert.rejects(
+    S3StorageProvider.prototype.completeUpload.call(
+      provider,
+      "movie.mp4",
+      "b2-upload",
+      bytes.length,
+      67108864,
+      [{ number: 1, size: bytes.length, checksum: sha(bytes), etag: '"changed"' }],
+    ),
+    /Unexpected multipart manifest/,
+  );
+});
+
+test("B2 verifies every completed object range against the browser SHA256 manifest", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const ranges = [];
+  provider.client.send = async (command) => {
+    ranges.push(command.input.Range);
+    const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(command.input.Range);
+    const buffer = bytes.subarray(Number(start), Number(end) + 1);
+    return {
+      Body: Readable.from([buffer]),
+      ContentLength: buffer.length,
+      ContentRange: `bytes ${start}-${end}/${bytes.length}`,
+    };
+  };
+  const partSize = 8;
+  const parts = [];
+  for (let offset = 0; offset < bytes.length; offset += partSize) {
+    const buffer = bytes.subarray(offset, offset + partSize);
+    parts.push({ number: parts.length + 1, size: buffer.length, checksum: sha(buffer) });
+  }
+  await provider.verifyUploadParts("movie.mp4", bytes.length, partSize, parts, guard.signal);
+  assert.equal(ranges.length, parts.length);
+  assert.equal(ranges[0], "bytes=0-7");
+  await assert.rejects(
+    provider.verifyUploadParts("movie.mp4", bytes.length, partSize, [], guard.signal),
+    /Incomplete multipart/,
+  );
+});
+
+test("B2 verification rejects corrupt, truncated, oversized or ignored ranges and closes streams", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  for (const [bodyBytes, range] of [
+    [Buffer.alloc(bytes.length), `bytes 0-${bytes.length - 1}/${bytes.length}`],
+    [bytes.subarray(1), `bytes 0-${bytes.length - 1}/${bytes.length}`],
+    [Buffer.concat([bytes, Buffer.from("extra")]), `bytes 0-${bytes.length - 1}/${bytes.length}`],
+    [bytes, undefined],
+  ]) {
+    const body = Readable.from([bodyBytes]);
+    provider.client.send = async () => ({
+      Body: body,
+      ContentLength: bytes.length,
+      ContentRange: range,
+    });
+    await assert.rejects(
+      provider.verifyUploadParts(
+        "movie.mp4",
+        bytes.length,
+        67108864,
+        [{ number: 1, size: bytes.length, checksum: sha(bytes) }],
+        guard.signal,
+      ),
+      /Upload verification/,
+    );
+    assert.equal(body.destroyed, true);
+  }
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    provider.verifyUploadParts(
+      "movie.mp4",
+      bytes.length,
+      67108864,
+      [{ number: 1, size: bytes.length, checksum: sha(bytes) }],
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+});
+
+test("B2 verification aborts an active stalled response and destroys its stream", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const controller = new AbortController();
+  const body = new PassThrough();
+  provider.client.send = async (_command, { abortSignal }) => {
+    // Model the Node S3 handler propagating request cancellation to its response.
+    abortSignal.addEventListener("abort", () => body.destroy(abortSignal.reason), { once: true });
+    setImmediate(() => {
+      body.write(bytes.subarray(0, 2));
+      controller.abort();
+    });
+    return {
+      Body: body,
+      ContentLength: bytes.length,
+      ContentRange: `bytes 0-${bytes.length - 1}/${bytes.length}`,
+    };
+  };
+  await assert.rejects(
+    provider.verifyUploadParts(
+      "movie.mp4",
+      bytes.length,
+      67108864,
+      [{ number: 1, size: bytes.length, checksum: sha(bytes) }],
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(body.destroyed, true);
+});
+
+test("B2 ACK/status preserve ETag-bound parts without provider SHA256; worker verifies before READY", async (t) => {
+  const { provider, remote } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  provider.listParts = async () => [
+    { number: 1, size: bytes.length, checksum: null, etag: '"etag"' },
+  ];
+  let verified = 0;
+  provider.client.send = async () => {
+    verified++;
+    return {
+      Body: Readable.from([bytes]),
+      ContentLength: bytes.length,
+      ContentRange: `bytes 0-${bytes.length - 1}/${bytes.length}`,
+    };
+  };
+  const { service, state } = serviceFixture(provider, {
+    inspectSource: async () => {
+      assert.equal(verified, 1, "verify actual bytes before inspecting/publishing");
+      return { size: BigInt(bytes.length) };
+    },
+  });
+  state.upload.parts = [];
+  await service.confirm(state.upload.userId, state.upload.id, 1, sha(bytes));
+  assert.equal((await service.status(state.upload.userId, state.upload.id)).parts.length, 1);
+  await service.complete(state.upload.userId, state.upload.id);
+  remote.complete = true; // Completion succeeded but acknowledgement was lost.
+  await service.process(state.upload.id);
+  assert.equal(state.upload.status, "READY");
+  assert.equal(verified, 1);
+  assert.equal(remote.completions, 0);
+});
+
+test("B2 corrupt completed source never becomes READY, including sourceComplete recovery", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  provider.client.send = async () => ({
+    Body: Readable.from([Buffer.alloc(bytes.length)]),
+    ContentLength: bytes.length,
+    ContentRange: `bytes 0-${bytes.length - 1}/${bytes.length}`,
+  });
+  const { service, state } = serviceFixture(provider, {
+    inspectSource: async () => assert.fail("must not inspect corrupt source"),
+  });
+  state.upload.status = "QUEUED";
+  state.upload.sourceComplete = true;
+  await assert.rejects(service.process(state.upload.id), /checksum mismatch/);
+  assert.equal(state.upload.status, "ERROR");
+  assert.notEqual(state.file.status, "READY");
 });
 
 test("create input is UUID-normalized, size bounded and lastModified optional", () => {

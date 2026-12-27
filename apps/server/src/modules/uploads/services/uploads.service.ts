@@ -323,7 +323,7 @@ export class UploadsService {
             !actual ||
             actual.size !== part.size ||
             actual.etag !== part.etag ||
-            actual.checksum !== part.checksum
+            (provider.supportsPartChecksums() && actual.checksum !== part.checksum)
           )
             invalid.push(part.number);
         }
@@ -388,7 +388,11 @@ export class UploadsService {
         const remote = (await provider.listParts(upload.key, uploadId, guard.signal)).find(
           (item) => item.number === number,
         );
-        if (!remote || remote.size !== length || remote.checksum !== checksum)
+        if (
+          !remote ||
+          remote.size !== length ||
+          (provider.supportsPartChecksums() && remote.checksum !== checksum)
+        )
           throw new UnprocessableEntityException("UPLOAD_CHECKSUM_MISMATCH");
         return remote;
       });
@@ -724,6 +728,22 @@ export class UploadsService {
               where: { id, status: "PROCESSING" },
               data: { sourceComplete: true },
               include,
+            });
+          }
+          // B2 cannot attest SHA-256 through ListParts. Do not publish READY until
+          // all completed object ranges match the saved browser manifest. This also
+          // covers recovery after a lost CompleteMultipartUpload acknowledgement.
+          if (!upload.legacy) {
+            const verificationSource = upload;
+            await this.storage.operateUploadRecovery(upload.storageId, async (provider) => {
+              if (provider instanceof S3StorageProvider)
+                await provider.verifyUploadParts(
+                  verificationSource.key,
+                  Number(verificationSource.size),
+                  verificationSource.partSize,
+                  verificationSource.parts,
+                  guard.signal,
+                );
             });
           }
           const inspection = await this.imports.inspectSource(upload.storageId, upload.key);

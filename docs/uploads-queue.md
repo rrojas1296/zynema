@@ -21,9 +21,9 @@ Routes below are under `/api`. All require active ADMIN/ROOT access and each ses
 | `POST /uploads` | `{id,storageId,targetId,kind,folder,originalName,size,lastModified?}`. Client UUID is idempotent for identical input; conflicting input cannot overwrite a session. Returns `{id,mode:'local'|'multipart',partSize}`. |
 | `GET /uploads` | Own unfinished sessions plus up to 100 terminal sessions updated in the last seven days. |
 | `GET /uploads/:id` | Current snapshot, without waiting behind a transfer or inspection lock. |
-| `POST /uploads/:id/parts/:number` | S3 signing request **`{checksum:<hex SHA256>}`**. Response `{url}` binds this checksum; renew the signature for every attempt. |
+| `POST /uploads/:id/parts/:number` | S3 signing request **`{checksum:<hex SHA256>}`**. Response `{url}` binds the AWS checksum where supported; B2 uses deferred worker verification described below. Renew the signature for every attempt. |
 | `PUT /uploads/:id/parts/:number` | Local binary chunk, `Content-Type: application/octet-stream` and `X-Upload-Checksum: <hex SHA256>`. Exact expected size and digest are required. |
-| `POST /uploads/:id/parts/:number/confirm` | S3 acknowledgement `{checksum}`. Checks provider size, ETag and SHA-256 before persisting confirmation. |
+| `POST /uploads/:id/parts/:number/confirm` | S3 acknowledgement `{checksum}`. Checks provider size/ETag and, on AWS, SHA-256 before persisting confirmation. B2 SHA-256 verification happens before READY. |
 | `POST /uploads/:id/complete` | Persist `QUEUED` and return a snapshot promptly. Repeated calls are safe; inspection is not part of this HTTP request. |
 | `POST /uploads/:id/retry` | Retry a failed complete source. If an unpublished source lost provider parts, reopen `UPLOADING`, retaining valid confirmations and renewing inactivity retention, so missing chunks can be resent. Never reopen a published/terminal source. |
 | `DELETE /uploads/:id` | Idempotent cancellation, HTTP 204, with eventual worker cleanup. Never deletes a READY file. |
@@ -87,7 +87,14 @@ Optional environment settings (also in `apps/server/.env.development.example`):
 | `UPLOAD_LOCK_TIMEOUT_SECONDS` | `7200` | 7200..14400; bounded long-operation lock. |
 | `UPLOAD_QUEUE_SCHEMA` | `upload_jobs` | Dedicated non-system schema; do not point at application tables. |
 
-For S3-compatible storage, configure bucket CORS for the web origin and PUT requests. The provider must support SHA-256 multipart checksums and expose them through ListParts; ETags alone are not trusted as SHA-256. API CORS also permits `X-Upload-Checksum`. Browser uploads to signed URLs carry **no API Authorization header**. Real provider compatibility/cost must be checked against the deployed bucket; automated tests use a provider double, not paid cloud resources.
+For S3-compatible storage, configure bucket CORS for the **actual web origin** and PUT requests (plus GET/HEAD for playback). Allow the request's `Content-Type`; exposing `ETag` is also recommended. A private bucket remains private: signed URLs do not require making it public. API CORS also permits `X-Upload-Checksum`. Browser uploads to signed URLs carry **no API Authorization header**.
+
+- **AWS S3:** SHA-256 is bound into multipart signing and checked against ListParts; ETags alone are not trusted as SHA-256.
+- **Backblaze B2:** its S3 multipart API exposes ETags but does not provide the same AWS additional-checksum contract. B2 uploads therefore omit AWS-specific checksum algorithm/headers. Confirmations and resumption bind size/ETag; the worker then reads every completed object's range, bounded and streamed, and compares actual SHA-256 with the browser manifest **before inspection/publication as READY**. This also runs after a lost completion acknowledgement or a recovered `sourceComplete` state. Corruption, truncated/oversized bodies, ignored ranges and cancelled verification cannot publish READY. Legacy sessions without a digest manifest retain their existing legacy behavior.
+
+**B2 cost/performance:** this integrity check reads the full completed object once per processing attempt (using one range request per part). It adds worker time, provider requests and B2-to-worker transfer, subject to the bucket's pricing. It is not a browser re-upload. Do not remove verification or equate an ETag with SHA-256 to avoid this read.
+
+Real provider compatibility, CORS and cost must be checked against the deployed bucket; automated tests use a B2/S3 provider double, not paid cloud resources. If a B2 upload still fails immediately, capture the failed PUT's HTTP status/B2 error code or browser CORS message. Do not share signed URL query strings, tokens or application keys.
 
 Monitor `docker compose -f compose.dev.yaml logs -f worker` and the upload center. If jobs stay QUEUED, check worker availability, migration status, dedicated-schema permissions, storage access and ffprobe. Jobs retry/back off, but unavailable infrastructure is not hidden as successful progress.
 
@@ -104,7 +111,7 @@ pnpm --filter web build
 pnpm --filter web lint
 ```
 
-The upload suite has 27 passing tests including nested DB cases: real local streaming/atomic publication, corruption/truncation/interruption/symlink checks, S3 ACK/manifest reconciliation, cancellation and READY safety, lock-connection loss, restart recovery, actual pg-boss dispatch, and an HTTP test using real authentication/PostgreSQL/ffmpeg/ffprobe. The HTTP test also checks concurrent manual-title creation, ownership and roles. Existing server suites also passed against the isolated DB.
+The upload suite has 33 passing tests including nested DB cases: real local streaming/atomic publication, corruption/truncation/interruption/symlink checks, S3 ACK/manifest reconciliation, cancellation and READY safety, lock-connection loss, restart recovery, actual pg-boss dispatch, B2-compatible signing/ETag acknowledgements plus bounded post-completion SHA-256 verification/corruption rejection, and an HTTP test using real authentication/PostgreSQL/ffmpeg/ffprobe. The HTTP test also checks concurrent manual-title creation, ownership and roles. Existing server suites also passed against the isolated DB.
 
 Web Node tests cover global lifetime, resumability, every retained chunk's digest, atomic batches, account/server isolation, cancellation races, durable pre-session cancellation, cross-tab storage and terminal-history bounds. Browser tests MUST use `playwright-cli` (see root `AGENTS.md`):
 
