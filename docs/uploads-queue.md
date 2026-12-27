@@ -77,6 +77,28 @@ pnpm --filter server start:prod
 pnpm --filter server start:worker
 ```
 
+### Railway production (Backblaze B2 / S3)
+
+The `server` service runs the API only. Add a separate private service named `worker` in the **same Railway environment**:
+
+1. Connect the same GitHub repository and branch as `server`. Use the repository root as the build context and `apps/server/Dockerfile` as the Dockerfile path. This image already includes ffprobe and builds both entry points.
+2. Set the worker's **Start Command** to `node dist/worker.js`. Do not add a public domain or HTTP healthcheck, and keep Serverless sleeping disabled so it can poll PostgreSQL continuously. One replica is sufficient to start.
+3. In the worker's Variables, reference the API's database URL and secrets rather than generating new ones:
+
+   ```text
+   DATABASE_URL=${{server.DATABASE_URL}}
+   STORAGE_ENCRYPTION_KEY=${{server.STORAGE_ENCRYPTION_KEY}}
+   JWT_SECRET=${{server.JWT_SECRET}}
+   INSTALLATION_TOKEN=${{server.INSTALLATION_TOKEN}}
+   CORS_ORIGINS=https://worker.invalid
+   ```
+
+   `CORS_ORIGINS` is required by the shared environment validator and must use HTTPS in production. The placeholder is safe for the worker because it does not serve HTTP; leave the API's actual CORS setting unchanged. If `UPLOAD_QUEUE_SCHEMA` is explicitly configured, keep the same value on worker redeploys. For B2/S3 there is no shared media volume to mount; the worker reads the bucket configuration and encrypted credentials from PostgreSQL. A separate service without a shared media filesystem is **not** a deployment recipe for local-disk uploads.
+4. Before starting the worker, make sure `prisma migrate deploy` has already run against this environment's application database. Do not reset the database. The worker initializes its own pg-boss schema; its PostgreSQL role needs permission to create or migrate that schema.
+5. In the worker's deploy logs, look for `Durable upload worker and recovery dispatcher started`. Existing `QUEUED` uploads are picked up automatically, so do not cancel or re-upload them just to trigger validation. If they remain queued with `Upload dispatch failed`, check that the worker points at the same migrated database and has the necessary database permissions.
+
+`Awaiting validation` means `QUEUED` (no worker has started processing the job yet). Once it changes to `PROCESSING`, B2 verification reads the complete object before running ffprobe, so large files can take longer even after the browser shows 100%.
+
 Optional environment settings (also in `apps/server/.env.development.example`):
 
 | Setting | Default | Notes |
@@ -96,7 +118,7 @@ For S3-compatible storage, configure bucket CORS for the **actual web origin** a
 
 Real provider compatibility, CORS and cost must be checked against the deployed bucket; automated tests use a B2/S3 provider double, not paid cloud resources. If a B2 upload still fails immediately, capture the failed PUT's HTTP status/B2 error code or browser CORS message. Do not share signed URL query strings, tokens or application keys.
 
-Monitor `docker compose -f compose.dev.yaml logs -f worker` and the upload center. If jobs stay QUEUED, check worker availability, migration status, dedicated-schema permissions, storage access and ffprobe. Jobs retry/back off, but unavailable infrastructure is not hidden as successful progress.
+Monitor `docker compose -f compose.dev.yaml logs -f worker` and the upload center. If jobs stay QUEUED, check worker availability, migration status and dedicated-schema permissions. If the center reports a generic processing failure, search the worker logs for `Upload processing failed` and the upload session UUID. `stage` identifies where processing stopped (`prepare`, `finalize`, `verify`, `inspect`, or `publish`); `reason` gives a fixed diagnostic code where available. These entries omit filenames, object keys, signed URLs, raw stderr and credentials. Reuse the existing upload with **Retry** instead of deleting it while investigating.
 
 ## Verification
 

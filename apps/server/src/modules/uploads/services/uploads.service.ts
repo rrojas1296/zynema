@@ -4,6 +4,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -14,7 +15,7 @@ import type { Environment } from "../../../config/environment.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { ImportsService } from "../../imports/services/imports.service.js";
-import { videoFormat } from "../../processing/services/ffprobe.service.js";
+import { VideoInspectionException, videoFormat } from "../../processing/services/ffprobe.service.js";
 import { LocalStorageProvider } from "../../storage/providers/local-storage.provider.js";
 import { S3StorageProvider } from "../../storage/providers/s3-storage.provider.js";
 import { StorageService } from "../../storage/services/storage.service.js";
@@ -54,9 +55,41 @@ export const uploadInput = z.object({
 type Upload = Prisma.UploadSessionGetPayload<{ include: { parts: true } }>;
 type Input = z.infer<typeof uploadInput>;
 const include = { parts: { orderBy: { number: "asc" as const } } };
+type ProcessingStage = "prepare" | "finalize" | "verify" | "inspect" | "publish";
+
+function processingFailureReason(error: unknown): string {
+  if (error instanceof VideoInspectionException) return error.reason;
+  if (error instanceof NotFoundException) return "NOT_FOUND";
+  if (error instanceof Error) {
+    switch (error.message) {
+      case "Incomplete multipart manifest":
+      case "Unexpected multipart manifest":
+      case "Incomplete upload":
+        return "INCOMPLETE_OR_INVALID_MANIFEST";
+      case "Upload verification range mismatch":
+      case "Upload verification body missing":
+        return "INVALID_RANGE_RESPONSE";
+      case "Upload verification checksum mismatch":
+        return "CHECKSUM_MISMATCH";
+      case "Upload verification size mismatch":
+      case "Upload size mismatch":
+        return "SIZE_MISMATCH";
+    }
+  }
+  // Never log exception objects, error messages, filenames, or S3 metadata verbatim.
+  const metadata = error instanceof Error && "$metadata" in error ? error.$metadata : undefined;
+  const status = metadata && typeof metadata === "object" && "httpStatusCode" in metadata
+    ? metadata.httpStatusCode
+    : undefined;
+  if (typeof status === "number" && Number.isInteger(status) && status >= 300 && status <= 599)
+    return `STORAGE_HTTP_${status}`;
+  return "UNKNOWN";
+}
 
 @Injectable()
 export class UploadsService {
+  private readonly logger = new Logger(UploadsService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly storage: StorageService,
@@ -681,6 +714,7 @@ export class UploadsService {
           return;
         }
         if (!["QUEUED", "PROCESSING", "ERROR"].includes(upload.status)) return;
+        let stage: ProcessingStage = "prepare";
         try {
           await guard.assertHeld();
           upload = await this.db.uploadSession.update({
@@ -693,6 +727,7 @@ export class UploadsService {
             data: { status: "PROCESSING" },
           });
           if (!upload.sourceComplete) {
+            stage = "finalize";
             const current = upload;
             await this.storage.operateUploadRecovery(upload.storageId, async (provider) => {
               if (provider instanceof S3StorageProvider) {
@@ -734,6 +769,7 @@ export class UploadsService {
           // all completed object ranges match the saved browser manifest. This also
           // covers recovery after a lost CompleteMultipartUpload acknowledgement.
           if (!upload.legacy) {
+            stage = "verify";
             const verificationSource = upload;
             await this.storage.operateUploadRecovery(upload.storageId, async (provider) => {
               if (provider instanceof S3StorageProvider)
@@ -746,8 +782,10 @@ export class UploadsService {
                 );
             });
           }
+          stage = "inspect";
           const inspection = await this.imports.inspectSource(upload.storageId, upload.key);
           if (inspection.size !== upload.size) throw new Error("Upload size mismatch");
+          stage = "publish";
           await guard.assertHeld();
           await this.db.$transaction([
             this.db.mediaFile.update({
@@ -761,6 +799,9 @@ export class UploadsService {
           ]);
           // Cleanup is a separate dispatch AFTER the READY commit has been observed, never in a catch.
         } catch (error) {
+          this.logger.warn(
+            `Upload processing failed: uploadId=${upload.id} mode=${upload.mode} stage=${stage} reason=${processingFailureReason(error)} sourceComplete=${upload.sourceComplete}`,
+          );
           await guard.assertHeld();
           await this.db.uploadSession.updateMany({
             where: { id, status: "PROCESSING" },

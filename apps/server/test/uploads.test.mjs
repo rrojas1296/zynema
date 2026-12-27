@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { test } from "node:test";
+import { VideoInspectionException } from "../node_modules/.cache/upload-tests/modules/processing/services/ffprobe.service.js";
 import { LocalStorageProvider } from "../node_modules/.cache/upload-tests/modules/storage/providers/local-storage.provider.js";
 import { S3StorageProvider } from "../node_modules/.cache/upload-tests/modules/storage/providers/s3-storage.provider.js";
 import {
@@ -577,9 +578,13 @@ test("B2 corrupt completed source never becomes READY, including sourceComplete 
   });
   state.upload.status = "QUEUED";
   state.upload.sourceComplete = true;
+  const warn = t.mock.method(service.logger, "warn", () => {});
   await assert.rejects(service.process(state.upload.id), /checksum mismatch/);
   assert.equal(state.upload.status, "ERROR");
   assert.notEqual(state.file.status, "READY");
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args), [[
+    `Upload processing failed: uploadId=${state.upload.id} mode=multipart stage=verify reason=CHECKSUM_MISMATCH sourceComplete=true`,
+  ]]);
 });
 
 test("create input is UUID-normalized, size bounded and lastModified optional", () => {
@@ -728,6 +733,29 @@ test("inspection failure retains complete sources and manifests; retry reaches R
   assert.equal(state.upload.status, "READY");
   assert.equal(remote.completions, 1);
   provider.destroy();
+});
+
+test("processing diagnostics allowlist probe and storage errors without exposing source details", async (t) => {
+  const { provider } = remoteFixture();
+  t.after(() => provider.destroy());
+  const { service, state, inspection } = serviceFixture(provider);
+  const warn = t.mock.method(service.logger, "warn", () => {});
+  state.upload.status = "QUEUED";
+  state.upload.originalName = "private-name.mp4";
+  const storageError = Object.assign(new Error("https://bucket.invalid/movie?X-Amz-Signature=secret"), {
+    $metadata: { httpStatusCode: 403, requestId: "private-request" },
+  });
+  inspection.inspectSource = async () => { throw storageError; };
+  await assert.rejects(service.process(state.upload.id), (error) => error === storageError);
+  await service.retry(state.upload.userId, state.upload.id);
+  inspection.inspectSource = async () => { throw new VideoInspectionException("PROBE_TIMEOUT"); };
+  await assert.rejects(service.process(state.upload.id), /INSPECTION_FAILED/);
+  assert.equal(state.upload.error, "UPLOAD_PROCESSING_FAILED");
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args),
+    ["STORAGE_HTTP_403", "PROBE_TIMEOUT"].map((reason) => [
+      `Upload processing failed: uploadId=${state.upload.id} mode=multipart stage=inspect reason=${reason} sourceComplete=true`,
+    ]),
+  );
 });
 
 test("ambiguous READY commit never deletes or downgrades a READY source", async () => {

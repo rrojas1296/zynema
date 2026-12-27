@@ -48,12 +48,21 @@ export function videoFormat(key: string) {
   return { extension, ...formats[extension as keyof typeof formats] };
 }
 
+export class VideoInspectionException extends UnprocessableEntityException {
+  constructor(
+    readonly reason: "PROBE_TIMEOUT" | "PROBE_OUTPUT_LIMIT" | "PROBE_EXEC_FAILED" | "INVALID_PROBE_OUTPUT",
+  ) {
+    super("INSPECTION_FAILED");
+  }
+}
+
 @Injectable()
 export class FfprobeService {
   async inspect(source: string, key: string, remote: boolean) {
     const { extension, format, mime } = videoFormat(key);
+    let stdout: string;
     try {
-      const { stdout } = await execute(
+      const result = await execute(
         "ffprobe",
         [
           "-v",
@@ -73,6 +82,15 @@ export class FfprobeService {
         ],
         { timeout: 20_000, killSignal: "SIGKILL", maxBuffer: 512 * 1024 },
       );
+      stdout = result.stdout;
+    } catch (error) {
+      // execFile errors can include the entire command, including a signed URL.
+      if (error instanceof Error && "code" in error && error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+        throw new VideoInspectionException("PROBE_OUTPUT_LIMIT");
+      const timedOut = error instanceof Error && "killed" in error && error.killed === true;
+      throw new VideoInspectionException(timedOut ? "PROBE_TIMEOUT" : "PROBE_EXEC_FAILED");
+    }
+    try {
       const { format: container, streams } = probe.parse(JSON.parse(stdout));
       const video = streams.find((stream) => stream.codec_type === "video" && stream.height);
       const duration = Number(container.duration);
@@ -114,7 +132,7 @@ export class FfprobeService {
         },
       };
     } catch {
-      throw new UnprocessableEntityException("INSPECTION_FAILED");
+      throw new VideoInspectionException("INVALID_PROBE_OUTPUT");
     }
   }
 }
