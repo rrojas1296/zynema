@@ -1,4 +1,5 @@
 import { CatalogImage } from "@/features/catalog/components/catalog-image";
+import { heroImageSource } from "@/features/catalog/utils/hero-image";
 
 export function HeroBackdrop({
   backdrop,
@@ -11,8 +12,8 @@ export function HeroBackdrop({
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
       <CatalogImage
         key={`${backdrop}-${poster}`}
-        src={backdrop}
-        fallbackSrc={poster}
+        src={heroImageSource(backdrop)}
+        fallbackSrc={heroImageSource(poster)}
         eager
         className="size-full [&>svg]:hidden"
         imageClassName="object-[65%_top] sm:object-[center_25%]"

@@ -31,6 +31,12 @@ Los degradados interpolan en OKLab si el navegador lo soporta, con la interpolac
 - Conservar fotografías, posters y overlays de contraste del reproductor y catálogo. En autenticación, la foto lleva un degradado oscuro neutro, sin teñir toda la pantalla con `secondary`.
 - No convertir cada control en un panel: los campos, badges neutros, filas y estados hover pueden seguir usando rellenos planos discretos.
 
+## Imágenes del hero
+
+- El hero web solicita `original` para imágenes de TMDB, tanto fondo como póster de respaldo, mediante `src/features/catalog/utils/hero-image.ts`. Es la resolución del archivo disponible, no una garantía de 4K.
+- La conversión se aplica solo en `HeroBackdrop`: no modificar tamaños de tarjetas, datos guardados, Android ni URLs de otros proveedores. Mantener recorte, overlays, carga prioritaria y respaldo existentes.
+- `tests/hero-image.test.mjs` comprueba la conversión y los proveedores personalizados; `tests/hero-image.playwright.txt` verifica solicitudes reales interceptadas a 375/1280 px, respaldo ante error y tarjetas sin cambios mediante `playwright-cli`.
+
 ## Controles de fecha
 
 - Usar `DatePicker` de `src/components/shared/date-picker.tsx` para fechas y `DateTimePicker` de `src/components/shared/date-time-picker.tsx` para fecha y hora. No introducir campos HTML `date` o `datetime-local`.

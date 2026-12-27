@@ -1,0 +1,48 @@
+async page => {
+  const origin = new URL(page.url()).origin;
+  const errors = [], requests = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII=', 'base64');
+  for (const pattern of ['https://image.tmdb.org/**', 'https://art.example/**']) {
+    await page.route(pattern, route => {
+      requests.push(route.request().url());
+      return route.fulfill(route.request().url().endsWith('/missing.jpg')
+        ? { status: 404, body: '' }
+        : { status: 200, contentType: 'image/png', body: pixel });
+    });
+  }
+  await page.goto(`${origin}/connect`);
+  await page.locator('main').waitFor();
+  await page.evaluate(async () => {
+    const dep = name => performance.getEntriesByType('resource').find(entry => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, { HeroBackdrop }, { CatalogImage }] = await Promise.all([
+      import(dep('react.js')), import(dep('react-dom_client.js')),
+      import('/src/features/catalog/components/hero-backdrop.tsx'), import('/src/features/catalog/components/catalog-image.tsx'),
+    ]);
+    document.getElementById('root').style.display = 'none';
+    const host = document.createElement('main'); document.body.append(host);
+    const h = React.createElement;
+    const hero = (id, backdrop, poster) => h('section', { id, className: 'relative isolate h-60 overflow-hidden' }, h(HeroBackdrop, { backdrop, poster }));
+    ReactDOM.createRoot(host).render(h('div', null,
+      hero('original-hero', 'https://image.tmdb.org/t/p/w1280/backdrop.jpg', 'https://image.tmdb.org/t/p/w500/poster.jpg'),
+      hero('fallback-hero', 'https://image.tmdb.org/t/p/w1280/missing.jpg', 'https://image.tmdb.org/t/p/w500/fallback.jpg'),
+      hero('custom-hero', 'https://art.example/w1280/custom.jpg', null),
+      hero('empty-hero', null, null),
+      h('div', { id: 'thumbnail', className: 'h-40 w-24' }, h(CatalogImage, { src: 'https://image.tmdb.org/t/p/w500/card.jpg', eager: true, className: 'size-full' })),
+    ));
+  });
+  const expected = { 'original-hero': 'https://image.tmdb.org/t/p/original/backdrop.jpg', 'fallback-hero': 'https://image.tmdb.org/t/p/original/fallback.jpg', 'custom-hero': 'https://art.example/w1280/custom.jpg', thumbnail: 'https://image.tmdb.org/t/p/w500/card.jpg' };
+  await page.waitForFunction(expected => Object.entries(expected).every(([id, src]) => {
+    const img = document.querySelector(`#${id} img`);
+    return img?.getAttribute('src') === src && img.complete && img.naturalWidth > 0;
+  }), expected);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [id, src] of Object.entries(expected))
+      if (await page.locator(`#${id} img`).getAttribute('src') !== src) throw new Error(`Unexpected source ${id}`);
+    if (await page.locator('#empty-hero img').count()) throw new Error('Missing artwork should not create an image');
+  }
+  if (requests.some(url => /\/w1280\//.test(url) && url.includes('image.tmdb.org'))) throw new Error('Hero requested a resized backdrop');
+  if (errors.length) throw new Error(errors.join('\n'));
+  return { status: 'ok', widths: [375, 1280], requests, runtimeErrors: errors };
+}
