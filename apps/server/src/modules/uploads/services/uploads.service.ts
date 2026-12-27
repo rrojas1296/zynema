@@ -17,7 +17,7 @@ import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { ImportsService } from "../../imports/services/imports.service.js";
 import { VideoInspectionException, videoFormat } from "../../processing/services/ffprobe.service.js";
 import { LocalStorageProvider } from "../../storage/providers/local-storage.provider.js";
-import { S3StorageProvider } from "../../storage/providers/s3-storage.provider.js";
+import { B2RangeVerificationError, S3StorageProvider } from "../../storage/providers/s3-storage.provider.js";
 import { StorageService } from "../../storage/services/storage.service.js";
 import { storageKey } from "../../storage/schemas/storage.schemas.js";
 import { UploadLockService } from "./upload-lock.service.js";
@@ -58,7 +58,8 @@ const include = { parts: { orderBy: { number: "asc" as const } } };
 type ProcessingStage = "prepare" | "finalize" | "verify" | "inspect" | "publish";
 
 function processingFailureReason(error: unknown): string {
-  if (error instanceof VideoInspectionException) return error.reason;
+  if (error instanceof VideoInspectionException || error instanceof B2RangeVerificationError)
+    return error.reason;
   if (error instanceof NotFoundException) return "NOT_FOUND";
   if (error instanceof Error) {
     switch (error.message) {
@@ -66,12 +67,6 @@ function processingFailureReason(error: unknown): string {
       case "Unexpected multipart manifest":
       case "Incomplete upload":
         return "INCOMPLETE_OR_INVALID_MANIFEST";
-      case "Upload verification range mismatch":
-      case "Upload verification body missing":
-        return "INVALID_RANGE_RESPONSE";
-      case "Upload verification checksum mismatch":
-        return "CHECKSUM_MISMATCH";
-      case "Upload verification size mismatch":
       case "Upload size mismatch":
         return "SIZE_MISMATCH";
     }
@@ -799,8 +794,11 @@ export class UploadsService {
           ]);
           // Cleanup is a separate dispatch AFTER the READY commit has been observed, never in a catch.
         } catch (error) {
+          const range = error instanceof B2RangeVerificationError
+            ? ` part=${error.part} phase=${error.phase} receivedBytes=${error.receivedBytes} expectedBytes=${error.expectedBytes}`
+            : "";
           this.logger.warn(
-            `Upload processing failed: uploadId=${upload.id} mode=${upload.mode} stage=${stage} reason=${processingFailureReason(error)} sourceComplete=${upload.sourceComplete}`,
+            `Upload processing failed: uploadId=${upload.id} mode=${upload.mode} stage=${stage} reason=${processingFailureReason(error)} sourceComplete=${upload.sourceComplete}${range}`,
           );
           await guard.assertHeld();
           await this.db.uploadSession.updateMany({

@@ -502,6 +502,48 @@ test("B2 verification rejects corrupt, truncated, oversized or ignored ranges an
   );
 });
 
+test("B2 verification reports the failed part and read phase without retaining SDK errors", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const secret = "https://bucket.invalid/movie?X-Amz-Signature=fake-secret";
+  const partSize = Math.ceil(bytes.length / 2);
+  const parts = [bytes.subarray(0, partSize), bytes.subarray(partSize)].map((buffer, index) => ({
+    number: index + 1, size: buffer.length, checksum: sha(buffer),
+  }));
+  for (const phase of ["request", "body"]) {
+    let calls = 0;
+    provider.client.send = async () => {
+      if (++calls === 1) return {
+        Body: Readable.from([bytes.subarray(0, partSize)]),
+        ContentLength: partSize,
+        ContentRange: `bytes 0-${partSize - 1}/${bytes.length}`,
+      };
+      const error = Object.assign(new Error(secret), { cause: { code: "ECONNRESET", url: secret } });
+      if (phase === "request") throw error;
+      const body = Readable.from((async function* () {
+        yield bytes.subarray(partSize, partSize + 2);
+        await new Promise(setImmediate);
+        throw error;
+      })());
+      return {
+        Body: body,
+        ContentLength: bytes.length - partSize,
+        ContentRange: `bytes ${partSize}-${bytes.length - 1}/${bytes.length}`,
+      };
+    };
+    await assert.rejects(provider.verifyUploadParts("movie.mp4", bytes.length, partSize, parts, guard.signal), (error) => {
+      assert.equal(error.reason, "ECONNRESET");
+      assert.equal(error.part, 2);
+      assert.equal(error.phase, phase);
+      assert.equal(error.expectedBytes, bytes.length - partSize);
+      assert.equal(error.receivedBytes, phase === "request" ? 0 : 2);
+      assert.equal(error.cause, undefined);
+      assert.doesNotMatch(error.stack, /fake-secret|bucket\.invalid/);
+      return true;
+    });
+  }
+});
+
 test("B2 verification aborts an active stalled response and destroys its stream", async (t) => {
   const { provider } = remoteFixture("BACKBLAZE_B2");
   t.after(() => provider.destroy());
@@ -583,7 +625,7 @@ test("B2 corrupt completed source never becomes READY, including sourceComplete 
   assert.equal(state.upload.status, "ERROR");
   assert.notEqual(state.file.status, "READY");
   assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args), [[
-    `Upload processing failed: uploadId=${state.upload.id} mode=multipart stage=verify reason=CHECKSUM_MISMATCH sourceComplete=true`,
+    `Upload processing failed: uploadId=${state.upload.id} mode=multipart stage=verify reason=CHECKSUM_MISMATCH sourceComplete=true part=1 phase=body receivedBytes=${bytes.length} expectedBytes=${bytes.length}`,
   ]]);
 });
 

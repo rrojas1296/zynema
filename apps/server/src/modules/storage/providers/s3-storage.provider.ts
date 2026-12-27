@@ -47,10 +47,36 @@ const diagnosticCodes = new Set([
   "EAI_AGAIN",
   "ECONNREFUSED",
   "ECONNRESET",
+  "ECONNABORTED",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
   "ETIMEDOUT",
+  "EPIPE",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ERR_STREAM_DESTROYED",
+  "UND_ERR_SOCKET",
   "ReadVerificationFailed",
 ]);
 const logger = new Logger("StorageConnection");
+
+function storageDiagnosticCode(error: unknown) {
+  const details = error as (NodeJS.ErrnoException & { cause?: NodeJS.ErrnoException }) | undefined;
+  return [details?.code, details?.cause?.code, error instanceof Error ? error.name : undefined]
+    .find((code) => code && diagnosticCodes.has(code));
+}
+
+export class B2RangeVerificationError extends Error {
+  constructor(
+    readonly reason: string,
+    readonly part: number,
+    readonly phase: "request" | "headers" | "body",
+    readonly receivedBytes: number,
+    readonly expectedBytes: number,
+    message = `Upload verification read failed: ${reason}`,
+  ) {
+    super(message);
+  }
+}
 
 export class S3StorageProvider implements StorageProvider {
   private readonly client: S3Client;
@@ -80,12 +106,7 @@ export class S3StorageProvider implements StorageProvider {
     try {
       return await operation();
     } catch (error) {
-      const codes = [
-        (error as NodeJS.ErrnoException | undefined)?.code,
-        (error as { cause?: NodeJS.ErrnoException } | undefined)?.cause?.code,
-        error instanceof Error ? error.name : undefined,
-      ];
-      const code = codes.find((value) => value && diagnosticCodes.has(value)) ?? "UnknownError";
+      const code = storageDiagnosticCode(error) ?? "UnknownError";
       const status =
         error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
       // Never log the SDK message, stack, endpoint, object key, or request payload.
@@ -272,34 +293,55 @@ export class S3StorageProvider implements StorageProvider {
         !/^[a-f0-9]{64}$/.test(part.checksum)
       )
         throw new Error("Unexpected multipart manifest");
-      const result = await this.client.send(
-        new GetObjectCommand({
-          Bucket: this.config.bucket,
-          Key: this.key(key),
-          Range: `bytes=${start}-${start + length - 1}`,
-        }),
-        { abortSignal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) },
-      );
-      const body = result.Body;
-      if (!(body instanceof Readable)) throw new Error("Upload verification body missing");
+      const timeout = AbortSignal.timeout(120_000);
+      let phase: B2RangeVerificationError["phase"] = "request";
+      let received = 0;
+      let body: Readable | undefined;
+      const failure = (reason: string, message?: string) =>
+        new B2RangeVerificationError(reason, part.number, phase, received, length, message);
       try {
+        const result = await this.client.send(
+          new GetObjectCommand({
+            Bucket: this.config.bucket,
+            Key: this.key(key),
+            Range: `bytes=${start}-${start + length - 1}`,
+          }),
+          { abortSignal: AbortSignal.any([signal, timeout]) },
+        );
+        phase = "headers";
+        if (!(result.Body instanceof Readable))
+          throw failure("INVALID_RANGE_RESPONSE", "Upload verification body missing");
+        body = result.Body;
         if (
           result.ContentLength !== length ||
           result.ContentRange !== `bytes ${start}-${start + length - 1}/${size}`
         )
-          throw new Error("Upload verification range mismatch");
+          throw failure("INVALID_RANGE_RESPONSE", "Upload verification range mismatch");
+        phase = "body";
         const hash = createHash("sha256");
-        let received = 0;
         for await (const chunk of body) {
           signal.throwIfAborted();
           received += chunk.length;
-          if (received > length) throw new Error("Upload verification size mismatch");
+          if (received > length)
+            throw failure("SIZE_MISMATCH", "Upload verification size mismatch");
           hash.update(chunk);
         }
-        if (received !== length || hash.digest("hex") !== part.checksum)
-          throw new Error("Upload verification checksum mismatch");
+        if (received !== length)
+          throw failure("SIZE_MISMATCH", "Upload verification size mismatch");
+        if (hash.digest("hex") !== part.checksum)
+          throw failure("CHECKSUM_MISMATCH", "Upload verification checksum mismatch");
+      } catch (error) {
+        signal.throwIfAborted(); // Preserve cancellation and loss of ownership semantics.
+        if (error instanceof B2RangeVerificationError) throw error;
+        const status = error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
+        const reason = timeout.aborted ? "RANGE_TIMEOUT"
+          : typeof status === "number" && Number.isInteger(status) && status >= 300 && status <= 599
+            ? `STORAGE_HTTP_${status}`
+            : storageDiagnosticCode(error) ?? "RANGE_READ_FAILED";
+        // Do not attach the raw SDK error: pg-boss persists the thrown error.
+        throw failure(reason);
       } finally {
-        body.destroy();
+        body?.destroy();
       }
     }
   }
