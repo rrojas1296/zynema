@@ -25,6 +25,7 @@ const metadata = z.object({
   bitrate: z.number().nullable(),
 });
 const expires = () => new Date(Date.now() + 75_000);
+const STREAM_LIMIT = 5;
 
 @Injectable()
 export class PlaybackService {
@@ -75,9 +76,7 @@ export class PlaybackService {
           userId,
           AND: [activeSession(now), { user: { mustChangePassword: false } }],
         },
-        select: {
-          user: { select: { _count: { select: { profiles: { where: { deleted: false } } } } } },
-        },
+        select: { user: { select: { role: true } } },
       });
       if (!session) throw new ForbiddenException("FORBIDDEN");
       const profile = await tx.profile.findFirst({
@@ -91,16 +90,18 @@ export class PlaybackService {
           data: { endedAt: now },
         });
       }
-      const count = await tx.playbackSession.count({
-        where: {
-          deleted: false,
-          endedAt: null,
-          expiresAt: { gt: now },
-          profile: { userId, deleted: false },
-          session: activeSession(now),
-        },
-      });
-      if (count >= session.user._count.profiles) throw new ForbiddenException("STREAM_LIMIT");
+      if (session.user.role !== "ADMIN") {
+        const count = await tx.playbackSession.count({
+          where: {
+            deleted: false,
+            endedAt: null,
+            expiresAt: { gt: now },
+            profile: { userId, deleted: false },
+            session: activeSession(now),
+          },
+        });
+        if (count >= STREAM_LIMIT) throw new ForbiddenException("STREAM_LIMIT");
+      }
       await tx.playbackSession.create({
         data: {
           id: playbackId,

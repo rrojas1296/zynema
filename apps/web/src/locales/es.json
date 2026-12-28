@@ -721,7 +721,7 @@
     "userIdentity": "Datos de la cuenta",
     "userIdentityDescription": "El nombre y el correo electrónico identifican esta cuenta. El rol controla el acceso administrativo.",
     "userLimits": "Límites de uso",
-    "userLimitsDescription": "Configura los máximos de perfiles y dispositivos. Cada perfil existente aporta una reproducción simultánea a la cuenta.",
+    "userLimitsDescription": "Configura los máximos de perfiles y dispositivos. Cada cuenta admite hasta 5 reproducciones simultáneas, excepto las de rol ADMIN, que no tienen límite.",
     "userListDescription": "Gestiona las cuentas, los permisos de acceso y los límites de uso.",
     "userPasswordRequirements": "Usa entre 12 y 128 caracteres e introduce la misma contraseña en ambos campos.",
     "userProfileDetails": "Datos del perfil",

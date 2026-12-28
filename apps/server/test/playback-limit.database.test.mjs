@@ -11,7 +11,7 @@ import { ProfilesService } from "../node_modules/.cache/playback-tests/modules/p
 // Only opt in with a migrated disposable database. Never use an application DB.
 const url = process.env.PLAYBACK_TEST_DATABASE_URL;
 test(
-  "actual-profile admission, replacements and account locking in PostgreSQL",
+  "fixed stream limits, replacements and account locking in PostgreSQL",
   {
     skip: !url && "Set PLAYBACK_TEST_DATABASE_URL to a migrated disposable database",
   },
@@ -27,6 +27,11 @@ test(
     const profiles = new ProfilesService(db);
     const start = (extra = {}) => service.authorize(principal, { ...input, ...extra });
     const clear = () => db.playbackSession.deleteMany({ where: { fileId } });
+    async function fill(count) {
+      const streams = [];
+      for (let index = 0; index < count; index++) streams.push(await start());
+      return streams;
+    }
 
     // A real held account lock, with a second connection observed waiting for it.
     async function whileProfileChangeHoldsLock(change, operation) {
@@ -150,16 +155,14 @@ test(
         },
       });
 
-      await t.test(
-        "one actual profile allows one stream, regardless of a cap of 20, deleted or foreign profiles",
-        async () => {
-          await start();
-          await assert.rejects(start(), { message: "STREAM_LIMIT" });
-          assert.equal(await db.playbackSession.count({ where: { fileId } }), 1);
-          await clear();
-        },
-      );
+      await t.test("one profile can use all five account slots", async () => {
+        await fill(5);
+        await assert.rejects(start(), { message: "STREAM_LIMIT" });
+        assert.equal(await db.playbackSession.count({ where: { fileId } }), 5);
+        await clear();
+      });
       await t.test("simultaneous requests for the final slot cannot both succeed", async () => {
+        await fill(4);
         const result = await Promise.allSettled([start(), start()]);
         assert.equal(result.filter((value) => value.status === "fulfilled").length, 1);
         assert.equal(
@@ -168,29 +171,34 @@ test(
         );
         await clear();
       });
-      await t.test(
-        "adding and deleting real profiles changes capacity without updating the user",
-        async () => {
-          const added = await profiles.create(userId, { name: "Second" });
-          await start();
-          await start();
+      await t.test("more than five profiles still share the same five slots", async () => {
+        for (let index = 0; index < 5; index++)
+          await profiles.create(userId, { name: `Extra ${index}` });
+        await fill(5);
+        await assert.rejects(start(), { message: "STREAM_LIMIT" });
+        await clear();
+      });
+      await t.test("only ADMIN can open more than five streams", async () => {
+        await db.user.update({ where: { id: userId }, data: { role: "ADMIN" } });
+        try {
+          await fill(7);
+          assert.equal(await db.playbackSession.count({ where: { fileId } }), 7);
+          await db.user.update({ where: { id: userId }, data: { role: "ROOT" } });
           await assert.rejects(start(), { message: "STREAM_LIMIT" });
+        } finally {
+          await db.user.update({ where: { id: userId }, data: { role: "USER" } });
           await clear();
-          await profiles.remove(userId, added.id);
-          await start();
-          await assert.rejects(start(), { message: "STREAM_LIMIT" });
-          await clear();
-        },
-      );
+        }
+      });
       await t.test(
         "owned replacements work at capacity and failed replacements roll back retirement",
         async () => {
-          const old = await start();
+          const [old] = await fill(5);
           const replacement = await start({ previousId: old.sessionId });
           assert.ok(
             (await db.playbackSession.findUnique({ where: { id: old.sessionId } })).endedAt,
           );
-          // Simulate a lower capacity with an additional pre-existing valid stream.
+          // Simulate an above-cap lease already admitted before a role change.
           await db.playbackSession.create({
             data: { profileId, sessionId, fileId, expiresAt: new Date(Date.now() + 75_000) },
           });
@@ -227,43 +235,27 @@ test(
               { ...valid, sessionId: otherSession },
             ],
           });
-          await start();
+          await fill(5);
           await assert.rejects(start(), { message: "STREAM_LIMIT" });
           await clear();
         },
       );
-      await t.test(
-        "admission waits for profile creation and sees the committed new capacity",
-        async () => {
-          await start();
-          const id = randomUUID();
-          await whileProfileChangeHoldsLock(
-            (tx) => tx.profile.create({ data: { id, userId, name: "Pending creation" } }),
-            start,
-          );
-          await clear();
-          await profiles.remove(userId, id);
-        },
-      );
-      await t.test(
-        "admission waits for profile deletion and sees the committed smaller capacity",
-        async () => {
-          const added = await profiles.create(userId, { name: "Pending deletion" });
-          await start();
-          await assert.rejects(
-            whileProfileChangeHoldsLock(
-              (tx) =>
-                tx.profile.update({
-                  where: { id: added.id },
-                  data: { deleted: true, deletedAt: new Date() },
-                }),
-              start,
-            ),
-            { message: "STREAM_LIMIT" },
-          );
-          await clear();
-        },
-      );
+      await t.test("deleting a profile frees its streams, not an account slot", async () => {
+        const added = await profiles.create(userId, { name: "Pending deletion" });
+        await fill(4);
+        await start({ profileId: added.id });
+        await assert.rejects(start(), { message: "STREAM_LIMIT" });
+        await whileProfileChangeHoldsLock(
+          (tx) =>
+            tx.profile.update({
+              where: { id: added.id },
+              data: { deleted: true, deletedAt: new Date() },
+            }),
+          start,
+        );
+        await assert.rejects(start(), { message: "STREAM_LIMIT" });
+        await clear();
+      });
       await t.test(
         "a target deleted after preflight is rejected again under the lock",
         async () => {

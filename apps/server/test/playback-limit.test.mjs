@@ -9,9 +9,9 @@ import {
 } from "../node_modules/.cache/playback-tests/modules/users/schemas/users.schemas.js";
 import { activeSession } from "../node_modules/.cache/playback-tests/modules/auth/utils/session-account.js";
 
-function admission({ profiles = 1, streams = 0, role = "USER", validProfile = true } = {}) {
+function admission({ streams = 0, role = "USER", principalRole = role, validProfile = true } = {}) {
   const calls = [];
-  const principal = { account: { id: "user", role }, sessionId: "session" };
+  const principal = { account: { id: "user", role: principalRole }, sessionId: "session" };
   const input = { kind: "movie", id: "movie", fileId: "file", profileId: "profile" };
   let timing;
   const tx = {
@@ -23,14 +23,11 @@ function admission({ profiles = 1, streams = 0, role = "USER", validProfile = tr
     session: {
       findFirst: async ({ select, where }) => {
         calls.push("session");
-        assert.deepEqual(select, {
-          user: { select: { _count: { select: { profiles: { where: { deleted: false } } } } } },
-        });
+        assert.deepEqual(select, { user: { select: { role: true } } });
         assert.equal(where.userId, "user");
         assert.equal(where.id, "session");
         timing = where.AND[0].expiresAt.gt;
-        // The old settings deliberately disagree with the actual profile count.
-        return { user: { maxProfiles: 20, maxStreams: 20, _count: { profiles } } };
+        return { user: { role } };
       },
     },
     profile: {
@@ -90,29 +87,33 @@ function admission({ profiles = 1, streams = 0, role = "USER", validProfile = tr
   return { calls, input, authorize: () => service.authorize(principal, input) };
 }
 
-for (const role of ["USER", "ADMIN", "ROOT"]) {
-  test(`${role} admission uses actual profiles, not maxProfiles or a legacy maxStreams`, async () => {
-    const allowed = admission({ profiles: 5, streams: 4, role });
+for (const role of ["USER", "ROOT"]) {
+  test(`${role} can start a fifth stream, but not a sixth`, async () => {
+    const allowed = admission({ streams: 4, role });
     await allowed.authorize();
     assert.deepEqual(allowed.calls, ["lock", "session", "profile", "count", "create", "progress"]);
-    const denied = admission({ profiles: 1, streams: 1, role });
+    const denied = admission({ streams: 5, role });
     await assert.rejects(denied.authorize, { message: "STREAM_LIMIT" });
     assert.deepEqual(denied.calls, ["lock", "session", "profile", "count"]);
   });
 }
 
-test("zero actual profiles never receive an implicit one-stream allowance", async () => {
-  await assert.rejects(admission({ profiles: 0 }).authorize, { message: "STREAM_LIMIT" });
+test("only the current account role in the database can grant unlimited ADMIN streams", async () => {
+  const admin = admission({ streams: 100, role: "ADMIN", principalRole: "USER" });
+  await admin.authorize();
+  assert.deepEqual(admin.calls, ["lock", "session", "profile", "create", "progress"]);
+  const demoted = admission({ streams: 5, role: "USER", principalRole: "ADMIN" });
+  await assert.rejects(demoted.authorize, { message: "STREAM_LIMIT" });
 });
 
 test("a profile deleted between initial validation and the locked transaction cannot start playback", async () => {
-  const pending = admission({ profiles: 1, validProfile: false });
+  const pending = admission({ role: "ADMIN", validProfile: false });
   await assert.rejects(pending.authorize, { message: "PROFILE_NOT_FOUND" });
   assert.deepEqual(pending.calls, ["lock", "session", "profile"]);
 });
 
 test("a same-session replacement retires its previous lease before counting", async () => {
-  const replacement = admission({ profiles: 1, streams: 1 });
+  const replacement = admission({ streams: 5 });
   replacement.input.previousId = "previous";
   await replacement.authorize();
   assert.deepEqual(replacement.calls, [

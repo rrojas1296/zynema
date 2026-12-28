@@ -172,6 +172,67 @@ test("healthy playback is not reloaded when its URL expires", async (t) => {
   assert.equal(h.render().source.url, "/first");
 });
 
+test("background playback keeps the lease alive without changing the source on return", async (t) => {
+  const h = setup(t);
+  await h.start();
+  document.hidden = true;
+  let lastHeartbeat = Date.now();
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    if (Date.now() - lastHeartbeat >= 75_000) throw expired;
+    lastHeartbeat = Date.now();
+    return { data: null };
+  });
+  for (let seconds = 20; seconds <= 10 * 60; seconds += 20) {
+    t.mock.timers.tick(20_000);
+    h.move(seconds);
+    await h.tick();
+  }
+  document.hidden = false;
+  await h.foreground();
+  assert.equal(h.api.authorize.mock.callCount(), 1);
+  assert.equal(h.api.heartbeat.mock.callCount(), 31);
+  assert.ok(h.api.heartbeat.mock.calls.every((call) => call.arguments[0].renew === false));
+  assert.equal(h.render().source.url, "/first");
+  assert.equal(h.api.save.mock.calls.at(-1).arguments[0].position, 600);
+});
+
+test("hidden paused or ended media does not send heartbeats", async (t) => {
+  const h = setup(t);
+  await h.start();
+  document.hidden = true;
+  h.video.paused = true;
+  await h.tick();
+  h.video.paused = false;
+  h.video.ended = true;
+  await h.tick();
+  assert.equal(h.api.heartbeat.mock.callCount(), 0);
+});
+
+test("an expired background lease does not replace a healthy source until foreground", async (t) => {
+  const h = setup(t);
+  await h.start();
+  document.hidden = true;
+  h.api.heartbeat.mock.mockImplementation(async () => {
+    throw expired;
+  });
+  h.api.authorize.mock.mockImplementation(async () => ({
+    data: { sessionId: "second", url: "/second", expiresIn: 14400, position: 10 },
+  }));
+  h.move(500);
+  await h.tick();
+  await h.tick();
+  assert.equal(h.api.heartbeat.mock.callCount(), 1);
+  assert.equal(h.api.authorize.mock.callCount(), 1);
+  assert.equal(h.render().source.url, "/first");
+  document.hidden = false;
+  h.move(530);
+  await h.foreground();
+  assert.equal(h.api.authorize.mock.callCount(), 2);
+  assert.equal(h.render().source.url, "/second");
+  assert.equal(h.render().source.position, 530);
+  assert.equal(h.render().source.autoPlay, true);
+});
+
 test("foreground replaces an expired lease even with hours left on the URL, preserving pause and position", async (t) => {
   const h = setup(t);
   await h.start();

@@ -125,14 +125,17 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   }
 
   // Heartbeats and user actions share one request, including at most one reauthorization.
-  async function refresh(renewSource: boolean): Promise<RefreshResult> {
+  async function refresh(
+    renewSource: boolean,
+    deferRecoveryWhenHidden = false,
+  ): Promise<RefreshResult> {
     if (renewSource) needsSource.current = true;
     if (refreshing.current) {
       const previous = active.current;
       const result = await refreshing.current;
       // A non-renewing heartbeat may finish while a failed range read needs a new URL.
       if (result === "kept" && renewSource && previous && active.current === previous)
-        return refresh(true);
+        return refresh(true, deferRecoveryWhenHidden);
       return result;
     }
     const entry = active.current;
@@ -154,6 +157,8 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
               : undefined;
           if (code !== "PLAYBACK_EXPIRED" || !isCurrent()) throw reason;
           needsSource.current = true;
+          // Don't interrupt buffered playback to recover an expired lease in the background.
+          if (deferRecoveryWhenHidden && document.hidden) return "cancelled";
           const result = await authorize({
             ...entry.target,
             fileId: entry.fileId,
@@ -225,10 +230,12 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   }
 
   const tick = useEffectEvent(async () => {
-    if (!active.current || switching.current || recoveryBlocked.current || document.hidden) return;
+    const element = video.current;
+    if (!active.current || !element || switching.current || recoveryBlocked.current) return;
+    if (document.hidden && (element.paused || element.ended || needsSource.current)) return;
     // A healthy stream is never reloaded just because its URL expires.
-    await refresh(needsSource.current);
-    if (!video.current?.paused) await save();
+    const result = await refresh(needsSource.current, true);
+    if ((result === "kept" || result === "replaced") && !element.paused) await save();
   });
 
   async function renew(force = false) {

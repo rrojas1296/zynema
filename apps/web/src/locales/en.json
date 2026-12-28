@@ -721,7 +721,7 @@
     "userIdentity": "Account details",
     "userIdentityDescription": "The name and email identify this account. Role controls administrative access.",
     "userLimits": "Usage limits",
-    "userLimitsDescription": "Set the profile and device limits. Each existing profile adds one concurrent stream to the account.",
+    "userLimitsDescription": "Set the profile and device limits. Accounts can play up to 5 streams at a time; accounts with the ADMIN role have no stream limit.",
     "userListDescription": "Manage accounts, access permissions, and usage limits.",
     "userPasswordRequirements": "Use 12–128 characters and enter the same password in both fields.",
     "userProfileDetails": "Profile details",

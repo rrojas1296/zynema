@@ -41,14 +41,13 @@ La sesión conserva un **lease de 75 segundos**. Los clientes envían heartbeats
 
 Suspender una pestaña, app o televisor puede impedir los heartbeats. Ampliar el enlace **no** evita que venza el lease en ese caso.
 
-## Reproducciones simultáneas según perfiles existentes
+## Reproducciones simultáneas por cuenta
 
-El límite de **nuevas autorizaciones** de reproducción por cuenta es siempre el número actual de perfiles no eliminados de esa cuenta. No hay un ajuste independiente de reproducciones, ni se utiliza `maxProfiles` (que solo limita cuántos perfiles se pueden crear).
+El límite de **nuevas autorizaciones** es de 5 reproducciones simultáneas por cuenta para `USER` y `ROOT`. Solo el rol `ADMIN` puede tener reproducciones ilimitadas. El número de perfiles y `maxProfiles` no afectan este límite.
 
-- Una cuenta con 5 perfiles existentes admite hasta 5 reproducciones simultáneas en total. Si solo tiene 2 perfiles creados, admite 2 aunque el máximo configurable de perfiles sea 5 o 20.
-- El cupo se comparte entre perfiles y dispositivos; no impone una reproducción exclusiva por perfil. ROOT, ADMIN y USER siguen la misma regla.
-- Crear o eliminar un perfil ajusta el cupo para la siguiente autorización, incluida una recuperación que deba abrir una sesión nueva. No se guarda un contador de capacidad que pueda quedar desactualizado.
-- Borrar un perfil invalida sus propias sesiones por la comprobación de perfil existente. **No se expulsan otras reproducciones ya admitidas**: si se elimina un perfil sin uso y el número de streams restantes supera temporalmente el cupo reducido, no se admiten más hasta que se libere capacidad. Heartbeat no reevalúa ese cupo.
+- El cupo se comparte entre perfiles y dispositivos. Los cinco streams pueden pertenecer al mismo perfil o a varios.
+- El servidor comprueba el rol actual de la cuenta al autorizar, también al recuperar una sesión vencida.
+- Borrar un perfil invalida sus propias sesiones y libera las plazas que ocupaban, pero no cambia el cupo de la cuenta. No se expulsan otras reproducciones ya admitidas: heartbeat no reevalúa ese cupo.
 - Solo consumen cupo las sesiones de reproducción no eliminadas, no terminadas y no vencidas, con perfil y sesión de autenticación activos. Un reproductor pausado que siga renovando su lease también ocupa una plaza.
 - Al llegar al cupo, la API conserva el error `STREAM_LIMIT`. El reemplazo de un lease propio mediante `previousId` libera su plaza dentro de la misma transacción; un reemplazo rechazado revierte ese cambio.
 
@@ -62,7 +61,7 @@ Los tres conservan un stream sano y renuevan al reanudar/buscar si al enlace le 
 
 `apps/web/src/features/player/hooks/use-player-session.ts`:
 
-- Heartbeat en primer plano, también estando pausado, y comprobación inmediata al volver a una pestaña visible.
+- Heartbeat en primer plano, también estando pausado, y comprobación inmediata al volver a una pestaña visible. En segundo plano continúa mientras el video esté reproduciéndose y el navegador ejecute el temporizador. Si detecta un lease vencido en segundo plano, difiere la recuperación automática hasta que la pestaña sea visible para no interrumpir el video allí.
 - Play/seek comprueban tanto el vencimiento de URL como una sesión sin heartbeat exitoso durante 55 segundos.
 - Ante `PLAYBACK_EXPIRED`, intenta una reautorización por operación de recuperación, conservando archivo, perfil, posición y la intención de play/pausa. No fuerza autoplay si está pausado, terminado o la pestaña está oculta.
 - Heartbeats y renovaciones concurrentes comparten la solicitud en curso. Si una lectura requiere renovar mientras acaba un heartbeat ordinario, se solicita la fuente después.
@@ -98,6 +97,8 @@ La ampliación de validez de enlaces, por sí sola, no necesita migración ni ca
 
 ### Cambio de política de reproducciones
 
+El cupo fijo de 5 con excepción para `ADMIN` no requiere migraciones nuevas: basta publicar el servidor. Publicar también la web para aplicar el heartbeat en segundo plano y actualizar el texto del formulario. La migración siguiente solo se refiere a instalaciones antiguas que aún no retiraron el campo:
+
 La migración `20261222010000_profile_based_stream_limit` elimina únicamente la columna obsoleta `User.maxStreams`. No borra cuentas, perfiles, gradientes, historial ni archivos. Los valores anteriores de ese ajuste dejan de utilizarse; no se copian al número de perfiles.
 
 1. Hacer una copia de seguridad y preparar el servidor y la web actualizados.
@@ -120,7 +121,7 @@ node --test apps/tv/tests/playback-session.test.mjs
 
 Se cubren límites y duración inválida, coincidencia entre validez anunciada y ticket local/firma S3, streams sanos tras caducar la URL, recuperación de lease con URL de larga duración, pausa/posición, seek a cero y concurrencia/salida en web. Los tests web usan un arnés de hooks determinista, no el scheduler real de React. Los tests TV usan el propietario real de sesión con un motor simulado; los móviles no cargan Expo Video nativo.
 
-### Pruebas del cupo por perfiles
+### Pruebas del cupo por cuenta
 
 `pnpm --filter server test:playback` también ejecuta los tests de admisión con dobles de transacción. Para las pruebas reales de PostgreSQL, usar **solo una base desechable con todas las migraciones aplicadas**:
 
@@ -128,11 +129,11 @@ Se cubren límites y duración inválida, coincidencia entre validez anunciada y
 PLAYBACK_TEST_DATABASE_URL=postgresql://... pnpm --filter server test:playback
 ```
 
-Cubren perfiles eliminados y ajenos, capacidad real frente a máximos configurables, las tres funciones de cuenta, altas/bajas de perfiles, dos autorizaciones concurrentes para la última plaza, reemplazos y rollback, sesiones inactivas y esperas reales por el bloqueo durante altas/bajas de perfiles. Se usan los servicios reales con PostgreSQL, pero no se descarga ni decodifica un video.
+Cubren el cupo con uno o más de cinco perfiles, la excepción exclusiva de `ADMIN`, la liberación de las plazas de un perfil eliminado, dos autorizaciones concurrentes para la última plaza, reemplazos y rollback, sesiones inactivas y esperas reales por el bloqueo durante la eliminación de perfiles. Se usan los servicios reales con PostgreSQL, pero no se descarga ni decodifica un video.
 
 `apps/web/tests/user-limits.playwright.txt`, ejecutado con `playwright-cli` sobre el servidor Vite, monta los formularios reales de crear/editar usuario. Comprueba 375/1280 px y ES/EN/PT, los dos campos configurables restantes y que los envíos POST/PATCH no incluyan el ajuste eliminado. Todas las peticiones de usuario están interceptadas: no crea ni modifica cuentas reales.
 
-Esta política pasó 20 tests de reproducción del servidor (incluidos los casos PostgreSQL en una base desechable con las siete migraciones), 9 de autenticación, 48 tests de clientes, lint/build de servidor y web y las 12 combinaciones de formulario/idioma/tamaño del navegador. No incluye reproducción en dispositivos físicos.
+La política anterior por perfiles pasó 20 tests de reproducción del servidor (incluidos los casos PostgreSQL en una base desechable con las siete migraciones), 9 de autenticación, 48 tests de clientes, lint/build de servidor y web y las 12 combinaciones de formulario/idioma/tamaño del navegador. No incluye reproducción en dispositivos físicos.
 
 ### Resultado histórico de la validación de validez de enlaces
 
