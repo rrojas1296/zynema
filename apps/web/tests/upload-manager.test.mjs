@@ -110,6 +110,7 @@ function fixture(options = {}) {
     publish: () => {},
     ready: () => ready++,
     resolve: async () => target,
+    inspect: options.inspect,
     async lock(id, signal, run) {
       if (options.otherTab) throw new Error("UPLOAD_OTHER_TAB");
       active++;
@@ -135,6 +136,20 @@ function fixture(options = {}) {
     maxActive: () => maxActive,
   };
 }
+
+test("browser metadata is sent at creation when available and parser failure does not block upload", async () => {
+  const metadata = { duration: 30, width: 1280, height: 720, codec: "h264", codecString: "avc1.64001f", tracks: [] };
+  const accepted = fixture({ inspect: async (source, signal) => {
+    signal.throwIfAborted();
+    assert.equal(source.name, "film.mp4");
+    return metadata;
+  } });
+  const fallback = fixture({ inspect: async () => { throw new Error("parser unavailable"); } });
+  for (const { manager } of [accepted, fallback]) manager.enqueue([{ id, file: file(), target }]);
+  await wait(() => [accepted, fallback].every(({ manager }) => manager.jobs[0]?.state === "QUEUED"));
+  assert.deepEqual(accepted.starts[0].browserInspection, metadata);
+  assert.equal(fallback.starts[0].browserInspection, undefined);
+});
 
 test("global manager transfers chunks sequentially, queues validation and only reports READY from server", async () => {
   const f = fixture();

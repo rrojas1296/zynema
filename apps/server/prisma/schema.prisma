@@ -500,6 +500,7 @@ model UploadSession {
   legacy    Boolean      @default(false)
   initialized Boolean    @default(false)
   sourceComplete Boolean @default(false)
+  browserInspection Json?
   cleanedAt DateTime?
   error     String?
   parts     UploadPart[]

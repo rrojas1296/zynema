@@ -1,13 +1,14 @@
 import axios from "axios";
 import { api } from "@/lib/axios";
 import type { HttpResponse } from "@/types/http.types";
-import type { UploadTarget } from "../types";
+import type { BrowserInspection, UploadTarget } from "../types";
 
 interface StartUpload extends UploadTarget {
   id: string;
   originalName: string;
   size: number;
   lastModified?: number;
+  browserInspection?: BrowserInspection;
 }
 interface UploadPlan {
   id: string;

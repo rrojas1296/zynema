@@ -15,12 +15,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { test } from "node:test";
+import { S3ServiceException } from "@aws-sdk/client-s3";
+import { ImportsService } from "../node_modules/.cache/upload-tests/modules/imports/services/imports.service.js";
+import { VideoInspectionException } from "../node_modules/.cache/upload-tests/modules/processing/services/ffprobe.service.js";
 import { LocalStorageProvider } from "../node_modules/.cache/upload-tests/modules/storage/providers/local-storage.provider.js";
 import { S3StorageProvider } from "../node_modules/.cache/upload-tests/modules/storage/providers/s3-storage.provider.js";
+import { StorageService } from "../node_modules/.cache/upload-tests/modules/storage/services/storage.service.js";
 import {
   UploadsService,
   uploadInput,
 } from "../node_modules/.cache/upload-tests/modules/uploads/services/uploads.service.js";
+import { UploadProbeStaging } from "../node_modules/.cache/upload-tests/modules/uploads/services/upload-probe-staging.js";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const bytes = Buffer.from("verified movie source");
@@ -431,20 +436,17 @@ test("B2 multipart omits AWS-only checksum fields in creation, signing and compl
   );
 });
 
-test("B2 verifies every completed object range against the browser SHA256 manifest", async (t) => {
+test("B2 verifies all manifest parts in one full GET even when chunks cross part boundaries", async (t) => {
   const { provider } = remoteFixture("BACKBLAZE_B2");
   t.after(() => provider.destroy());
-  const ranges = [];
-  provider.client.send = async (command) => {
-    ranges.push(command.input.Range);
-    const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(command.input.Range);
-    const buffer = bytes.subarray(Number(start), Number(end) + 1);
+  const send = t.mock.method(provider.client, "send", async ({ input }) => {
+    assert.equal(input.Range, undefined);
+    assert.equal(input.IfMatch, undefined);
     return {
-      Body: Readable.from([buffer]),
-      ContentLength: buffer.length,
-      ContentRange: `bytes ${start}-${end}/${bytes.length}`,
+      Body: Readable.from([bytes.subarray(0, 3), bytes.subarray(3, 18), bytes.subarray(18)]),
+      ContentLength: bytes.length,
     };
-  };
+  });
   const partSize = 8;
   const parts = [];
   for (let offset = 0; offset < bytes.length; offset += partSize) {
@@ -452,22 +454,110 @@ test("B2 verifies every completed object range against the browser SHA256 manife
     parts.push({ number: parts.length + 1, size: buffer.length, checksum: sha(buffer) });
   }
   await provider.verifyUploadParts("movie.mp4", bytes.length, partSize, parts, guard.signal);
-  assert.equal(ranges.length, parts.length);
-  assert.equal(ranges[0], "bytes=0-7");
+  assert.equal(send.mock.callCount(), 1);
   await assert.rejects(
     provider.verifyUploadParts("movie.mp4", bytes.length, partSize, [], guard.signal),
     /Incomplete multipart/,
   );
 });
 
-test("B2 verification rejects corrupt, truncated, oversized or ignored ranges and closes streams", async (t) => {
+function b2Unavailable() {
+  return new S3ServiceException({
+    name: "ServiceUnavailable",
+    $fault: "server",
+    $metadata: { httpStatusCode: 503, requestId: "b2-request_123" },
+    message: "raw storage details",
+  });
+}
+
+test("B2 resumes from the first unverified part, pins the ETag, and retries a resumed GET on 503", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const partSize = Math.ceil(bytes.length / 2);
+  const chunks = [bytes.subarray(0, partSize), bytes.subarray(partSize)];
+  const secondRange = `bytes=${partSize}-${bytes.length - 1}`;
+  const etag = '"version-tag"';
+  const requests = [];
+  const interrupted = Readable.from((async function* () {
+    yield bytes.subarray(0, partSize + 2);
+    await new Promise(setImmediate);
+    throw Object.assign(new Error("interrupted"), { code: "ECONNRESET" });
+  })());
+  provider.client.send = async ({ input: { Range, IfMatch } }) => {
+    requests.push([Range, IfMatch]);
+    if (requests.length === 1) return {
+      Body: interrupted,
+      ContentLength: bytes.length,
+      ETag: etag,
+    };
+    if (requests.length === 2) throw b2Unavailable();
+    return {
+      Body: Readable.from([chunks[1]]),
+      ContentLength: chunks[1].length,
+      ContentRange: `${secondRange.replace("=", " ")}/${bytes.length}`,
+      ETag: etag,
+    };
+  };
+  const { root } = await localFixture(t);
+  const staged = await new UploadProbeStaging(root).open(BigInt(bytes.length));
+  assert.ok(staged);
+  t.after(() => staged.dispose());
+  await provider.verifyUploadParts("movie.mp4", bytes.length, partSize, chunks.map((chunk, index) => ({
+    number: index + 1, size: chunk.length, checksum: sha(chunk),
+  })), guard.signal, (chunk, position) => staged.write(chunk, position));
+  assert.deepEqual(requests, [[undefined, undefined], [secondRange, etag], [secondRange, etag]]);
+  assert.equal(interrupted.destroyed, true);
+  await staged.finish(BigInt(bytes.length));
+  assert.deepEqual(await readFile(staged.path), bytes);
+  assert.equal(await staged.dispose(), true);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test("B2 verification reports persistent 503 after a bounded number of range retries", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  let requests = 0;
+  provider.client.send = async () => {
+    requests++;
+    throw b2Unavailable();
+  };
+  await assert.rejects(provider.verifyUploadParts("movie.mp4", bytes.length, bytes.length, [
+    { number: 1, size: bytes.length, checksum: sha(bytes) },
+  ], guard.signal), (error) => {
+    assert.equal(error.reason, "STORAGE_HTTP_503");
+    assert.equal(error.requestId, "b2-request_123");
+    assert.equal(error.phase, "request");
+    assert.equal(error.receivedBytes, 0);
+    assert.doesNotMatch(error.stack, /raw storage details/);
+    return true;
+  });
+  assert.equal(requests, 4);
+});
+
+test("B2 range retry backoff stops immediately on cancellation", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const controller = new AbortController();
+  let requests = 0;
+  provider.client.send = async () => {
+    requests++;
+    setImmediate(() => controller.abort());
+    throw b2Unavailable();
+  };
+  await assert.rejects(provider.verifyUploadParts("movie.mp4", bytes.length, bytes.length, [
+    { number: 1, size: bytes.length, checksum: sha(bytes) },
+  ], controller.signal), { name: "AbortError" });
+  assert.equal(requests, 1);
+});
+
+test("B2 verification rejects corrupt, truncated, oversized or unexpected partial responses and closes streams", async (t) => {
   const { provider } = remoteFixture("BACKBLAZE_B2");
   t.after(() => provider.destroy());
   for (const [bodyBytes, range] of [
-    [Buffer.alloc(bytes.length), `bytes 0-${bytes.length - 1}/${bytes.length}`],
-    [bytes.subarray(1), `bytes 0-${bytes.length - 1}/${bytes.length}`],
-    [Buffer.concat([bytes, Buffer.from("extra")]), `bytes 0-${bytes.length - 1}/${bytes.length}`],
-    [bytes, undefined],
+    [Buffer.alloc(bytes.length), undefined],
+    [bytes.subarray(1), undefined],
+    [Buffer.concat([bytes, Buffer.from("extra")]), undefined],
+    [bytes, `bytes 0-${bytes.length - 1}/${bytes.length}`],
   ]) {
     const body = Readable.from([bodyBytes]);
     provider.client.send = async () => ({
@@ -501,23 +591,47 @@ test("B2 verification rejects corrupt, truncated, oversized or ignored ranges an
   );
 });
 
+test("B2 verification reports the failed part and read phase without retaining SDK errors", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const secret = "https://bucket.invalid/movie?X-Amz-Signature=fake-secret";
+  const partSize = Math.ceil(bytes.length / 2);
+  const parts = [bytes.subarray(0, partSize), bytes.subarray(partSize)].map((buffer, index) => ({
+    number: index + 1, size: buffer.length, checksum: sha(buffer),
+  }));
+  provider.client.send = async () => ({
+    Body: Readable.from((async function* () {
+      yield bytes.subarray(0, partSize + 2);
+      await new Promise(setImmediate);
+      throw new Error(secret);
+    })()),
+    ContentLength: bytes.length,
+    $metadata: { requestId: secret },
+  });
+  await assert.rejects(provider.verifyUploadParts("movie.mp4", bytes.length, partSize, parts, guard.signal), (error) => {
+    assert.equal(error.reason, "RANGE_READ_FAILED");
+    assert.equal(error.part, 2);
+    assert.equal(error.phase, "body");
+    assert.equal(error.expectedBytes, bytes.length - partSize);
+    assert.equal(error.receivedBytes, 2);
+    assert.equal(error.requestId, undefined);
+    assert.equal(error.cause, undefined);
+    assert.doesNotMatch(error.stack, /fake-secret|bucket\.invalid/);
+    return true;
+  });
+});
+
 test("B2 verification aborts an active stalled response and destroys its stream", async (t) => {
   const { provider } = remoteFixture("BACKBLAZE_B2");
   t.after(() => provider.destroy());
   const controller = new AbortController();
   const body = new PassThrough();
-  provider.client.send = async (_command, { abortSignal }) => {
-    // Model the Node S3 handler propagating request cancellation to its response.
-    abortSignal.addEventListener("abort", () => body.destroy(abortSignal.reason), { once: true });
+  provider.client.send = async () => {
     setImmediate(() => {
       body.write(bytes.subarray(0, 2));
       controller.abort();
     });
-    return {
-      Body: body,
-      ContentLength: bytes.length,
-      ContentRange: `bytes 0-${bytes.length - 1}/${bytes.length}`,
-    };
+    return { Body: body, ContentLength: bytes.length };
   };
   await assert.rejects(
     provider.verifyUploadParts(
@@ -532,7 +646,7 @@ test("B2 verification aborts an active stalled response and destroys its stream"
   assert.equal(body.destroyed, true);
 });
 
-test("B2 ACK/status preserve ETag-bound parts without provider SHA256; worker verifies before READY", async (t) => {
+test("B2 ACK/status preserve ETag-bound parts and the worker probes the verified local file before READY", async (t) => {
   const { provider, remote } = remoteFixture("BACKBLAZE_B2");
   t.after(() => provider.destroy());
   provider.listParts = async () => [
@@ -544,15 +658,21 @@ test("B2 ACK/status preserve ETag-bound parts without provider SHA256; worker ve
     return {
       Body: Readable.from([bytes]),
       ContentLength: bytes.length,
-      ContentRange: `bytes 0-${bytes.length - 1}/${bytes.length}`,
     };
   };
-  const { service, state } = serviceFixture(provider, {
-    inspectSource: async () => {
+  const { service, state, storage } = serviceFixture(provider);
+  service.environment = { ...environment, UPLOAD_B2_FULL_VERIFICATION: true };
+  const { root } = await localFixture(t);
+  service.probeStaging = new UploadProbeStaging(root);
+  service.imports = new ImportsService({}, storage, {
+    inspect: async (path, key, isRemote) => {
       assert.equal(verified, 1, "verify actual bytes before inspecting/publishing");
-      return { size: BigInt(bytes.length) };
+      assert.equal(isRemote, false);
+      assert.equal(key, state.upload.key);
+      assert.deepEqual(await readFile(path), bytes);
+      return { inspection: {} };
     },
-  });
+  }, {}, {});
   state.upload.parts = [];
   await service.confirm(state.upload.userId, state.upload.id, 1, sha(bytes));
   assert.equal((await service.status(state.upload.userId, state.upload.id)).parts.length, 1);
@@ -562,6 +682,89 @@ test("B2 ACK/status preserve ETag-bound parts without provider SHA256; worker ve
   assert.equal(state.upload.status, "READY");
   assert.equal(verified, 1);
   assert.equal(remote.completions, 0);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test("B2 staging failure cleans up but still verifies the whole source before fallback inspection", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const { root } = await localFixture(t);
+  const { service, state } = serviceFixture(provider, {
+    inspectSource: async (_storageId, _key, upload) => {
+      assert.equal(upload.verifiedLocalPath, undefined);
+      assert.deepEqual(await readdir(root), []);
+      return { size: BigInt(bytes.length) };
+    },
+  });
+  const stage = new UploadProbeStaging(root);
+  const staged = await stage.open(BigInt(bytes.length));
+  assert.ok(staged);
+  t.after(() => staged.dispose());
+  const writeFailure = t.mock.method(staged, "write", async () => { throw new Error("disk unavailable"); });
+  service.probeStaging = { open: async () => staged };
+  service.environment = { ...environment, UPLOAD_B2_FULL_VERIFICATION: true };
+  state.upload.status = "QUEUED";
+  state.upload.sourceComplete = true;
+  provider.client.send = async () => ({ Body: Readable.from([bytes]), ContentLength: bytes.length });
+  await service.process(state.upload.id);
+  assert.equal(writeFailure.mock.callCount(), 1);
+  assert.equal(state.upload.status, "READY");
+});
+
+test("B2 lightweight finalization uses HEAD and browser metadata, never a download or FFprobe", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const { service, state, storage } = serviceFixture(provider);
+  service.imports = new ImportsService({}, storage, {
+    inspect: async () => assert.fail("valid browser metadata does not need FFprobe"),
+  }, {}, {});
+  let head = 0;
+  provider.playbackUrl = async () => assert.fail("browser metadata does not need a signed URL");
+  provider.client.send = async (command) => {
+    assert.equal(command.constructor.name, "HeadObjectCommand");
+    const uploadedBy = ++head === 1 ? "different-session" : state.upload.id;
+    return { ContentLength: bytes.length, Metadata: { "zynema-upload": uploadedBy } };
+  };
+  state.upload.status = "QUEUED";
+  state.upload.sourceComplete = true;
+  state.upload.browserInspection = {
+    duration: 25, width: 1280, height: 720, codec: "h264", codecString: "avc1.64001f", tracks: [],
+  };
+  await assert.rejects(service.process(state.upload.id), /UPLOAD_OBJECT_MISMATCH/);
+  assert.equal(state.upload.status, "ERROR");
+  await service.retry(state.upload.userId, state.upload.id);
+  await service.process(state.upload.id);
+  assert.equal(head, 2);
+  assert.equal(state.upload.status, "READY");
+  assert.equal(state.file.inspection.source, "browser");
+  assert.equal(state.file.inspection.height, 720);
+});
+
+test("B2 falls back to FFprobe when browser metadata is missing without a full verification GET", async (t) => {
+  const { provider } = remoteFixture("BACKBLAZE_B2");
+  t.after(() => provider.destroy());
+  const { service, state, storage } = serviceFixture(provider);
+  const url = "https://storage.invalid/fixture.mp4";
+  let probes = 0;
+  provider.playbackUrl = async () => url;
+  provider.client.send = async (command) => {
+    assert.equal(command.constructor.name, "HeadObjectCommand");
+    return { ContentLength: bytes.length, Metadata: { "zynema-upload": state.upload.id } };
+  };
+  service.imports = new ImportsService({}, storage, {
+    inspect: async (source, key, remote) => {
+      assert.equal(source, url);
+      assert.equal(key, state.upload.key);
+      assert.equal(remote, true);
+      probes++;
+      return { inspection: {} };
+    },
+  }, {}, {});
+  state.upload.status = "QUEUED";
+  state.upload.sourceComplete = true;
+  await service.process(state.upload.id);
+  assert.equal(probes, 1);
+  assert.equal(state.upload.status, "READY");
 });
 
 test("B2 corrupt completed source never becomes READY, including sourceComplete recovery", async (t) => {
@@ -570,16 +773,31 @@ test("B2 corrupt completed source never becomes READY, including sourceComplete 
   provider.client.send = async () => ({
     Body: Readable.from([Buffer.alloc(bytes.length)]),
     ContentLength: bytes.length,
-    ContentRange: `bytes 0-${bytes.length - 1}/${bytes.length}`,
+    $metadata: { requestId: "b2-request_456" },
   });
   const { service, state } = serviceFixture(provider, {
     inspectSource: async () => assert.fail("must not inspect corrupt source"),
   });
+  const { root } = await localFixture(t);
+  service.probeStaging = new UploadProbeStaging(root);
+  service.environment = { ...environment, UPLOAD_B2_FULL_VERIFICATION: true };
+  const verify = provider.verifyUploadParts.bind(provider);
+  t.mock.method(S3StorageProvider.prototype, "verifyUploadParts", verify);
+  service.storage = new StorageService(
+    { storage: { findUnique: async () => ({ credentials: null }) } },
+    { open: () => provider.config },
+    environment,
+  );
   state.upload.status = "QUEUED";
   state.upload.sourceComplete = true;
+  const warn = t.mock.method(service.logger, "warn", () => {});
   await assert.rejects(service.process(state.upload.id), /checksum mismatch/);
   assert.equal(state.upload.status, "ERROR");
   assert.notEqual(state.file.status, "READY");
+  assert.deepEqual(await readdir(root), []);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args), [[
+    `Upload processing failed: uploadId=${state.upload.id} mode=multipart stage=verify reason=CHECKSUM_MISMATCH sourceComplete=true part=1 phase=body receivedBytes=${bytes.length} expectedBytes=${bytes.length} requestId=b2-request_456`,
+  ]]);
 });
 
 test("create input is UUID-normalized, size bounded and lastModified optional", () => {
@@ -728,6 +946,67 @@ test("inspection failure retains complete sources and manifests; retry reaches R
   assert.equal(state.upload.status, "READY");
   assert.equal(remote.completions, 1);
   provider.destroy();
+});
+
+test("FFprobe execution diagnostics classify failures without retaining subprocess details", () => {
+  const signed = "https://bucket.invalid/movie?X-Amz-Signature=fake-secret";
+  for (const [fields, reason] of [
+    [{ code: "ENOENT" }, "PROBE_BINARY_MISSING"],
+    [{ code: "EACCES" }, "PROBE_SPAWN_FAILED"],
+    [{ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", killed: true }, "PROBE_OUTPUT_LIMIT"],
+    [{ code: null, killed: true }, "PROBE_TIMEOUT"],
+    [{ stderr: "[https @ 0x123] HTTP error 503 Service Unavailable" }, "PROBE_HTTP_503"],
+    [{ stderr: `${signed}: Server returned 403 Forbidden` }, "PROBE_HTTP_403"],
+    [{ stderr: "Protocol 'httpproxy' not on whitelist 'https,tls,tcp'!" }, "PROBE_PROTOCOL_BLOCKED"],
+    [{ stderr: "The TLS connection was non-properly terminated." }, "PROBE_TLS_FAILED"],
+    [{ stderr: "Connection failed: Connection timed out" }, "PROBE_NETWORK_FAILED"],
+    [{ stderr: "Stream ends prematurely at 16, should be 42" }, "PROBE_READ_FAILED"],
+    [{ stderr: "moov atom not found" }, "PROBE_INVALID_MEDIA"],
+    [{ stderr: "Failed to set value for option 'enable_drefs': Option not found" }, "PROBE_INVALID_OPTION"],
+    [{ stderr: `${signed}: unknown error` }, "PROBE_EXEC_FAILED"],
+  ]) {
+    const raw = Object.assign(new Error(`Command failed: ffprobe ${signed}`), {
+      code: 1, cmd: `ffprobe ${signed}`, stderr: signed, ...fields,
+    });
+    const error = VideoInspectionException.fromExecutionError(raw, true);
+    assert.equal(error.reason, reason);
+    assert.equal(error.message, "INSPECTION_FAILED");
+    assert.equal(error.cause, undefined);
+    assert.equal(error.stderr, undefined);
+    assert.doesNotMatch(`${error.stack} ${JSON.stringify(error)}`, /fake-secret|bucket\.invalid/);
+  }
+  const raw = Object.assign(new Error("failed"), { stderr: "HTTP error 503" });
+  assert.equal(VideoInspectionException.fromExecutionError(raw, false).reason, "PROBE_EXEC_FAILED");
+});
+
+test("processing diagnostics allowlist probe and storage errors without exposing source details", async (t) => {
+  const { provider } = remoteFixture();
+  t.after(() => provider.destroy());
+  const { service, state, inspection } = serviceFixture(provider);
+  const warn = t.mock.method(service.logger, "warn", () => {});
+  state.upload.status = "QUEUED";
+  state.upload.originalName = "private-name.mp4";
+  const storageError = Object.assign(new Error("https://bucket.invalid/movie?X-Amz-Signature=secret"), {
+    $metadata: { httpStatusCode: 403, requestId: "private-request" },
+  });
+  inspection.inspectSource = async () => { throw storageError; };
+  await assert.rejects(service.process(state.upload.id), (error) => error === storageError);
+  await service.retry(state.upload.userId, state.upload.id);
+  inspection.inspectSource = async () => {
+    throw VideoInspectionException.fromExecutionError(
+      Object.assign(new Error("ffprobe https://private.invalid?signature=fake-secret"), {
+        code: 1, stderr: "HTTP error 503 Service Unavailable",
+      }),
+      true,
+    );
+  };
+  await assert.rejects(service.process(state.upload.id), /INSPECTION_FAILED/);
+  assert.equal(state.upload.error, "UPLOAD_PROCESSING_FAILED");
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args),
+    ["STORAGE_HTTP_403", "PROBE_HTTP_503"].map((reason) => [
+      `Upload processing failed: uploadId=${state.upload.id} mode=multipart stage=inspect reason=${reason} sourceComplete=true`,
+    ]),
+  );
 });
 
 test("ambiguous READY commit never deletes or downgrades a READY source", async () => {

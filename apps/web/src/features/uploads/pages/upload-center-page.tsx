@@ -1,19 +1,35 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { Check, FileVideo, Upload } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { Check, FileVideo, History, Layers3, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AdminPageHeader } from "@/features/admin/components/admin-page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Feedback } from "@/components/shared/feedback";
 import { uploadManager, useUploadQueue } from "../upload-store";
 import type { UploadJob } from "../types";
+import { UploadStatusBadge } from "../components/upload-display";
+import { formatUploadSize } from "../utils/format-upload-size";
+import { UploadHistory } from "../components/upload-history";
 
 export function UploadCenterPage() {
   const { t } = useTranslation();
   const jobs = useUploadQueue((state) => state.jobs);
   const warning = useUploadQueue((state) => state.warning);
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "history" ? "history" : "active";
+  const active = jobs.filter((job) => job.state !== "READY" && job.state !== "CANCELLED");
+  const lastReady = jobs.reduce<UploadJob | undefined>((latest, job) =>
+    job.state === "READY" && (job.server?.updatedAt ?? "") >= (latest?.server?.updatedAt ?? "")
+      ? job : latest, undefined);
+  const selectView = (value: string) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (value === "history") next.set("view", value);
+    else next.delete("view");
+    return next;
+  });
   return (
     <section className="space-y-6">
       <AdminPageHeader
@@ -21,9 +37,11 @@ export function UploadCenterPage() {
         description={t("uploadQueue.help")}
         actions={
           <>
-            <Button variant="outline" onClick={() => void uploadManager.sync()}>
-              {t("uploadQueue.refresh")}
-            </Button>
+            {view === "active" ? (
+              <Button variant="outline" onClick={() => void uploadManager.sync()}>
+                {t("uploadQueue.refresh")}
+              </Button>
+            ) : null}
             <Button asChild>
               <Link to="/admin/media/upload">
                 <Upload aria-hidden="true" />
@@ -33,20 +51,41 @@ export function UploadCenterPage() {
           </>
         }
       />
-      <Feedback error={warning ? new Error(warning) : undefined} />
-      {!jobs.length ? (
-        <div className="space-y-2 py-12 text-center">
-          <Upload className="mx-auto mb-4 size-8 text-muted-foreground" aria-hidden="true" />
-          <h2 className="font-medium">{t("uploadQueue.empty")}</h2>
-          <p className="text-sm text-muted-foreground">{t("uploadQueue.emptyHelp")}</p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-border">
-          {jobs.toReversed().map((job) => (
-            <UploadRow key={job.id} job={job} />
-          ))}
-        </ul>
-      )}
+      <Tabs value={view} onValueChange={selectView} className="space-y-4">
+        <TabsList aria-label={t("uploadQueue.uploadViews")}>
+          <TabsTrigger value="active" className="gap-2">
+            <Layers3 className="size-4" aria-hidden="true" />{t("uploadQueue.activeTab")}
+            <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{active.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="history" className="gap-2">
+            <History className="size-4" aria-hidden="true" />{t("uploadQueue.historyTab")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="active" className="space-y-4">
+          <Feedback error={warning ? new Error(warning) : undefined} />
+          {lastReady ? (
+            <p role="status" className="flex items-center gap-2 rounded-lg border border-success/25 bg-success/5 px-3 py-2.5 text-sm">
+              <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
+              <span className="break-all">{t("uploadQueue.lastReady", { name: lastReady.name })}</span>
+            </p>
+          ) : null}
+          {active.length ? (
+            <ul className="surface-panel divide-y divide-border rounded-xl border border-border bg-card px-4 sm:px-5">
+              {active.toReversed().map((job) => <UploadRow key={job.id} job={job} />)}
+            </ul>
+          ) : (
+            <div className="surface-panel space-y-2 rounded-xl border border-dashed border-border bg-card px-4 py-12 text-center">
+              <Upload className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden="true" />
+              <h2 className="font-medium">{t("uploadQueue.noActive")}</h2>
+              <p className="text-sm text-muted-foreground">{t("uploadQueue.noActiveHelp")}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => selectView("history")}>
+                {t("uploadQueue.historyTab")}
+              </Button>
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value="history"><UploadHistory onManage={() => selectView("active")} /></TabsContent>
+      </Tabs>
     </section>
   );
 }
@@ -68,29 +107,7 @@ function UploadRow({ job }: { job: UploadJob }) {
     !processing &&
     job.state !== "CANCELLING" &&
     job.server?.status !== "ERROR";
-  const size = (bytes: number) => {
-    const scale =
-      bytes >= 1_000_000_000
-        ? 1_000_000_000
-        : bytes >= 1_000_000
-          ? 1_000_000
-          : bytes >= 1000
-            ? 1000
-            : 1;
-    const unit =
-      scale === 1_000_000_000
-        ? "gigabyte"
-        : scale === 1_000_000
-          ? "megabyte"
-          : scale === 1000
-            ? "kilobyte"
-            : "byte";
-    return new Intl.NumberFormat(i18n.language, {
-      style: "unit",
-      unit,
-      maximumFractionDigits: 1,
-    }).format(bytes / scale);
-  };
+  const size = (bytes: number) => formatUploadSize(bytes, i18n.language);
   const action = async (operation: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -101,17 +118,15 @@ function UploadRow({ job }: { job: UploadJob }) {
   };
   return (
     <li className="min-w-0 space-y-3 py-5" data-upload-id={job.id}>
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <FileVideo className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="break-all text-sm font-medium">{job.name}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t(`uploadQueue.${job.state}`)} · {size(job.bytes)} / {size(job.size)}
+            {size(job.bytes)} / {size(job.size)}
           </p>
         </div>
-        {job.state === "READY" ? (
-          <Check className="size-5 shrink-0 text-success" aria-label={t("uploadQueue.READY")} />
-        ) : null}
+        <UploadStatusBadge status={job.state} />
       </div>
       <Progress
         value={job.bytes}

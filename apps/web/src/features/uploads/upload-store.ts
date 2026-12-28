@@ -7,12 +7,14 @@ import { resolveUploadTarget } from "./services/resolve-upload-target";
 import { inferMediaName } from "@/features/imports/utils/infer-media-name";
 import { queueTransport } from "./services/queue-transport";
 import { queueStorageKey } from "./utils/queue-persistence";
+import { inspectInBrowser } from "./utils/browser-inspection";
 import { UploadManager } from "./upload-manager";
 import type { UploadJob } from "./types";
 
 export const useUploadQueue = create<{ jobs: UploadJob[]; warning?: string }>(() => ({ jobs: [] }));
 export const uploadManager = new UploadManager({
   transport: queueTransport,
+  inspect: inspectInBrowser,
   storage: {
     getItem: (key) => localStorage.getItem(key),
     setItem: (key, value) => localStorage.setItem(key, value),

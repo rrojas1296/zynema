@@ -18,12 +18,13 @@ Routes below are under `/api`. All require active ADMIN/ROOT access and each ses
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /uploads` | `{id,storageId,targetId,kind,folder,originalName,size,lastModified?}`. Client UUID is idempotent for identical input; conflicting input cannot overwrite a session. Returns `{id,mode:'local'|'multipart',partSize}`. |
-| `GET /uploads` | Own unfinished sessions plus up to 100 terminal sessions updated in the last seven days. |
+| `POST /uploads` | `{id,storageId,targetId,kind,folder,originalName,size,lastModified?,browserInspection?}`. Client UUID is idempotent; optional browser metadata is stored only while uploading. Returns `{id,mode:'local'|'multipart',partSize}`. |
+| `GET /uploads?watch=id,...` | Up to 100 active sessions and snapshots of explicitly watched own sessions (at most 100 IDs). Database-only polling; individual status and retry reconcile with storage when necessary. |
+| `GET /uploads/history` | Own upload history, including terminal sessions. Supports `q` (name or UUID), `status`, `kind`, `mode`, `page`, `pageSize` (max 50). Returns page totals and summary rows without chunk manifests. |
 | `GET /uploads/:id` | Current snapshot, without waiting behind a transfer or inspection lock. |
-| `POST /uploads/:id/parts/:number` | S3 signing request **`{checksum:<hex SHA256>}`**. Response `{url}` binds the AWS checksum where supported; B2 uses deferred worker verification described below. Renew the signature for every attempt. |
+| `POST /uploads/:id/parts/:number` | S3 signing request **`{checksum:<hex SHA256>}`**. Response `{url}` binds the AWS checksum where supported; B2 uses provider ETags and size confirmations. Renew the signature for every attempt. |
 | `PUT /uploads/:id/parts/:number` | Local binary chunk, `Content-Type: application/octet-stream` and `X-Upload-Checksum: <hex SHA256>`. Exact expected size and digest are required. |
-| `POST /uploads/:id/parts/:number/confirm` | S3 acknowledgement `{checksum}`. Checks provider size/ETag and, on AWS, SHA-256 before persisting confirmation. B2 SHA-256 verification happens before READY. |
+| `POST /uploads/:id/parts/:number/confirm` | S3 acknowledgement `{checksum}`. Checks provider size/ETag and, on AWS, SHA-256 before persisting confirmation. Full B2 SHA-256 verification is opt-in. |
 | `POST /uploads/:id/complete` | Persist `QUEUED` and return a snapshot promptly. Repeated calls are safe; inspection is not part of this HTTP request. |
 | `POST /uploads/:id/retry` | Retry a failed complete source. If an unpublished source lost provider parts, reopen `UPLOADING`, retaining valid confirmations and renewing inactivity retention, so missing chunks can be resent. Never reopen a published/terminal source. |
 | `DELETE /uploads/:id` | Idempotent cancellation, HTTP 204, with eventual worker cleanup. Never deletes a READY file. |
@@ -77,6 +78,28 @@ pnpm --filter server start:prod
 pnpm --filter server start:worker
 ```
 
+### Railway production (Backblaze B2 / S3)
+
+The `server` service runs the API only. Add a separate private service named `worker` in the **same Railway environment**:
+
+1. Connect the same GitHub repository and branch as `server`. Use the repository root as the build context and `apps/server/Dockerfile` as the Dockerfile path. This image already includes ffprobe and builds both entry points.
+2. Set the worker's **Start Command** to `node dist/worker.js`. Do not add a public domain or HTTP healthcheck, and keep Serverless sleeping disabled so it can poll PostgreSQL continuously. One replica is sufficient to start.
+3. In the worker's Variables, reference the API's database URL and secrets rather than generating new ones:
+
+   ```text
+   DATABASE_URL=${{server.DATABASE_URL}}
+   STORAGE_ENCRYPTION_KEY=${{server.STORAGE_ENCRYPTION_KEY}}
+   JWT_SECRET=${{server.JWT_SECRET}}
+   INSTALLATION_TOKEN=${{server.INSTALLATION_TOKEN}}
+   CORS_ORIGINS=https://worker.invalid
+   ```
+
+   `CORS_ORIGINS` is required by the shared environment validator and must use HTTPS in production. The placeholder is safe for the worker because it does not serve HTTP; leave the API's actual CORS setting unchanged. If `UPLOAD_QUEUE_SCHEMA` is explicitly configured, keep the same value on worker redeploys. For B2/S3 there is no shared media volume to mount; the worker reads the bucket configuration and encrypted credentials from PostgreSQL. A separate service without a shared media filesystem is **not** a deployment recipe for local-disk uploads.
+4. Before starting the worker, make sure `prisma migrate deploy` has already run against this environment's application database. Do not reset the database. The worker initializes its own pg-boss schema; its PostgreSQL role needs permission to create or migrate that schema.
+5. In the worker's deploy logs, look for `Durable upload worker and recovery dispatcher started`. Existing `QUEUED` uploads are picked up automatically, so do not cancel or re-upload them just to trigger validation. If they remain queued with `Upload dispatch failed`, check that the worker points at the same migrated database and has the necessary database permissions.
+
+`Awaiting validation` means `QUEUED` (no worker has started processing the job yet). Normally the browser reads video/audio metadata from the local file in a bounded Web Worker; unrecognized formats or incomplete playback codecs fall back to server-side FFprobe. Client metadata is an uploader-provided hint, not a content-integrity guarantee. The browser reader does not enumerate embedded subtitles; FFprobe still does on the fallback path.
+
 Optional environment settings (also in `apps/server/.env.development.example`):
 
 | Setting | Default | Notes |
@@ -85,25 +108,31 @@ Optional environment settings (also in `apps/server/.env.development.example`):
 | `UPLOAD_WORKER_CONCURRENCY` | `2` | 1..8; finalization workers, not browser transfer concurrency. |
 | `UPLOAD_DISPATCH_SECONDS` | `5` | 1..300; reconciliation interval. |
 | `UPLOAD_LOCK_TIMEOUT_SECONDS` | `7200` | 7200..14400; bounded long-operation lock. |
+| `UPLOAD_B2_FULL_VERIFICATION` | `false` | Opt in to re-reading complete B2 objects for independent SHA-256 verification. |
 | `UPLOAD_QUEUE_SCHEMA` | `upload_jobs` | Dedicated non-system schema; do not point at application tables. |
 
 For S3-compatible storage, configure bucket CORS for the **actual web origin** and PUT requests (plus GET/HEAD for playback). Allow the request's `Content-Type`; exposing `ETag` is also recommended. A private bucket remains private: signed URLs do not require making it public. API CORS also permits `X-Upload-Checksum`. Browser uploads to signed URLs carry **no API Authorization header**.
 
 - **AWS S3:** SHA-256 is bound into multipart signing and checked against ListParts; ETags alone are not trusted as SHA-256.
-- **Backblaze B2:** its S3 multipart API exposes ETags but does not provide the same AWS additional-checksum contract. B2 uploads therefore omit AWS-specific checksum algorithm/headers. Confirmations and resumption bind size/ETag; the worker then reads every completed object's range, bounded and streamed, and compares actual SHA-256 with the browser manifest **before inspection/publication as READY**. This also runs after a lost completion acknowledgement or a recovered `sourceComplete` state. Corruption, truncated/oversized bodies, ignored ranges and cancelled verification cannot publish READY. Legacy sessions without a digest manifest retain their existing legacy behavior.
+- **Backblaze B2:** its S3 multipart API exposes ETags but does not provide the same AWS additional-checksum contract. B2 uploads omit AWS-specific checksum headers. The default path confirms part sizes and ETags against the provider manifest before completion, then checks that the completed object belongs to the session and has the expected size using HEAD. It does not independently re-read and hash stored bytes; an ETag is not SHA-256. Legacy sessions retain their previous recovery behavior.
 
-**B2 cost/performance:** this integrity check reads the full completed object once per processing attempt (using one range request per part). It adds worker time, provider requests and B2-to-worker transfer, subject to the bucket's pricing. It is not a browser re-upload. Do not remove verification or equate an ETag with SHA-256 to avoid this read.
+**Opt-in full B2 verification:** this integrity check reads the completed object in one streaming GET before publication. The worker hashes each manifest part as bytes arrive. For a 503 or a transient stream failure, it retries up to three times with backoff and jitter, requesting only the remaining bytes from the first unverified part and pinning the ETag with `If-Match`. Without an ETag it restarts from byte zero. Repeatedly failing jobs start verification from byte zero again; checkpoints are in memory for the current processing attempt. The 120-second deadline applies to idle reads, not total download time. This adds worker time, provider requests and B2-to-worker transfer, subject to the bucket's pricing. It is not a browser re-upload. Do not remove verification or equate an ETag with SHA-256 to avoid this read.
+
+When opt-in full verification runs and browser metadata is unavailable, the worker also stages those same bytes in a private temporary file for local FFprobe, without another media download, whenever disk space permits. It uses a per-worker 8 GiB reservation budget and leaves at least 256 MiB of free filesystem space at reservation time. If there is not enough capacity or staging fails, verification still runs and inspection falls back to the signed URL. Temporary files are removed on success, failure, and cancellation; never use staging as persistent storage.
 
 Real provider compatibility, CORS and cost must be checked against the deployed bucket; automated tests use a B2/S3 provider double, not paid cloud resources. If a B2 upload still fails immediately, capture the failed PUT's HTTP status/B2 error code or browser CORS message. Do not share signed URL query strings, tokens or application keys.
 
-Monitor `docker compose -f compose.dev.yaml logs -f worker` and the upload center. If jobs stay QUEUED, check worker availability, migration status, dedicated-schema permissions, storage access and ffprobe. Jobs retry/back off, but unavailable infrastructure is not hidden as successful progress.
+Monitor `docker compose -f compose.dev.yaml logs -f worker` and the upload center. If jobs stay QUEUED, check worker availability, migration status and dedicated-schema permissions. If the center reports a generic processing failure, search the worker logs for `Upload processing failed` and the upload session UUID. `stage` identifies where processing stopped (`prepare`, `finalize`, `verify`, `inspect`, or `publish`); `reason` gives a fixed diagnostic code where available. B2 verification failures also include the part number, read phase (`request`, `headers`, or `body`), bytes received and bytes expected for the part, and a sanitized B2 request ID when available. FFprobe failures report a fixed diagnostic code (such as `PROBE_BINARY_MISSING`, `PROBE_HTTP_503`, `PROBE_READ_FAILED`, or `PROBE_TIMEOUT`). These entries omit filenames, object keys, signed URLs, raw stderr and credentials. Reuse the existing upload with **Retry** instead of deleting it while investigating.
 
 ## Verification
 
 All DB verification used a separate disposable PostgreSQL 18 container, never the application database. Apply Prisma migrations only to that explicitly chosen test database before opt-in tests:
 
 ```sh
-UPLOADS_TEST_DATABASE_URL=postgresql://.../uploads_test pnpm --filter server test:uploads
+# Set UPLOADS_TEST_DATABASE_URL to the disposable local database first.
+DATABASE_URL="$UPLOADS_TEST_DATABASE_URL" pnpm --filter server exec prisma migrate deploy
+pnpm --filter server exec prisma generate
+UPLOADS_TEST_DATABASE_URL="$UPLOADS_TEST_DATABASE_URL" pnpm --filter server test:uploads
 node --test apps/web/tests/*.test.mjs
 pnpm --filter server build
 pnpm --filter server lint
@@ -111,7 +140,7 @@ pnpm --filter web build
 pnpm --filter web lint
 ```
 
-The upload suite has 33 passing tests including nested DB cases: real local streaming/atomic publication, corruption/truncation/interruption/symlink checks, S3 ACK/manifest reconciliation, cancellation and READY safety, lock-connection loss, restart recovery, actual pg-boss dispatch, B2-compatible signing/ETag acknowledgements plus bounded post-completion SHA-256 verification/corruption rejection, and an HTTP test using real authentication/PostgreSQL/ffmpeg/ffprobe. The HTTP test also checks concurrent manual-title creation, ownership and roles. Existing server suites also passed against the isolated DB.
+The suite covers local streaming/atomic publication, S3 ACK/manifest reconciliation, cancellation and READY safety, actual pg-boss dispatch, B2 lightweight HEAD validation and opt-in full SHA-256 verification, and an HTTP test using real authentication/PostgreSQL/ffmpeg/ffprobe. The HTTP test also checks idempotency, ownership, role restrictions, and history filtering and pagination.
 
 Web Node tests cover global lifetime, resumability, every retained chunk's digest, atomic batches, account/server isolation, cancellation races, durable pre-session cancellation, cross-tab storage and terminal-history bounds. Browser tests MUST use `playwright-cli` (see root `AGENTS.md`):
 
@@ -123,4 +152,4 @@ playwright-cli -s=upload-queue run-code --filename=apps/web/tests/uploads-queue.
 playwright-cli -s=upload-queue close
 ```
 
-This fixture mounts the actual app with mocked HTTP: navigate during upload, failed request/reload/reselection, no retransmission of confirmed chunks, fully received file-free finalization, signed S3 checksum/no credential forwarding, two real browser tabs/Web Locks/cancellation, logout fencing, and translated headings/no horizontal overflow at 320/375/1280 px in es/en/pt. Runtime errors were empty. This does not replace testing a real deployed S3-compatible bucket or browser/OS background-tab restrictions.
+This fixture mounts the actual app with mocked HTTP. It covers navigation during upload, recovery after a failed request and reload without retransmitting confirmed chunks, file-free finalization, signed S3 uploads without API credentials, cross-tab coordination and cancellation, and logout. It also runs the real browser worker with a synthetic 16×16 black MP4 with silent AAC audio and checks the fallback when the file cannot be parsed. It verifies history search, filtering, pagination, and managing a failed upload, then checks that the queue and history do not overflow the page at 320/375/1280 px in es/en/pt. This does not replace testing a real S3-compatible bucket or browser/OS background-tab restrictions.

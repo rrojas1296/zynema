@@ -23,11 +23,31 @@ async page => {
     if (path === '/api/account/subscription') return route.fulfill({ json:ok({ status:'unlimited', expiresAt:null, serverNow:new Date().toISOString(), daysRemaining:null }) });
     if (path === '/api/account/preferences') return route.fulfill({ json:ok({ locale:preferredLocale }) });
     if (path === '/api/admin/genres') return route.fulfill({ json:ok({ items:[], total:0, page:1, limit:20, pages:0 }) });
-    if (path === '/api/uploads' && method === 'GET') return route.fulfill({ json:ok([...sessions.values()]) });
+    const params = new URL(request.url()).searchParams;
+    if (path === '/api/uploads' && method === 'GET') {
+      const watch = params.get('watch')?.split(',') ?? [];
+      return route.fulfill({ json:ok([...sessions.values()].filter(s =>
+        ['UPLOADING','QUEUED','PROCESSING'].includes(s.status) || watch.includes(s.id))) });
+    }
+    if (path === '/api/uploads/history' && method === 'GET') {
+      const q = params.get('q')?.toLowerCase() ?? '';
+      const matching = [...sessions.values()].reverse().filter(s =>
+        (s.originalName.toLowerCase().includes(q) || s.id === q) &&
+        ['status','kind','mode'].every(k => !params.has(k) || s[k] === params.get(k)));
+      const pageSize = Number(params.get('pageSize') ?? 20);
+      const pages = Math.max(1, Math.ceil(matching.length / pageSize));
+      const page = Math.min(pages, Number(params.get('page') ?? 1));
+      const items = matching.slice((page - 1) * pageSize, page * pageSize).map(
+        ({id, originalName, status, kind, mode, size, error, createdAt, updatedAt}) =>
+          ({id, originalName, status, kind, mode, size, error, createdAt, updatedAt}));
+      return route.fulfill({ json:ok({ items, total:matching.length, page, pages, pageSize }) });
+    }
     if (path === '/api/uploads' && method === 'POST') {
-      const input = request.postDataJSON(); requests.push({ action:'create', id:input.id });
-      if (!sessions.has(input.id)) sessions.set(input.id, { ...input, size:String(input.size), status:'UPLOADING', mode:nextMode, partSize:4, parts:[], error:null, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(), expiresAt:'2035-01-01T00:00:00Z' });
-      const session = sessions.get(input.id); return route.fulfill({ json:ok({ id:input.id, mode:session.mode, partSize:4 }) });
+      const { browserInspection, ...input } = request.postDataJSON();
+      requests.push({ action:'create', id:input.id, browserInspection });
+      const partSize = input.size > 10 ? 4096 : 4;
+      if (!sessions.has(input.id)) sessions.set(input.id, { ...input, size:String(input.size), status:'UPLOADING', mode:nextMode, partSize, hasBrowserInspection:Boolean(browserInspection), parts:[], error:null, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(), expiresAt:'2035-01-01T00:00:00Z' });
+      const session = sessions.get(input.id); return route.fulfill({ json:ok({ id:input.id, mode:session.mode, partSize:session.partSize }) });
     }
     const part = path.match(/^\/api\/uploads\/([^/]+)\/parts\/(\d+)(\/confirm)?$/);
     if (part) {
@@ -131,19 +151,69 @@ async page => {
   if(await receivedRow.locator('input[type=file]').count()) throw new Error('Fully received source must not require reselection');
   await receivedRow.getByRole('button',{name:'Reanudar',exact:true}).click(); await state(fifth,'QUEUED');
   if(requests.some(r=>r.action==='part'&&r.id===fifth)) throw new Error('Fully received source uploaded bytes again');
+  // Run the real browser worker on a tiny synthetic H.264/AAC file.
+  if (requests.find(r => r.action === 'create' && r.id === ids[0])?.browserInspection)
+    throw new Error('Unrecognized bytes must fall back to server inspection');
+  const video = '00000000-0000-4000-8000-000000000026';
+  await page.evaluate(async ({id,storageId,targetId}) => {
+    const response = await fetch('/tests/fixtures/upload-inspection.mp4');
+    if (!response.ok) throw new Error('Test video missing');
+    const file = new File([await response.blob()], 'upload-inspection.mp4', { type:'video/mp4' });
+    window.__uploads.uploadManager.enqueue([{id,file,target:{storageId,targetId,kind:'movie',folder:''}}]);
+  }, {id:video,storageId,targetId});
+  await state(video,'QUEUED');
+  const metadata = requests.find(r => r.action === 'create' && r.id === video)?.browserInspection;
+  if (metadata?.width !== 16 || metadata?.height !== 16 || metadata?.codec !== 'h264' ||
+      !metadata.codecString.startsWith('avc1.') || !(metadata.duration > 0) ||
+      !metadata.tracks.some(track => track.codecString.startsWith('mp4a.')))
+    throw new Error(`Unexpected browser inspection: ${JSON.stringify(metadata)}`);
+
+  // History starts separate from the queue and can recover server errors not currently watched.
+  const failed = '00000000-0000-4000-8000-000000000027';
+  sessions.set(failed,{...sessions.get(ids[0]),id:failed,originalName:'manual-retry.mp4',status:'ERROR'});
+  for (let i=0;i<21;i++) {
+    const id = `00000000-0000-4000-8000-${String(100+i).padStart(12,'0')}`;
+    sessions.set(id,{...sessions.get(ids[0]),id,originalName:`archive-${i}.mp4`,status:'READY'});
+  }
+  await page.getByRole('tab',{name:'Historial',exact:true}).click();
+  const search = page.getByRole('searchbox',{name:'Buscar archivo o ID'});
+  const historyTable = page.getByRole('table',{name:'Historial'});
+  await historyTable.getByRole('rowheader',{name:/archive-20\.mp4/}).waitFor();
+  await page.getByRole('button',{name:/^Siguiente$/i}).click();
+  await historyTable.getByRole('rowheader',{name:/archive-0\.mp4/}).waitFor();
+  await search.fill(ids[0]);
+  await historyTable.getByRole('rowheader',{name:/^fixture\.mp4/}).waitFor();
+  await page.getByRole('combobox',{name:'Estado',exact:true}).click();
+  await page.getByRole('option',{name:'Error',exact:true}).click();
+  await page.getByText('No hay subidas que coincidan con estos filtros.').waitFor();
+  await search.fill('manual-retry');
+  await page.getByRole('button',{name:'Gestionar: manual-retry.mp4'}).click();
+  await state(failed,'ERROR');
+  await page.locator(`[data-upload-id="${failed}"]`).getByRole('button',{name:'Reintentar',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Historial',exact:true}).click();
+  await page.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
+  await historyTable.getByRole('rowheader',{name:/archive-20\.mp4/}).waitFor();
+
   const checks=[];
   for (const locale of ['es','en','pt']) for (const width of [320,375,1280]) {
     await page.setViewportSize({width,height:900});
     preferredLocale=locale;
     await page.evaluate(async locale => { window.__uploads.queryClient.setQueryData(['account','preferences'],{data:{locale}}); await window.__uploads.i18n.changeLanguage(locale); },locale);
     await page.getByRole('heading',{name:{es:'Centro de subidas',en:'Upload center',pt:'Central de uploads'}[locale],exact:true}).waitFor();
-    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
-    if(overflow) throw new Error(`Overflow ${locale}/${width}`);
-    checks.push({locale,width});
+    for (const view of ['active','history']) {
+      const tabs = { active:{es:'En curso',en:'In progress',pt:'Em andamento'},history:{es:'Historial',en:'History',pt:'Histórico'} };
+      await page.getByRole('tab',{name:new RegExp(`^${tabs[view][locale]}`)}).click();
+      if (view === 'history') await page.getByRole('table',{name:tabs.history[locale]}).waitFor();
+      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
+      if(overflow) throw new Error(`Overflow ${view}/${locale}/${width}`);
+      checks.push({view,locale,width});
+    }
   }
   preferredLocale='es';
   await page.evaluate(async () => { window.__uploads.queryClient.setQueryData(['account','preferences'],{data:{locale:'es'}}); await window.__uploads.i18n.changeLanguage('es'); });
   await page.setViewportSize({width:375,height:900});
+  await page.screenshot({path:'.playwright-cli/upload-history-375.png',scale:'css',fullPage:true});
+  await page.getByRole('tab',{name:/^En curso/}).click();
   await page.screenshot({path:'.playwright-cli/upload-center-375.png',scale:'css',fullPage:true});
   await page.setViewportSize({width:1280,height:900});
   await page.screenshot({path:'.playwright-cli/upload-center-1280.png',scale:'css'});
