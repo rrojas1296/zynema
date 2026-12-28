@@ -48,11 +48,56 @@ export function videoFormat(key: string) {
   return { extension, ...formats[extension as keyof typeof formats] };
 }
 
+type VideoInspectionReason =
+  | "PROBE_TIMEOUT"
+  | "PROBE_OUTPUT_LIMIT"
+  | "PROBE_BINARY_MISSING"
+  | "PROBE_SPAWN_FAILED"
+  | `PROBE_HTTP_${number}`
+  | "PROBE_PROTOCOL_BLOCKED"
+  | "PROBE_TLS_FAILED"
+  | "PROBE_NETWORK_FAILED"
+  | "PROBE_READ_FAILED"
+  | "PROBE_INVALID_MEDIA"
+  | "PROBE_INVALID_OPTION"
+  | "PROBE_EXEC_FAILED"
+  | "INVALID_PROBE_OUTPUT";
+
 export class VideoInspectionException extends UnprocessableEntityException {
-  constructor(
-    readonly reason: "PROBE_TIMEOUT" | "PROBE_OUTPUT_LIMIT" | "PROBE_EXEC_FAILED" | "INVALID_PROBE_OUTPUT",
-  ) {
+  constructor(readonly reason: VideoInspectionReason) {
     super("INSPECTION_FAILED");
+  }
+
+  static fromExecutionError(error: unknown, remote: boolean) {
+    if (error instanceof Error) {
+      const code = "code" in error ? error.code : undefined;
+      if (code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+        return new VideoInspectionException("PROBE_OUTPUT_LIMIT");
+      if ("killed" in error && error.killed === true)
+        return new VideoInspectionException("PROBE_TIMEOUT");
+      if (code === "ENOENT") return new VideoInspectionException("PROBE_BINARY_MISSING");
+      if (typeof code === "string") return new VideoInspectionException("PROBE_SPAWN_FAILED");
+
+      // Parse fixed diagnostic markers; never retain the subprocess error, its command or stderr.
+      const stderr = "stderr" in error && typeof error.stderr === "string" ? error.stderr : "";
+      if (remote) {
+        const status = /\b(?:HTTP error|Server returned)\s+([45]\d{2})\b/i.exec(stderr)?.[1];
+        if (status) return new VideoInspectionException(`PROBE_HTTP_${Number(status)}`);
+        if (/not on whitelist|protocol not found/i.test(stderr))
+          return new VideoInspectionException("PROBE_PROTOCOL_BLOCKED");
+        if (/\b(?:TLS|SSL) (?:connection|handshake|error)|certificate (?:verify|verification)|error in the (?:pull|push) function/i.test(stderr))
+          return new VideoInspectionException("PROBE_TLS_FAILED");
+        if (/connection (?:timed out|reset|refused)|network is unreachable|failed to resolve hostname|temporary failure in name resolution/i.test(stderr))
+          return new VideoInspectionException("PROBE_NETWORK_FAILED");
+      }
+      if (/stream ends prematurely|input\/output error|partial file/i.test(stderr))
+        return new VideoInspectionException("PROBE_READ_FAILED");
+      if (/moov atom not found|invalid data found when processing input/i.test(stderr))
+        return new VideoInspectionException("PROBE_INVALID_MEDIA");
+      if (/unrecognized option|option .* not found/i.test(stderr))
+        return new VideoInspectionException("PROBE_INVALID_OPTION");
+    }
+    return new VideoInspectionException("PROBE_EXEC_FAILED");
   }
 }
 
@@ -84,11 +129,7 @@ export class FfprobeService {
       );
       stdout = result.stdout;
     } catch (error) {
-      // execFile errors can include the entire command, including a signed URL.
-      if (error instanceof Error && "code" in error && error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
-        throw new VideoInspectionException("PROBE_OUTPUT_LIMIT");
-      const timedOut = error instanceof Error && "killed" in error && error.killed === true;
-      throw new VideoInspectionException(timedOut ? "PROBE_TIMEOUT" : "PROBE_EXEC_FAILED");
+      throw VideoInspectionException.fromExecutionError(error, remote);
     }
     try {
       const { format: container, streams } = probe.parse(JSON.parse(stdout));

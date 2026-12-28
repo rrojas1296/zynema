@@ -104,6 +104,8 @@ test(
       const [token, other, regular] = tokens;
       assert.equal((await request("/uploads")).status, 401);
       assert.equal((await request("/uploads", "GET", undefined, regular)).status, 403);
+      assert.equal((await request("/uploads/history", "GET", undefined, regular)).status, 403);
+      assert.equal((await request("/uploads/history?pageSize=51", "GET", undefined, token)).status, 400);
       const target = {
         operationId: targetId,
         type: "MOVIE",
@@ -199,10 +201,38 @@ test(
       );
       assert.equal((await request(`/uploads/${uploadId}`, "DELETE", undefined, token)).status, 204);
       assert.deepEqual(await readFile(join(root, final.key)), bytes);
+
+      const newer = randomUUID(), foreign = randomUUID();
+      await db.uploadSession.createMany({ data: [
+        { id: newer, userId: ids[0], originalName: "TINY-100%.mp4" },
+        { id: foreign, userId: ids[1], originalName: "tiny-private.mp4" },
+      ].map((row) => ({
+        ...row, storageId, key: `movies/${row.id}.mp4`, size: BigInt(bytes.length), status: "READY",
+        mode: "local", kind: "episode", initialized: true, sourceComplete: true, cleanedAt: new Date(),
+        createdAt: new Date(Date.now() + 10_000), expiresAt: new Date(),
+      })) });
+      const listing = async (path, bearer = token) => {
+        const response = await request(path, "GET", undefined, bearer);
+        assert.equal(response.status, 200);
+        return (await response.json()).data;
+      };
+      const search = "/uploads/history?q=TiNy&status=READY&mode=local&pageSize=1";
+      const first = await listing(search);
+      assert.equal(first.total, 2);
+      assert.equal(first.pages, 2);
+      assert.deepEqual(first.items.map(({ id }) => id), [newer]);
+      assert.equal(Object.hasOwn(first.items[0], "parts"), false);
+      assert.deepEqual((await listing(`${search}&page=2`)).items.map(({ id }) => id), [uploadId]);
+      assert.deepEqual((await listing(`${search}&kind=episode`)).items.map(({ id }) => id), [newer]);
+      assert.deepEqual((await listing("/uploads/history?q=%25")).items.map(({ id }) => id), [newer]);
+      assert.deepEqual((await listing(`/uploads/history?q=${uploadId}`)).items.map(({ id }) => id), [uploadId]);
+      assert.deepEqual((await listing(search, other)).items.map(({ id }) => id), [foreign]);
+      assert.deepEqual(await listing("/uploads"), []);
+      assert.deepEqual((await listing(`/uploads?watch=${uploadId},${foreign}`)).map(({ id }) => id), [uploadId]);
     } finally {
       try {
         if (worker) await worker.onModuleDestroy();
-        await db.uploadSession.deleteMany({ where: { id: uploadId } });
+        await db.uploadSession.deleteMany({ where: { storageId } });
         await db.mediaFile.deleteMany({ where: { storageId } });
         await db.mediaTranslation.deleteMany({ where: { mediaId: targetId } });
         await db.mediaGenre.deleteMany({ where: { mediaId: targetId } });

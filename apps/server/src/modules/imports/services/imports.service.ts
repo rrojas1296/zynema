@@ -10,10 +10,19 @@ import {
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { EpisodeMetadataService } from "../../metadata/services/episode-metadata.service.js";
 import { FfprobeService, videoFormat } from "../../processing/services/ffprobe.service.js";
+import type { BrowserInspection } from "../../processing/schemas/browser-inspection.schema.js";
 import { LocalStorageProvider } from "../../storage/providers/local-storage.provider.js";
 import { StorageService } from "../../storage/services/storage.service.js";
 import { ImportMediaService } from "./import-media.service.js";
 import type { ImportInput } from "../schemas/import.schemas.js";
+
+type UploadInspection = {
+  id: string;
+  size: bigint;
+  legacy: boolean;
+  browser?: BrowserInspection;
+  verifiedLocalPath?: string;
+};
 
 @Injectable()
 export class ImportsService {
@@ -136,22 +145,42 @@ export class ImportsService {
     return result;
   }
 
-  async inspectSource(storageId: string, key: string) {
+  async inspectSource(storageId: string, key: string, upload?: UploadInspection) {
     return this.storage.operateSaved(storageId, async (provider) => {
-      if (provider instanceof LocalStorageProvider) {
-        const path = await provider.existingPath(key);
-        const stat = await lstat(path, { bigint: true });
-        if (!stat.isFile() || stat.size <= 0n)
-          throw new UnprocessableEntityException("UNSUPPORTED_FILE");
-        return { size: stat.size, ...(await this.inspect.inspect(path, key, false)) };
-      }
+      if (upload?.verifiedLocalPath) return this.inspectLocalSource(upload.verifiedLocalPath, key, upload);
+      if (provider instanceof LocalStorageProvider)
+        return this.inspectLocalSource(await provider.existingPath(key), key, upload);
       const stat = await provider.stat(key);
       if (!stat.ContentLength) throw new UnprocessableEntityException("UNSUPPORTED_FILE");
-      return {
-        size: BigInt(stat.ContentLength),
-        ...(await this.inspect.inspect(await provider.playbackUrl(key, 90), key, true)),
-      };
+      const size = BigInt(stat.ContentLength);
+      if (upload && (size !== upload.size || (!upload.legacy && stat.Metadata?.["zynema-upload"] !== upload.id)))
+        throw new UnprocessableEntityException("UPLOAD_OBJECT_MISMATCH");
+      if (upload?.browser) return this.fromBrowser(size, key, upload.browser);
+      return { size, ...(await this.inspect.inspect(await provider.playbackUrl(key, 90), key, true)) };
     });
+  }
+
+  private async inspectLocalSource(path: string, key: string, upload?: UploadInspection) {
+    const stat = await lstat(path, { bigint: true });
+    if (!stat.isFile() || stat.size <= 0n) throw new UnprocessableEntityException("UNSUPPORTED_FILE");
+    if (upload && stat.size !== upload.size) throw new UnprocessableEntityException("UPLOAD_OBJECT_MISMATCH");
+    if (upload?.browser) return this.fromBrowser(stat.size, key, upload.browser);
+    return { size: stat.size, ...(await this.inspect.inspect(path, key, false)) };
+  }
+
+  private fromBrowser(size: bigint, key: string, browser: BrowserInspection) {
+    const { extension, mime, format } = videoFormat(key);
+    return {
+      size, extension, mimeType: mime,
+      inspection: {
+        ...browser,
+        source: "browser",
+        frameRate: null,
+        bitrate: Math.round(Number(size) * 8 / Math.max(browser.duration, 0.001)),
+        container: format,
+        hdr: browser.hdr ?? false,
+      },
+    };
   }
 
   private async resolveEpisode(

@@ -4,8 +4,11 @@ import type { UploadSnapshot } from "@/features/uploads/types";
 import { startUploadService, signPartService, putRemotePartService } from "./upload-services";
 
 export const queueTransport = {
-  async list(signal: AbortSignal) {
-    const { data } = await api.get<HttpResponse<UploadSnapshot[]>>("/uploads", { signal });
+  async list(signal: AbortSignal, watch: string[] = []) {
+    const { data } = await api.get<HttpResponse<UploadSnapshot[]>>("/uploads", {
+      signal,
+      params: watch.length ? { watch: watch.join(",") } : undefined,
+    });
     return data.data;
   },
   start: startUploadService,

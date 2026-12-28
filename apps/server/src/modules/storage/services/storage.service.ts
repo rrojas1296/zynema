@@ -10,7 +10,7 @@ import { ENVIRONMENT } from "../../../config/environment.js";
 import type { Environment } from "../../../config/environment.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { LocalStorageProvider } from "../providers/local-storage.provider.js";
-import { S3StorageProvider } from "../providers/s3-storage.provider.js";
+import { B2RangeVerificationError, S3StorageProvider } from "../providers/s3-storage.provider.js";
 import { StorageCredentialsService } from "./storage-credentials.service.js";
 import type { StorageCredentials, storageInputSchema } from "../schemas/storage.schemas.js";
 import type { z } from "zod";
@@ -47,7 +47,8 @@ export class StorageService {
     try {
       return await action(provider);
     } catch (error) {
-      if (error instanceof HttpException) throw error;
+      // Only the worker runs B2 range verification, and its typed error is already sanitized.
+      if (error instanceof HttpException || error instanceof B2RangeVerificationError) throw error;
       throw new UnprocessableEntityException("STORAGE_OPERATION_FAILED");
     } finally {
       if (provider instanceof S3StorageProvider) provider.destroy();

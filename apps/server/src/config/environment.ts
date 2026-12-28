@@ -29,6 +29,7 @@ const schema = z.object({
   UPLOAD_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   UPLOAD_DISPATCH_SECONDS: z.coerce.number().int().min(1).max(300).default(5),
   UPLOAD_LOCK_TIMEOUT_SECONDS: z.coerce.number().int().min(7200).max(14400).default(7200),
+  UPLOAD_B2_FULL_VERIFICATION: z.stringbool().default(false),
   UPLOAD_QUEUE_SCHEMA: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/)
     .refine((value) => !["public", "information_schema"].includes(value) && !value.startsWith("pg_"))
     .default("upload_jobs"),

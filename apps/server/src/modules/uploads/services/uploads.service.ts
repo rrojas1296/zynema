@@ -16,12 +16,16 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../../prisma/services/prisma.service.js";
 import { ImportsService } from "../../imports/services/imports.service.js";
 import { VideoInspectionException, videoFormat } from "../../processing/services/ffprobe.service.js";
+import { browserInspectionSchema } from "../../processing/schemas/browser-inspection.schema.js";
 import { LocalStorageProvider } from "../../storage/providers/local-storage.provider.js";
 import { B2RangeVerificationError, S3StorageProvider } from "../../storage/providers/s3-storage.provider.js";
 import { StorageService } from "../../storage/services/storage.service.js";
 import { storageKey } from "../../storage/schemas/storage.schemas.js";
 import { UploadLockService } from "./upload-lock.service.js";
 import type { UploadOperationGuard } from "./upload-lock.service.js";
+import { UploadProbeStaging } from "./upload-probe-staging.js";
+import type { UploadProbeFile } from "./upload-probe-staging.js";
+import type { UploadHistoryQuery } from "../schemas/upload-history.schema.js";
 
 export const partSize = 64 * 1024 * 1024;
 // Revisit terminal S3 intents: a timed-out request may finish remotely after its acknowledgement is lost.
@@ -51,6 +55,7 @@ export const uploadInput = z.object({
     .min(1)
     .max(partSize * 1024),
   lastModified: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  browserInspection: browserInspectionSchema.optional(),
 });
 type Upload = Prisma.UploadSessionGetPayload<{ include: { parts: true } }>;
 type Input = z.infer<typeof uploadInput>;
@@ -69,6 +74,8 @@ function processingFailureReason(error: unknown): string {
         return "INCOMPLETE_OR_INVALID_MANIFEST";
       case "Upload size mismatch":
         return "SIZE_MISMATCH";
+      case "UPLOAD_OBJECT_MISMATCH":
+        return "STORAGE_OBJECT_MISMATCH";
     }
   }
   // Never log exception objects, error messages, filenames, or S3 metadata verbatim.
@@ -84,6 +91,7 @@ function processingFailureReason(error: unknown): string {
 @Injectable()
 export class UploadsService {
   private readonly logger = new Logger(UploadsService.name);
+  private readonly probeStaging = new UploadProbeStaging();
 
   constructor(
     private readonly db: PrismaService,
@@ -104,6 +112,14 @@ export class UploadsService {
       if (upload) {
         if (upload.userId !== userId || !this.sameInput(upload, input))
           throw new ConflictException("UPLOAD_ID_CONFLICT");
+        if (upload.status === "UPLOADING" && !upload.browserInspection && input.browserInspection) {
+          await guard.assertHeld();
+          upload = await this.db.uploadSession.update({
+            where: { id, status: "UPLOADING" },
+            data: { browserInspection: input.browserInspection },
+            include,
+          });
+        }
       } else {
         const target = await this.target(input);
         const storage = await this.db.storage.findFirst({
@@ -130,6 +146,7 @@ export class UploadsService {
               kind: input.kind,
               originalName: input.originalName,
               lastModified: input.lastModified == null ? null : BigInt(input.lastModified),
+              browserInspection: input.browserInspection,
               expiresAt: this.expiresAt(),
             },
             include,
@@ -212,30 +229,49 @@ export class UploadsService {
     }
   }
 
-  async list(userId: string) {
-    const [active, history] = await Promise.all([
+  async list(userId: string, watch: string[] = []) {
+    // Poll database snapshots, not provider ListParts. Individual status/retry calls reconcile
+    // before resuming. Include watched IDs so a transition to READY/ERROR is not missed.
+    const [active, watched] = await Promise.all([
       this.db.uploadSession.findMany({
-        where: { userId, status: { in: ["UPLOADING", "QUEUED", "PROCESSING", "ERROR"] } },
-        orderBy: { createdAt: "desc" },
-        select: { id: true },
-      }),
-      this.db.uploadSession.findMany({
-        where: {
-          userId,
-          status: { in: ["READY", "CANCELLED"] },
-          updatedAt: { gte: new Date(Date.now() - 7 * 86_400_000) },
-        },
-        orderBy: { createdAt: "desc" },
+        where: { userId, status: { in: ["UPLOADING", "QUEUED", "PROCESSING"] } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 100,
-        select: { id: true },
+        include,
       }),
+      watch.length ? this.db.uploadSession.findMany({
+        where: { userId, id: { in: watch.map((id) => id.toLowerCase()) } },
+        include,
+      }) : [],
     ]);
-    const uploads = [
-      ...new Map([...active, ...history].map((upload) => [upload.id, upload])).values(),
-    ];
-    const result = [];
-    for (const upload of uploads) result.push(await this.status(userId, upload.id));
-    return result;
+    return [...new Map([...active, ...watched].map((upload) => [upload.id, upload])).values()]
+      .map((upload) => this.snapshot(upload));
+  }
+
+  async history(userId: string, { q, status, kind, mode, page, pageSize }: UploadHistoryQuery) {
+    const uuid = z.uuid().safeParse(q);
+    const filter = q.replace(/[\\%_]/g, "\\$&");
+    const where: Prisma.UploadSessionWhereInput = {
+      userId, status, kind, mode,
+      OR: q ? [
+        { originalName: { contains: filter, mode: "insensitive" } },
+        ...(uuid.success ? [{ id: uuid.data.toLowerCase() }] : []),
+      ] : undefined,
+    };
+    const total = await this.db.uploadSession.count({ where });
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const currentPage = Math.min(page, pages);
+    const rows = total ? await this.db.uploadSession.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (currentPage - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true, originalName: true, status: true, kind: true, mode: true,
+        size: true, error: true, createdAt: true, updatedAt: true,
+      },
+    }) : [];
+    return { items: rows.map((row) => ({ ...row, size: row.size.toString() })), total, page: currentPage, pages, pageSize };
   }
 
   async status(userId: string, id: string) {
@@ -272,6 +308,7 @@ export class UploadsService {
       folder: upload.folder,
       originalName: upload.originalName,
       lastModified: upload.lastModified == null ? null : Number(upload.lastModified),
+      hasBrowserInspection: Boolean(upload.browserInspection),
       parts: upload.parts.map(({ number, size, checksum }) => ({ number, size, checksum })),
       error: upload.error,
       createdAt: upload.createdAt,
@@ -710,6 +747,15 @@ export class UploadsService {
         }
         if (!["QUEUED", "PROCESSING", "ERROR"].includes(upload.status)) return;
         let stage: ProcessingStage = "prepare";
+        const localProbe: { file?: UploadProbeFile } = {};
+        const discardProbe = async () => {
+          const file = localProbe.file;
+          delete localProbe.file;
+          if (file && !(await file.dispose()))
+            this.logger.warn(`Upload probe cleanup failed: uploadId=${id}`);
+        };
+        const stagingUnavailable = (reason: "UNAVAILABLE" | "WRITE_FAILED" | "FINALIZE_FAILED") =>
+          this.logger.warn(`Upload probe staging unavailable: uploadId=${id} reason=${reason}`);
         try {
           await guard.assertHeld();
           upload = await this.db.uploadSession.update({
@@ -760,25 +806,55 @@ export class UploadsService {
               include,
             });
           }
-          // B2 cannot attest SHA-256 through ListParts. Do not publish READY until
-          // all completed object ranges match the saved browser manifest. This also
-          // covers recovery after a lost CompleteMultipartUpload acknowledgement.
-          if (!upload.legacy) {
-            stage = "verify";
+          stage = "verify";
+          if (!upload.legacy && !this.allParts(upload)) throw new Error("Incomplete multipart manifest");
+          const parsedBrowser = browserInspectionSchema.safeParse(upload.browserInspection);
+          const browser = parsedBrowser.success ? parsedBrowser.data : undefined;
+          // B2 normally relies on provider ETags, the confirmed manifest and a final HEAD.
+          // Re-reading all bytes for independent SHA-256 verification is opt-in.
+          if (!upload.legacy && upload.mode === "multipart" && this.environment.UPLOAD_B2_FULL_VERIFICATION) {
             const verificationSource = upload;
             await this.storage.operateUploadRecovery(upload.storageId, async (provider) => {
-              if (provider instanceof S3StorageProvider)
-                await provider.verifyUploadParts(
-                  verificationSource.key,
-                  Number(verificationSource.size),
-                  verificationSource.partSize,
-                  verificationSource.parts,
-                  guard.signal,
-                );
+              if (!(provider instanceof S3StorageProvider) || provider.supportsPartChecksums()) return;
+              if (!browser) {
+                localProbe.file = await this.probeStaging.open(verificationSource.size);
+                if (!localProbe.file) stagingUnavailable("UNAVAILABLE");
+              }
+              await provider.verifyUploadParts(
+                verificationSource.key,
+                Number(verificationSource.size),
+                verificationSource.partSize,
+                verificationSource.parts,
+                guard.signal,
+                localProbe.file && (async (chunk, position) => {
+                  try {
+                    await localProbe.file?.write(chunk, position);
+                  } catch {
+                    stagingUnavailable("WRITE_FAILED");
+                    await discardProbe();
+                  }
+                }),
+              );
             });
           }
           stage = "inspect";
-          const inspection = await this.imports.inspectSource(upload.storageId, upload.key);
+          if (localProbe.file) {
+            try {
+              await localProbe.file.finish(upload.size);
+            } catch {
+              stagingUnavailable("FINALIZE_FAILED");
+              await discardProbe();
+            }
+          }
+          guard.signal.throwIfAborted();
+          if (localProbe.file) this.logger.log(`Upload inspecting verified local copy: uploadId=${id}`);
+          const inspection = await this.imports.inspectSource(upload.storageId, upload.key, {
+            id: upload.id,
+            size: upload.size,
+            legacy: upload.legacy,
+            browser,
+            verifiedLocalPath: localProbe.file?.path,
+          });
           if (inspection.size !== upload.size) throw new Error("Upload size mismatch");
           stage = "publish";
           await guard.assertHeld();
@@ -795,7 +871,7 @@ export class UploadsService {
           // Cleanup is a separate dispatch AFTER the READY commit has been observed, never in a catch.
         } catch (error) {
           const range = error instanceof B2RangeVerificationError
-            ? ` part=${error.part} phase=${error.phase} receivedBytes=${error.receivedBytes} expectedBytes=${error.expectedBytes}`
+            ? ` part=${error.part} phase=${error.phase} receivedBytes=${error.receivedBytes} expectedBytes=${error.expectedBytes}${error.requestId ? ` requestId=${error.requestId}` : ""}`
             : "";
           this.logger.warn(
             `Upload processing failed: uploadId=${upload.id} mode=${upload.mode} stage=${stage} reason=${processingFailureReason(error)} sourceComplete=${upload.sourceComplete}${range}`,
@@ -811,6 +887,8 @@ export class UploadsService {
           });
           // Complete sources and manifests survive inspection/DB failure for explicit or queue retry.
           throw error;
+        } finally {
+          await discardProbe();
         }
       },
       signal,

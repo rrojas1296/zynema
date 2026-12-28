@@ -1,4 +1,4 @@
-import type { QueueInput, UploadJob, UploadSnapshot, UploadTarget } from "./types";
+import type { BrowserInspection, QueueInput, UploadJob, UploadSnapshot, UploadTarget } from "./types";
 import type { QueueTransport } from "./services/queue-transport";
 import { chunkChecksum, readQueue, writeQueue } from "./utils/queue-persistence.ts";
 import type { QueueStorage } from "./utils/queue-persistence.ts";
@@ -11,6 +11,7 @@ export interface UploadManagerDependencies {
   publish: (jobs: UploadJob[], warning?: string) => void;
   ready: () => void;
   checksum?: (blob: Blob) => Promise<string>;
+  inspect?: (file: File, signal: AbortSignal) => Promise<BrowserInspection | undefined>;
 }
 function code(error: unknown) {
   const candidate = (error as { response?: { data?: { message?: unknown } } })?.response?.data
@@ -334,6 +335,25 @@ export class UploadManager {
       return false;
     }
   }
+  async track(id: string) {
+    const existing = this.jobs.find((job) => job.id === id);
+    if (existing && existing.state !== "READY" && existing.state !== "CANCELLED") return true;
+    const generation = this.generation;
+    this.ensure(generation);
+    const controller = new AbortController();
+    this.requests.add(controller);
+    try {
+      const snapshot = await this.dependencies.transport.status(id, controller.signal);
+      this.ensure(generation, controller.signal);
+      const terminal = snapshot.status === "READY" || snapshot.status === "CANCELLED";
+      this.adopt(snapshot);
+      if (terminal) return false;
+      if (!this.jobs.some((job) => job.id === id)) throw new Error("UPLOAD_QUEUE_LIMIT");
+      return true;
+    } finally {
+      this.requests.delete(controller);
+    }
+  }
   async sync() {
     if (!this.owner || !this.allowed || this.syncing) return;
     this.syncing = true;
@@ -342,7 +362,9 @@ export class UploadManager {
     const controller = new AbortController();
     this.requests.add(controller);
     try {
-      const snapshots = await this.dependencies.transport.list(controller.signal);
+      const watch = this.jobs.filter((job) => job.state !== "READY" && job.state !== "CANCELLED")
+        .slice(-100).map((job) => job.id);
+      const snapshots = await this.dependencies.transport.list(controller.signal, watch);
       this.ensure(generation, controller.signal);
       this.warning = undefined;
       for (const snapshot of snapshots) {
@@ -429,14 +451,19 @@ export class UploadManager {
     };
     let job = current();
     this.patch(id, { state: "PREPARING", error: undefined });
+    const inspection = job.file && !job.server?.hasBrowserInspection
+      ? this.dependencies.inspect?.(job.file, signal).catch(() => undefined)
+      : undefined;
     if (!job.target.targetId) {
       const target = await this.dependencies.resolve(job, signal);
       current();
       this.patch(id, { target });
       job = current();
     }
+    const browserInspection = await inspection;
+    current();
     await this.dependencies.transport.start(
-      { ...job.target, id, originalName: job.name, size: job.size, lastModified: job.lastModified },
+      { ...job.target, id, originalName: job.name, size: job.size, lastModified: job.lastModified, browserInspection },
       signal,
     );
     current();

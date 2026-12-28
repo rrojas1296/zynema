@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -17,6 +18,7 @@ import { parse } from "../../../common/utils/validation.js";
 import { AuthGuard, Roles } from "../../auth/guards/auth.guard.js";
 import type { AuthenticatedRequest } from "../../auth/utils/session-account.js";
 import { checksumInput, uploadInput, UploadsService } from "../services/uploads.service.js";
+import { uploadHistoryQuery, uploadWatchQuery } from "../schemas/upload-history.schema.js";
 
 @ApiTags("uploads")
 @ApiBearerAuth()
@@ -33,8 +35,13 @@ export class UploadsController {
   }
 
   @Get()
-  list(@Req() { principal }: AuthenticatedRequest) {
-    return this.uploads.list(principal.account.id);
+  list(@Req() { principal }: AuthenticatedRequest, @Query() query: unknown) {
+    return this.uploads.list(principal.account.id, parse(uploadWatchQuery, query).watch);
+  }
+
+  @Get("history")
+  history(@Req() { principal }: AuthenticatedRequest, @Query() query: unknown) {
+    return this.uploads.history(principal.account.id, parse(uploadHistoryQuery, query));
   }
 
   @Get(":id")

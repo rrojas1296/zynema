@@ -14,6 +14,23 @@ export type UploadAssignment = {
   season?: number;
   episode?: number;
 };
+export type BrowserInspection = {
+  duration: number;
+  width: number;
+  height: number;
+  codec: string;
+  codecString: string;
+  hdr?: boolean;
+  tracks: {
+    index: number;
+    type: "audio" | "subtitle";
+    codec: string;
+    codecString: string | null;
+    language: string | null;
+    title: string | null;
+    channels: number | null;
+  }[];
+};
 export type UploadPart = { number: number; size: number; checksum: string };
 export type UploadStatus = "UPLOADING" | "QUEUED" | "PROCESSING" | "READY" | "ERROR" | "CANCELLED";
 export interface UploadSnapshot {
@@ -28,6 +45,7 @@ export interface UploadSnapshot {
   folder: string;
   originalName: string;
   lastModified: number | null;
+  hasBrowserInspection?: boolean;
   parts: UploadPart[];
   error: string | null;
   createdAt: string;

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   DeleteObjectCommand,
   AbortMultipartUploadCommand,
@@ -58,6 +59,15 @@ const diagnosticCodes = new Set([
   "ReadVerificationFailed",
 ]);
 const logger = new Logger("StorageConnection");
+const b2ReadRetryDelaysMs = [1_000, 2_000, 4_000] as const;
+const b2RetryableReadErrors = new Set([
+  "STORAGE_HTTP_503", "RANGE_TIMEOUT", "ECONNRESET", "ECONNABORTED", "ETIMEDOUT",
+  "EPIPE", "ERR_STREAM_PREMATURE_CLOSE", "ERR_STREAM_DESTROYED", "UND_ERR_SOCKET",
+]);
+
+function safeStorageRequestId(value: string | undefined) {
+  return value && /^[a-zA-Z0-9._-]{1,128}$/.test(value) ? value : undefined;
+}
 
 function storageDiagnosticCode(error: unknown) {
   const details = error as (NodeJS.ErrnoException & { cause?: NodeJS.ErrnoException }) | undefined;
@@ -73,6 +83,7 @@ export class B2RangeVerificationError extends Error {
     readonly receivedBytes: number,
     readonly expectedBytes: number,
     message = `Upload verification read failed: ${reason}`,
+    readonly requestId?: string,
   ) {
     super(message);
   }
@@ -277,72 +288,111 @@ export class S3StorageProvider implements StorageProvider {
     partSize: number,
     parts: { number: number; size: number; checksum: string }[],
     signal: AbortSignal,
+    writeChunk?: (chunk: Buffer, position: number) => Promise<void>,
   ) {
     if (this.supportsPartChecksums()) return;
-    if (partSize < 1 || partSize > 64 * 1024 ** 2 || parts.length !== Math.ceil(size / partSize))
+    if (!Number.isSafeInteger(size) || size < 1 || !Number.isSafeInteger(partSize) ||
+      partSize < 1 || partSize > 64 * 1024 ** 2 || parts.length !== Math.ceil(size / partSize))
       throw new Error("Incomplete multipart manifest");
     const ordered = [...parts].sort((a, b) => a.number - b.number);
-    for (let index = 0; index < ordered.length; index++) {
+    if (ordered.some((part, index) => part.number !== index + 1 ||
+      part.size !== Math.min(partSize, size - index * partSize) || !/^[a-f0-9]{64}$/.test(part.checksum)))
+      throw new Error("Unexpected multipart manifest");
+
+    let nextPart = 0;
+    let etag: string | undefined;
+    for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
-      const part = ordered[index]!;
-      const start = index * partSize;
-      const length = Math.min(partSize, size - start);
-      if (
-        part.number !== index + 1 ||
-        part.size !== length ||
-        !/^[a-f0-9]{64}$/.test(part.checksum)
-      )
-        throw new Error("Unexpected multipart manifest");
-      const timeout = AbortSignal.timeout(120_000);
+      // Start with one full GET. Only resume inside the object if we can pin its ETag.
+      if (!etag) nextPart = 0;
+      const start = nextPart * partSize;
+      const range = start ? `bytes=${start}-${size - 1}` : undefined;
+      const idle = new AbortController();
+      const readSignal = AbortSignal.any([signal, idle.signal]);
+      // Bound stalled requests/reads, not the total duration of a healthy large stream.
+      const watchdog = setTimeout(() => idle.abort(), 120_000).unref();
       let phase: B2RangeVerificationError["phase"] = "request";
       let received = 0;
+      let requestId: string | undefined;
       let body: Readable | undefined;
-      const failure = (reason: string, message?: string) =>
-        new B2RangeVerificationError(reason, part.number, phase, received, length, message);
+      const stopBody = () => body?.destroy();
+      const failure = (reason: string, message?: string) => {
+        const part = ordered[Math.min(nextPart, ordered.length - 1)]!;
+        return new B2RangeVerificationError(reason, part.number, phase, received, part.size, message, requestId);
+      };
+      let diagnostic: B2RangeVerificationError;
       try {
-        const result = await this.client.send(
-          new GetObjectCommand({
-            Bucket: this.config.bucket,
-            Key: this.key(key),
-            Range: `bytes=${start}-${start + length - 1}`,
-          }),
-          { abortSignal: AbortSignal.any([signal, timeout]) },
-        );
+        const result = await this.client.send(new GetObjectCommand({
+          Bucket: this.config.bucket,
+          Key: this.key(key),
+          Range: range,
+          IfMatch: range ? etag : undefined,
+        }), { abortSignal: readSignal });
         phase = "headers";
+        requestId = safeStorageRequestId(result.$metadata?.requestId);
         if (!(result.Body instanceof Readable))
           throw failure("INVALID_RANGE_RESPONSE", "Upload verification body missing");
         body = result.Body;
-        if (
-          result.ContentLength !== length ||
-          result.ContentRange !== `bytes ${start}-${start + length - 1}/${size}`
-        )
-          throw failure("INVALID_RANGE_RESPONSE", "Upload verification range mismatch");
+        readSignal.addEventListener("abort", stopBody, { once: true });
+        readSignal.throwIfAborted();
+        if (result.ContentLength !== size - start ||
+          result.ContentRange !== (range ? `bytes ${start}-${size - 1}/${size}` : undefined) ||
+          (range && result.ETag !== etag))
+          throw failure("INVALID_RANGE_RESPONSE", "Upload verification response mismatch");
+        etag = result.ETag;
         phase = "body";
-        const hash = createHash("sha256");
+        watchdog.refresh();
+        let hash = createHash("sha256");
+        let remaining = size - start;
         for await (const chunk of body) {
-          signal.throwIfAborted();
-          received += chunk.length;
-          if (received > length)
+          readSignal.throwIfAborted();
+          if (!Buffer.isBuffer(chunk) || chunk.length > remaining)
             throw failure("SIZE_MISMATCH", "Upload verification size mismatch");
-          hash.update(chunk);
+          if (chunk.length) watchdog.refresh();
+          const position = size - remaining;
+          remaining -= chunk.length;
+          for (let offset = 0; offset < chunk.length;) {
+            const part = ordered[nextPart]!;
+            const count = Math.min(part.size - received, chunk.length - offset);
+            hash.update(chunk.subarray(offset, offset + count));
+            offset += count;
+            received += count;
+            if (received === part.size) {
+              if (hash.digest("hex") !== part.checksum)
+                throw failure("CHECKSUM_MISMATCH", "Upload verification checksum mismatch");
+              nextPart++;
+              received = 0;
+              if (nextPart < ordered.length) hash = createHash("sha256");
+            }
+          }
+          if (writeChunk && chunk.length) await writeChunk(chunk, position);
         }
-        if (received !== length)
+        readSignal.throwIfAborted();
+        if (remaining !== 0)
           throw failure("SIZE_MISMATCH", "Upload verification size mismatch");
-        if (hash.digest("hex") !== part.checksum)
-          throw failure("CHECKSUM_MISMATCH", "Upload verification checksum mismatch");
+        return;
       } catch (error) {
         signal.throwIfAborted(); // Preserve cancellation and loss of ownership semantics.
         if (error instanceof B2RangeVerificationError) throw error;
-        const status = error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
-        const reason = timeout.aborted ? "RANGE_TIMEOUT"
+        const metadata = error instanceof S3ServiceException ? error.$metadata : undefined;
+        requestId = safeStorageRequestId(metadata?.requestId) ?? requestId;
+        const status = metadata?.httpStatusCode;
+        const reason = idle.signal.aborted ? "RANGE_TIMEOUT"
           : typeof status === "number" && Number.isInteger(status) && status >= 300 && status <= 599
             ? `STORAGE_HTTP_${status}`
             : storageDiagnosticCode(error) ?? "RANGE_READ_FAILED";
         // Do not attach the raw SDK error: pg-boss persists the thrown error.
-        throw failure(reason);
+        diagnostic = failure(reason);
       } finally {
+        clearTimeout(watchdog);
+        readSignal.removeEventListener("abort", stopBody);
         body?.destroy();
       }
+      const retryDelay = b2ReadRetryDelaysMs[attempt];
+      if (retryDelay === undefined || !b2RetryableReadErrors.has(diagnostic.reason)) throw diagnostic;
+      // If the stream errored after its final byte, re-read the final part to require a clean EOF.
+      nextPart = Math.min(nextPart, ordered.length - 1);
+      await delay(retryDelay + Math.floor(Math.random() * 250), undefined, { signal });
     }
   }
 
