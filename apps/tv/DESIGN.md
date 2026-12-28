@@ -50,7 +50,7 @@ Las superficies opacas incluyen color de respaldo. Un botón claro con texto osc
 
 ## Filas y catálogo
 
-`ContentRail` presenta tarjetas 16:9 con título y metadatos sobre el scrim, progreso y valoración disponibles. El mando desplaza la fila al enfocar las tarjetas fuera del área visible. Las flechas de cabecera también desplazan la fila y comunican sus límites mediante `aria-disabled`.
+En Inicio, **Continuar viendo** y **Nuevos episodios** conservan las tarjetas 16:9 con título y metadatos sobre el scrim. Las demás filas usan pósteres verticales 2:3 con el título debajo, igual que el catálogo. La fila de relacionados de la ficha conserva el formato 16:9. El mando desplaza la fila al enfocar las tarjetas fuera del área visible. Las flechas de cabecera también desplazan la fila y comunican sus límites mediante `aria-disabled`.
 
 Las filas no se encierran en paneles. El catálogo conserva una cuadrícula de pósteres y paginación; la búsqueda conserva teclado y resultados en dos áreas, sin grandes cajas de cabecera. La ficha comparte hero, acciones y fila de relacionados. Preferencias y opciones del reproductor mantienen sus controles y estados funcionales.
 

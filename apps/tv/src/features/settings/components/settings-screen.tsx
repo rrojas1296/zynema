@@ -11,6 +11,7 @@ import { useId } from "react";
 import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Account } from "@/features/auth/types/session";
 import type { Profile } from "@/features/profiles/types/profile";
+import { SubscriptionDetails, type SubscriptionState } from "@/features/subscription/subscription-screen";
 import { detectPlatform } from "@/shared/platform/tv-platform";
 import { Button } from "@/shared/components/button";
 import { LoadingState } from "@/shared/components/loading-state";
@@ -29,6 +30,7 @@ export function SettingsScreen({
   account,
   profile,
   accountPreferences,
+  subscription,
   back,
   switchProfile,
   logout,
@@ -38,6 +40,7 @@ export function SettingsScreen({
   account: Account;
   profile: Profile;
   accountPreferences: ReturnType<typeof useAccountPreferences>;
+  subscription: SubscriptionState;
   back: () => void;
   switchProfile: () => void;
   logout: () => Promise<void>;
@@ -116,6 +119,7 @@ export function SettingsScreen({
             <p className="mt-4 text-sm text-ui-muted wrap-anywhere">
               {account.name} · {profile.name}
             </p>
+            <SubscriptionDetails subscription={subscription} />
             <div className="mt-5 flex flex-wrap gap-3">
               <Button variant="secondary" data-focus="settings-profile" onClick={switchProfile}>
                 {t("Cambiar perfil", "Switch profile", "Trocar perfil")}{" "}

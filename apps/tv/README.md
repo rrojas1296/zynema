@@ -44,6 +44,8 @@ Pruebas unitarias sin navegador: `node --test apps/tv/tests/*.test.mjs` desde la
 
 Al iniciar sesión, **Mantener sesión en este televisor** permite que Zynema restaure la cuenta al recargar o reabrir la app. Se guarda únicamente el token rotativo de renovación, cifrado con AES-GCM en IndexedDB; ni la contraseña ni el token de acceso se persisten. Antes de restaurar se valida que el servidor conserva la misma URL e identidad. Volverás al selector de perfiles sin escribir las credenciales otra vez.
 
+Antes de cargar perfiles o contenido, el cliente consulta `GET /account/subscription`. Las cuentas pendientes o vencidas pueden actualizar el estado o cerrar sesión con el mando; los pagos y comprobantes se gestionan en móvil o web. En **Configuración → Cuenta y perfil** se muestran los días restantes y la fecha de vencimiento, o «Sin vencimiento». La comprobación se repite al regresar a la app y al actualizar manualmente.
+
 La persistencia requiere un contexto seguro, Web Crypto e IndexedDB con soporte de claves no extraíbles. Si no están disponibles —algo que hay que verificar en los paquetes instalados de Tizen y webOS— la sesión vive solo en memoria. Este cifrado es de almacenamiento local, no un llavero del sistema ni una protección frente a código ejecutado en el mismo origen. Desactiva la opción en equipos compartidos. Cerrar sesión o cambiar de servidor elimina la sesión local e intenta revocarla en el servidor. Un fallo temporal de conexión al restaurar permite reintentar sin descartar el token; un token rechazado se elimina.
 
 ## Conexión real

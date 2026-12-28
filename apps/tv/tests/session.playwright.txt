@@ -34,6 +34,7 @@ async (page) => {
         return json(issue());
       }
       case "/auth/logout": validRefresh = ""; return route.fulfill({ status: 204, headers });
+      case "/account/subscription": return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
       case "/account/preferences":
         return preferencesUnavailable
           ? json(null, 503, "OFFLINE")
@@ -118,7 +119,7 @@ async (page) => {
   await page.getByText("No se pudieron cargar las preferencias.", { exact: true }).waitFor();
   preferencesUnavailable = false;
   await page.getByRole("button", { name: "Reintentar", exact: true }).click();
-  await page.getByRole("button", { name: "Guardar", exact: true }).waitFor();
+  await page.getByRole("region", { name: "Idiomas", exact: true }).waitFor();
   offline = true;
   await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
   await page.getByRole("dialog", { name: "Cerrar sesión" }).getByRole("button", { name: "Cerrar sesión", exact: true }).click();

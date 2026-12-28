@@ -95,6 +95,7 @@ async (page) => {
         return json({ account, accessToken: "test-old", refreshToken: "test-refresh" });
       case "/auth/refresh":
         return json({ account, accessToken: "test-new", refreshToken: "test-rotated" });
+      case "/account/subscription": return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
       case "/account/preferences":
         if (method === "PUT" && rejectPreferenceWrite) {
           rejectPreferenceWrite = false;

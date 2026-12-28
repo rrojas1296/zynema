@@ -1,0 +1,91 @@
+async (page) => {
+  const app = page.url();
+  const api = "https://home-rails.zynema.invalid";
+  const aspectChecks = [];
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const check = (value, message) => { if (!value) throw new Error(message); };
+  const movie = {
+    id: "movie", type: "MOVIE", title: "Horizontes", year: 2026, overview: "Contenido sintético",
+    rating: 8, poster: `${api}/poster.svg`, backdrop: `${api}/backdrop.svg`,
+  };
+  const episode = { id: "episode", season: 1, number: 2, title: "Episodio", overview: "", still: `${api}/still.svg` };
+  const posters = Array.from({ length: 12 }, (_, i) => ({ ...movie, id: `poster-${i}`, title: `Horizontes ${i + 1}` }));
+  const sections = [
+    { id: "watching", type: "resume", items: [{ ...movie, progress: 0.4 }] },
+    { id: "episodes", type: "newEpisodes", items: [{ ...movie, type: "SERIES", episode }] },
+    { id: "recent", type: "recentMovies", items: posters },
+    { id: "series", type: "recentSeries", items: [{ ...movie, type: "SERIES" }] },
+    { id: "favorites", type: "favorites", items: [movie] },
+    { id: "curated", type: "genre", titleParams: { name: "Selección" }, items: [{ ...movie, poster: null, backdrop: null }] },
+  ];
+  await page.route(`${api}/**`, async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "Authorization, Content-Type" };
+    const json = (data, status = 200) => route.fulfill({ status, headers, json: { data } });
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (path.endsWith(".svg")) {
+      const [width, height] = path === "/poster.svg" ? [200, 300] : [320, 180];
+      return route.fulfill({ contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#615c80"/></svg>` });
+    }
+    switch (path) {
+      case "/api/health": return json({ healthy: true });
+      case "/api/setup/status": return json({ configured: true });
+      case "/api/server/info": return json({ id: "home-rails", name: "Home fixture", product: "Zynema", apiVersion: 1 });
+      case "/api/auth/login": return json({ account: { id: "account", name: "Ada", mustChangePassword: false }, accessToken: "fixture", refreshToken: "fixture-refresh" });
+      case "/api/account/subscription": return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
+      case "/api/account/preferences": return json({ locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false });
+      case "/api/profiles": return json([{ id: "profile", name: "Ada", avatar: null }]);
+      case "/api/home": return json({ featured: [], sections });
+      default:
+        if (path.startsWith("/api/movies/")) return json({ ...posters.find(item => path.endsWith(`/${item.id}`)), favorite: false, genres: [], related: [movie], progress: [], seasons: [] });
+        return json(null, 404);
+    }
+  });
+  await page.goto(app);
+  await page.getByLabel("Dirección del servidor").fill(api);
+  await page.getByRole("button", { name: "Conectar", exact: true }).click();
+  await page.getByLabel("Correo electrónico").fill("ada@example.com");
+  await page.getByLabel("Contraseña", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.getByRole("button", { name: "Ada", exact: true }).click();
+  const card = id => page.locator(`[data-focus="${id}"]`);
+  const format = async (id, ratio, art, caption) => {
+    const node = card(id);
+    await node.waitFor();
+    const cardData = await node.evaluate(button => {
+      const artwork = button.querySelector(".tv-media-surface");
+      const bounds = artwork.getBoundingClientRect();
+      return { ratio: bounds.width / bounds.height, art: artwork.querySelector("img")?.getAttribute("src") ?? null,
+        caption: getComputedStyle(button.querySelector(".tv-focus-caption")).position };
+    });
+    check(Math.abs(cardData.ratio - ratio) < 0.03, `${id}: proporción incorrecta ${cardData.ratio}`);
+    check(cardData.art === (art ? `${api}/${art}.svg` : null), `${id}: imagen incorrecta ${cardData.art}`);
+    check(cardData.caption === caption, `${id}: ubicación del título incorrecta`);
+  };
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await format("watching:movie", 16 / 9, "backdrop", "absolute");
+    await format("episodes:episode", 16 / 9, "still", "absolute");
+    await format("recent:poster-0", 2 / 3, "poster", "static");
+    await format("series:movie", 2 / 3, "poster", "static");
+    await format("favorites:movie", 2 / 3, "poster", "static");
+    await format("curated:movie", 2 / 3, null, "static");
+    check(await page.locator("main").evaluate(main => main.scrollWidth <= main.clientWidth), "Inicio desborda horizontalmente");
+    aspectChecks.push(`${width}×${height}`);
+  }
+  await card("recent:poster-0").focus();
+  for (let i = 1; i < posters.length; i++) {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(id => document.activeElement?.getAttribute("data-focus") === id, `recent:poster-${i}`);
+  }
+  check(await page.locator('[data-content-rail="recent"] > div').evaluate(lane => lane.scrollLeft > 0), "El mando no desplaza la fila de pósteres");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "Horizontes 12", exact: true }).waitFor();
+  await format("related:movie", 16 / 9, "backdrop", "absolute");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-focus") === "recent:poster-11");
+  check(errors.length === 0, errors.join("\n"));
+  return { status: "ok", resolutions: aspectChecks, checked: sections.map(section => section.id) };
+}

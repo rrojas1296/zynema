@@ -59,6 +59,7 @@ export type QueueStatus =
   | "VERIFYING"
   | "PAUSED"
   | "NEEDS_FILE"
+  | "REMOTE"
   | "RETRY_WAIT"
   | "OTHER_TAB"
   | "CANCELLING";
@@ -73,6 +74,7 @@ export interface UploadJob {
   bytes: number;
   error?: string;
   server?: UploadSnapshot;
+  remote?: boolean;
   file?: File;
   speed: number;
 }

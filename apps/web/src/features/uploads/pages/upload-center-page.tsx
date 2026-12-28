@@ -91,6 +91,7 @@ export function UploadCenterPage() {
 }
 function UploadRow({ job }: { job: UploadJob }) {
   const { t, i18n } = useTranslation();
+  const [resumeHere, setResumeHere] = useState(false);
   const [busy, setBusy] = useState(false);
   const terminal = job.state === "READY" || job.state === "CANCELLED";
   const processing = job.state === "QUEUED" || job.state === "PROCESSING";
@@ -107,6 +108,8 @@ function UploadRow({ job }: { job: UploadJob }) {
     !processing &&
     job.state !== "CANCELLING" &&
     job.server?.status !== "ERROR";
+  const remote = job.state === "REMOTE";
+  const showFilePicker = (needsFile && (!remote || resumeHere)) || job.error === "UPLOAD_FILE_MISMATCH";
   const size = (bytes: number) => formatUploadSize(bytes, i18n.language);
   const action = async (operation: () => Promise<void>) => {
     setBusy(true);
@@ -145,9 +148,12 @@ function UploadRow({ job }: { job: UploadJob }) {
       {processing ? (
         <p className="text-sm text-muted-foreground">{t("uploadQueue.processingHelp")}</p>
       ) : null}
-      {needsFile || job.error === "UPLOAD_FILE_MISMATCH" ? (
+      {remote && !showFilePicker ? (
+        <p className="text-sm text-muted-foreground">{t("uploadQueue.remoteHelp")}</p>
+      ) : null}
+      {showFilePicker ? (
         <p id={`hint-${job.id}`} className="text-sm text-muted-foreground">
-          {t("uploadQueue.needsFile")}
+          {t(remote ? "uploadQueue.remoteResumeHelp" : "uploadQueue.needsFile")}
         </p>
       ) : null}
       <Feedback error={job.error ? new Error(job.error) : undefined} />
@@ -167,7 +173,12 @@ function UploadRow({ job }: { job: UploadJob }) {
               {t(job.state === "ERROR" ? "uploadQueue.retry" : "uploadQueue.resume")}
             </Button>
           ) : null}
-          {needsFile || job.error === "UPLOAD_FILE_MISMATCH" ? (
+          {remote && !showFilePicker ? (
+            <Button variant="outline" disabled={busy} onClick={() => setResumeHere(true)}>
+              {t("uploadQueue.resumeHere")}
+            </Button>
+          ) : null}
+          {showFilePicker ? (
             <div className="max-w-full">
               <label htmlFor={`file-${job.id}`} className="mb-1 block text-xs font-medium">
                 {t("uploadQueue.selectFile")}

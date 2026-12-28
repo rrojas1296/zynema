@@ -40,6 +40,7 @@ async (page) => {
       case "/movies":
       case "/search": return json({ items: [card], page: 1, totalPages: 1, total: 1 });
       case "/movies/loader-movie": return json({ ...card, favorite: false, progress: [], genres: [], seasons: [], related: [], metadata: {} });
+      case "/account/subscription": return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
       case "/account/preferences": return json({ locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false });
       case "/playback/versions": return json([{ id: "loading-file", mimeType: "video/mp4", height: 1080, codec: "h264" }]);
       case "/playback": return json({ sessionId: "loading-session", url: streaming, expiresIn: 14400, position: 0 });

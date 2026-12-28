@@ -27,6 +27,7 @@ async (page) => {
     }
     if (name === '/auth/logout') return route.fulfill({status:204,headers});
     if (name === '/profiles') return json([{id:'auth-layout-profile',name:'Ada',avatar:null}]);
+    if (name === "/account/subscription") return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
     if (name === '/account/preferences') return json({locale:'es',metadataLocale:'es',audio:'es',subtitles:'off',quality:'1080',autoplay:false});
     return json(null,404,'NOT_FOUND');
   });

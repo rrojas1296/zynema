@@ -50,6 +50,7 @@ async (page) => {
     if (name === "/server/info") return json({ id: "server-one", name: "Biblioteca de prueba", product: "Zynema", apiVersion: 1 });
     if (name === "/setup/status") return json({ configured: true });
     if (name === "/auth/login" || name === "/auth/refresh") return json({ account, accessToken: "fixture-access", refreshToken: "fixture-refresh" });
+    if (name === "/account/subscription") return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
     if (name === "/account/preferences") return json(Object.assign(prefs, body ?? {}));
     if (name === "/profiles") {
       if (request.method() === "POST") return route.fulfill({ status: 403, headers, json: { data: null, message: "PROFILE_LIMIT" } });

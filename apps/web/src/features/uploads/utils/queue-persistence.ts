@@ -80,8 +80,8 @@ export function writeQueue(storage: QueueStorage, prefix: string, jobs: UploadJo
   for (const job of jobs) {
     const key = `${prefix}:item:${job.id}`;
     if (job.state === "READY" || job.state === "CANCELLED") storage.removeItem(key);
-    // An idle tab must not overwrite another tab's pre-session target assignment.
-    else if (job.file || job.server) {
+    // Watching a server upload alone must not turn it into a local recovery on reload.
+    else if (!job.remote && (job.file || job.server)) {
       const value = encodeQueue([job]);
       if (storage.getItem(key) !== value) storage.setItem(key, value);
     }

@@ -8,12 +8,14 @@ export function ContentRail({
   id,
   title,
   items,
+  wide,
   origin,
   open,
 }: {
   id: string;
   title: string;
   items: Card[];
+  wide: boolean;
   origin: string;
   open: OpenTitle;
 }) {
@@ -83,7 +85,7 @@ export function ContentRail({
               item={item}
               origin={origin}
               focusId={focusId}
-              wide
+              wide={wide}
               open={() => open(item, item.episode?.id)}
             />
           );

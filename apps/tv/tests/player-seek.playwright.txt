@@ -20,6 +20,7 @@ async (page) => {
       case "/setup/status": return json({ configured: true });
       case "/auth/login":
       case "/auth/refresh": return json({ account, accessToken: "test", refreshToken: "refresh" });
+      case "/account/subscription": return json({ status: "unlimited", expiresAt: null, daysRemaining: null, serverNow: new Date().toISOString() });
       case "/account/preferences": return json({ locale: "es", metadataLocale: "es", audio: "es", subtitles: "off", quality: "1080", autoplay: false });
       case "/profiles": return json([{ id: "seek-profile", name: "Ada", avatar: null }]);
       case "/home": return json({ featured: [card], sections: [] });

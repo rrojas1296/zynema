@@ -245,6 +245,34 @@ test("reload persists metadata only and verifies every received chunk before sen
   assert.deepEqual(recovered.parts, [2, 3]);
 });
 
+test("a server-only upload can be monitored without becoming a local recovery on reload", async () => {
+  const f = fixture();
+  const signal = new AbortController().signal;
+  await f.transport.start({ id, ...target, originalName: "film.mp4", size: 10, lastModified: 100 }, signal);
+  await f.manager.sync();
+  assert.equal(f.manager.jobs[0].state, "REMOTE");
+  assert.equal(f.memory.has(`queue-a:item:${id}`), false);
+  f.manager.resume(id);
+  assert.equal(f.manager.jobs[0].state, "REMOTE");
+
+  const chunk = file().slice(0, 4);
+  const checksum = await chunkChecksum(chunk);
+  await f.transport.part(id, 1, chunk, checksum, "local", signal, () => {});
+  await f.manager.sync();
+  assert.equal(f.manager.jobs[0].bytes, 4);
+  assert.equal(f.manager.jobs[0].state, "REMOTE");
+
+  f.manager.bind(null, null);
+  f.manager.bind("owner-a", "queue-a");
+  f.manager.setAllowed(true);
+  await wait(() => f.manager.jobs[0]?.state === "REMOTE");
+  assert.equal(f.manager.jobs[0].bytes, 4);
+  f.manager.attach(id, file());
+  await wait(() => f.manager.jobs[0].state === "QUEUED");
+  assert.deepEqual(f.parts, [1, 2, 3]);
+  assert.ok(f.memory.has(`queue-a:item:${id}`));
+});
+
 test("account/server change aborts old work and prevents completion or mutation of the new queue", async () => {
   let entered = false;
   const f = fixture({

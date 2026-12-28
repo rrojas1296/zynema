@@ -171,6 +171,7 @@ export function DetailContent({
               id="related"
               title={t("También te puede gustar", "You may also like", "Você também pode gostar")}
               items={item.related}
+              wide
               origin={origin}
               open={open}
             />

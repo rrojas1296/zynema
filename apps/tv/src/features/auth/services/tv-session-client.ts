@@ -4,6 +4,12 @@ import { request, type RequestOptions } from "@/shared/http/request";
 import type { AuthenticatedClient } from "@/shared/http/authenticated-client";
 import type { Server } from "@/features/server/types/server";
 import {
+  hasSubscriptionAccess,
+  parseSubscription,
+  subscriptionPath,
+  type Subscription,
+} from "@/features/subscription/subscription";
+import {
   clearSession,
   readSession,
   withSessionLock,
@@ -21,6 +27,8 @@ export class TvSessionClient implements AuthenticatedClient {
   private owner?: string;
   private signingOut?: Promise<void>;
   private readonly lifetime = new AbortController();
+  private readonly restricted = new Set<(value: Subscription) => void>();
+  private subscriptionProbe?: Promise<void>;
 
   readonly server: Server;
   private readonly onAccount: (account: Account | null) => void;
@@ -130,6 +138,24 @@ export class TvSessionClient implements AuthenticatedClient {
       }));
   }
 
+  subscribeRestricted(listener: (value: Subscription) => void) {
+    this.restricted.add(listener);
+    return () => { this.restricted.delete(listener); };
+  }
+
+  private verifyAccess(next: Session) {
+    return (this.subscriptionProbe ??= request<unknown>(
+      this.server.url,
+      subscriptionPath,
+      { signal: this.lifetime.signal },
+      next.accessToken,
+    ).then((data) => {
+      const value = parseSubscription(data);
+      if (!hasSubscriptionAccess(value))
+        for (const listener of this.restricted) listener(value);
+    }).finally(() => { this.subscriptionProbe = undefined; }));
+  }
+
   async call<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const current = this.session;
     if (!current || this.closed || this.signingOut) throw new ApiError(401, "UNAUTHORIZED");
@@ -157,8 +183,18 @@ export class TvSessionClient implements AuthenticatedClient {
             retryError instanceof ApiError &&
             retryError.status === 401
           ) {
-            await this.forget().catch(() => undefined);
-            this.close();
+            // Protected routes return 401 for pending/expired accounts as well as revoked sessions.
+            // Only discard credentials if an endpoint open to restricted accounts also rejects them.
+            try {
+              if (path === subscriptionPath) throw retryError;
+              await this.verifyAccess(next);
+            } catch (probeError) {
+              if (!abort.signal.aborted && probeError instanceof ApiError && probeError.status === 401) {
+                await this.forget().catch(() => undefined);
+                this.close();
+              }
+              throw probeError;
+            }
           }
           throw retryError;
         }

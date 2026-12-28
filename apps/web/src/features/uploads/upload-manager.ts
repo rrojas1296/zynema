@@ -154,7 +154,7 @@ export class UploadManager {
     if (!job || ["READY", "CANCELLED", "CANCELLING", "QUEUED", "PROCESSING"].includes(job.state))
       return;
     if (!job.file && !this.fullyReceived(job.server)) {
-      this.patch(id, { state: "NEEDS_FILE" });
+      if (!job.remote) this.patch(id, { state: "NEEDS_FILE" });
       return;
     }
     this.attempts.delete(id);
@@ -174,7 +174,7 @@ export class UploadManager {
       return;
     }
     // Name/mtime are only hints. All confirmed chunk digests are verified before any new bytes.
-    this.patch(id, { file, state: "PENDING", error: undefined });
+    this.patch(id, { file, remote: false, state: "PENDING", error: undefined });
     this.pump();
   }
   async retry(id: string) {
@@ -274,6 +274,7 @@ export class UploadManager {
     )
       return;
     const terminal = snapshot.status === "READY" || snapshot.status === "CANCELLED";
+    const remote = previous?.remote ?? !previous;
     let state: UploadJob["state"] = snapshot.status;
     if (snapshot.status === "UPLOADING")
       state =
@@ -285,7 +286,9 @@ export class UploadManager {
               : previous.state
             : this.fullyReceived(snapshot)
               ? "PAUSED"
-              : "NEEDS_FILE";
+              : remote
+                ? "REMOTE"
+                : "NEEDS_FILE";
     if (!terminal && (previous?.state === "CANCELLING" || this.cancelRequested(snapshot.id)))
       state = "CANCELLING";
     const job: UploadJob = {
@@ -308,6 +311,7 @@ export class UploadManager {
           : snapshot.parts.reduce((sum, part) => sum + part.size, 0),
       speed: 0,
       server: snapshot,
+      remote,
       error: terminal
         ? undefined
         : previous?.error === "UPLOAD_FILE_MISMATCH"

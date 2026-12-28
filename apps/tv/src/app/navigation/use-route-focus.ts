@@ -6,6 +6,7 @@ const preferred: Partial<Record<Stage, string>> = {
   detail: "play",
   player: "player-toggle",
   search: "search-key:0",
+  subscription: "subscription-refresh",
 };
 
 function controls(root: HTMLElement) {

@@ -124,6 +124,7 @@ export function HomeScreen({
               t(...(sectionLabels[section.type] ?? ["Explorar", "Explore", "Explorar"]))
             }
             items={section.items}
+            wide={section.type === "resume" || section.type === "newEpisodes"}
             origin={api.server.url}
             open={open}
           />

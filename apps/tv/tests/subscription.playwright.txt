@@ -1,0 +1,100 @@
+async (page) => {
+  const app = page.url();
+  const endpoint = 'https://subscription-fixture.zynema.invalid';
+  const account = { id: 'tv-account', name: 'Ada', mustChangePassword: false };
+  const checks = [];
+  let status = 'pending', fail = false, loginCount = 0, logoutCount = 0;
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const assert = (value, message) => { if (!value) throw new Error(message); };
+  await page.route(`${endpoint}/api/**`, async route => {
+    const path = new URL(route.request().url()).pathname.slice(4);
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type' };
+    const json = (data, status = 200, message = 'OK') => route.fulfill({ json: { data, message }, status, headers });
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    checks.push(path);
+    switch (path) {
+      case '/health': return json({ healthy: true });
+      case '/setup/status': return json({ configured: true });
+      case '/server/info': return json({ id: 'tv-server', name: 'TV fixture', product: 'Zynema', apiVersion: 1 });
+      case '/auth/login': loginCount++; return json({ account, accessToken: 'fixture', refreshToken: 'fixture-refresh' });
+      case '/auth/refresh': return json({ account, accessToken: 'fixture-refreshed', refreshToken: 'fixture-refresh' });
+      case '/auth/logout': logoutCount++; return route.fulfill({ status: 204, headers });
+      case '/account/subscription': {
+        if (fail) return json(null, 503, 'OFFLINE');
+        const now = Date.now();
+        const expiresAt = status === 'active' ? new Date(now + 2.5 * 86400000).toISOString()
+          : status === 'expired' ? new Date(now - 1000).toISOString() : null;
+        return json({ status, expiresAt, serverNow: new Date(now).toISOString(),
+          daysRemaining: status === 'active' ? 3 : status === 'unlimited' ? null : 0 });
+      }
+      case '/account/preferences': return json({ locale: 'es', metadataLocale: 'es', audio: 'es', subtitles: 'off', quality: '1080', autoplay: false });
+      case '/profiles': return json([{ id: 'tv-profile', name: 'Ada', avatar: null }]);
+      case '/home': return json({ featured: [], sections: [] });
+      case '/movies': return status === 'expired' ? json(null, 401, 'UNAUTHORIZED') : json({ items: [], total: 0, totalPages: 0 });
+      default: return json(null, 404, 'NOT_FOUND');
+    }
+  });
+  await page.goto(app);
+  await page.getByLabel('Dirección del servidor').fill(endpoint);
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click();
+  const enter = async () => {
+    await page.getByLabel('Correo electrónico').fill('ada@example.com');
+    await page.getByLabel('Contraseña', { exact: true }).fill('test-password');
+    const remember = page.getByRole('checkbox', { name: 'Mantener sesión en este televisor' });
+    if (await remember.isEnabled()) await remember.setChecked(false);
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  };
+  const heading = name => page.getByRole('heading', { name, exact: true });
+  const button = name => page.getByRole('button', { name, exact: true });
+  const refresh = button('Actualizar estado');
+  const signout = button('Cerrar sesión');
+  await enter();
+  await heading('Tu cuenta aún no está activada').waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-focus') === 'subscription-refresh');
+  assert(!checks.includes('/profiles') && !checks.includes('/account/preferences'), 'Restricted account requested content');
+  await page.keyboard.press('ArrowRight');
+  assert(await signout.evaluate(el => document.activeElement === el), 'Remote cannot move to sign out');
+  await page.keyboard.press('ArrowLeft');
+  fail = true;
+  await page.keyboard.press('Enter');
+  await page.getByText('Comprueba la conexión con el servidor e inténtalo otra vez.').waitFor();
+  await heading('Tu cuenta aún no está activada').waitFor();
+  await heading('Tu suscripción venció').waitFor({ state: 'hidden' });
+  fail = false; status = 'active';
+  await refresh.click();
+  await heading('¿Quién está viendo?').waitFor();
+  await button('Ada').click();
+  await button('Configuración').click();
+  await page.getByText('3 días restantes', { exact: true }).waitFor();
+  assert(await page.locator('time[datetime]').count() === 1, 'Missing subscription expiry date');
+  status = 'unlimited';
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await page.getByText('Sin vencimiento', { exact: true }).waitFor();
+
+  status = 'expired';
+  await button('Películas').click();
+  await heading('Tu suscripción venció').waitFor();
+  assert(checks.includes('/auth/refresh') && loginCount === 1, 'Expired access discarded the session');
+  status = 'active';
+  await refresh.click();
+  await heading('¿Quién está viendo?').waitFor();
+  assert(loginCount === 1, 'Renewal required another login');
+  status = 'expired';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await heading('Tu suscripción venció').waitFor();
+  await signout.click();
+  await heading('Inicia sesión').waitFor();
+  assert(logoutCount === 1, 'Restricted session was not revoked');
+
+  fail = true;
+  const profileCalls = checks.filter(path => path === '/profiles').length;
+  await enter();
+  await heading('No se pudo comprobar tu suscripción').waitFor();
+  assert(checks.filter(path => path === '/profiles').length === profileCalls, 'Unverified account loaded profiles');
+  fail = false; status = 'unlimited';
+  await refresh.click();
+  await heading('¿Quién está viendo?').waitFor();
+  assert(errors.length === 0, errors.join('\n'));
+  return { status: 'ok', loginCount, logoutCount };
+}

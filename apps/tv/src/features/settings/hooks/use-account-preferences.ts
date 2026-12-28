@@ -97,7 +97,7 @@ function openPreferences(
   };
 }
 
-export function useAccountPreferences(api: AuthenticatedClient | null, accountId?: string) {
+export function useAccountPreferences(api: AuthenticatedClient | null, accountId?: string, enabled = true) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     api: AuthenticatedClient;
@@ -108,7 +108,7 @@ export function useAccountPreferences(api: AuthenticatedClient | null, accountId
   const result = state?.api === api && state.accountId === accountId ? state.snapshot : undefined;
 
   useEffect(() => {
-    if (!api || !accountId) return;
+    if (!api || !accountId || !enabled) return;
     const abort = new AbortController();
     session.current = openPreferences(api, abort.signal, (snapshot) =>
       setState({ api, accountId, snapshot }),
@@ -117,7 +117,7 @@ export function useAccountPreferences(api: AuthenticatedClient | null, accountId
       session.current = null;
       abort.abort();
     };
-  }, [api, accountId, attempt]);
+  }, [api, accountId, attempt, enabled]);
 
   return {
     value: result?.value,

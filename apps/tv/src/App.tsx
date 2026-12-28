@@ -13,6 +13,9 @@ import { ProfileScreen } from "@/features/profiles/components/profile-screen";
 import type { Profile } from "@/features/profiles/types/profile";
 import { ConnectForm } from "@/features/server/components/connect-form";
 import { SettingsScreen } from "@/features/settings/components/settings-screen";
+import { SubscriptionScreen } from "@/features/subscription/subscription-screen";
+import { hasSubscriptionAccess } from "@/features/subscription/subscription";
+import { useSubscription } from "@/features/subscription/use-subscription";
 import { useAccountPreferences } from "@/features/settings/hooks/use-account-preferences";
 import { LocalesContext, useCopy } from "@/features/settings/hooks/use-locales";
 import { loadPreferences } from "@/features/settings/store/preferences-storage";
@@ -38,10 +41,10 @@ export default function App() {
   }, [reset]);
   const session = useTvSession(resetViewer);
   const { server, account, client: api, restore, disconnect, logout } = session;
-  const accountPreferences = useAccountPreferences(
-    api,
-    account && !account.mustChangePassword ? account.id : undefined,
-  );
+  const accountId = account && !account.mustChangePassword ? account.id : undefined;
+  const subscription = useSubscription(restore === "ready" ? api : null, accountId, resetViewer);
+  const canWatch = hasSubscriptionAccess(subscription.value);
+  const accountPreferences = useAccountPreferences(api, accountId, canWatch);
   const preferences = accountPreferences.value ?? legacyPreferences;
   const locale = accountPreferences.value?.locale ?? "es";
   const metadataLocale = accountPreferences.value?.metadataLocale ?? "es";
@@ -57,9 +60,11 @@ export default function App() {
           ? "login"
           : account.mustChangePassword
             ? "password"
-            : !profile || selectingProfile
-              ? "profiles"
-              : route.name;
+            : !canWatch
+              ? "subscription"
+              : !profile || selectingProfile
+                ? "profiles"
+                : route.name;
 
   const back = useCallback(() => {
     switch (stage) {
@@ -67,6 +72,7 @@ export default function App() {
       case "home":
       case "restore-loading":
       case "restore-error":
+      case "subscription":
         return false;
       case "login":
         disconnect();
@@ -112,6 +118,12 @@ export default function App() {
           retry={session.retryRestore}
           discard={session.discardRestore}
         />
+      );
+    if (stage === "subscription")
+      return (
+        <AuthLayout view={view}>
+          <SubscriptionScreen subscription={subscription} logout={logout} />
+        </AuthLayout>
       );
     if (stage === "profiles" && api)
       return (
@@ -163,6 +175,7 @@ export default function App() {
               account,
               profile,
               accountPreferences,
+              subscription,
               back,
               switchProfile,
               logout,

@@ -15,7 +15,7 @@ async page => {
     remote.set(`${id}:${number}`, route.request().postDataBuffer());
     await route.fulfill({ status:200, body:'', headers:{ ETag:'fixture' } });
   });
-  await page.context().route('**/api/**', async route => {
+  const serveApi = async route => {
     const request = route.request(), path = new URL(request.url()).pathname, method = request.method();
     if (path === '/api/health') return route.fulfill({ json:ok({ healthy:true }) });
     if (path === '/api/server/info') return route.fulfill({ json:ok({ id:serverId, name:'Fixture', product:'Zynema', apiVersion:1, description:null, logo:null }) });
@@ -78,7 +78,8 @@ async page => {
       return route.fulfill({ json:ok(session) });
     }
     return route.fulfill({ status:404, json:{ status:404, message:'NOT_FOUND' } });
-  });
+  };
+  await page.context().route('**/api/**', serveApi);
   const bootstrap = async (tab = page) => tab.evaluate(async ({ accountId, serverId }) => {
     const module = path => performance.getEntriesByType('resource').find(entry=>new URL(entry.name).pathname===path)?.name ?? path;
     const [{ useAuthStore }, { useConnectionStore }, { queryClient }, { router }, queue] = await Promise.all([
@@ -126,6 +127,37 @@ async page => {
   await row.locator('input[type=file]').setInputFiles({ name:'original.mp4',mimeType:'video/mp4',buffer:Buffer.from('0123456789') });
   await state(ids[1], 'QUEUED');
   if (requests.filter(r=>r.action==='part'&&r.id===ids[1]&&r.number===1).length !== 1) throw new Error('Confirmed chunk uploaded again');
+
+  // An independent browser context sees confirmed progress without being prompted to upload a file.
+  const observed = '00000000-0000-4000-8000-000000000028';
+  const finished = sessions.get(ids[1]);
+  const snapshot = { ...finished, id:observed, originalName:'upload-in-another-browser.mp4',
+    status:'UPLOADING', parts:finished.parts.slice(0, 1) };
+  sessions.set(observed, snapshot);
+  const observerContext = await page.context().browser().newContext();
+  try {
+    await observerContext.route('**/api/**', serveApi);
+    const observer = await observerContext.newPage();
+    await observer.goto(`${origin}/connect`); await bootstrap(observer);
+    const remoteRow = observer.locator(`[data-upload-id="${observed}"]`);
+    await remoteRow.getByText('Transferencia pendiente', {exact:true}).waitFor();
+    if (await remoteRow.locator('input[type=file]').count()) throw new Error('Observer prompted to select a file');
+    if (await remoteRow.getByRole('button', {name:'Pausar', exact:true}).count()) throw new Error('Observer can pause a non-local file');
+    if (await remoteRow.getByRole('progressbar').getAttribute('aria-valuenow') !== '4') throw new Error('Incorrect initial confirmed progress');
+    await remoteRow.getByRole('button', {name:'Reanudar aquí', exact:true}).click();
+    await remoteRow.getByLabel('Seleccionar archivo').waitFor();
+    snapshot.parts = finished.parts.slice(0, 2);
+    await observer.getByRole('button', {name:'Actualizar estados', exact:true}).click();
+    await observer.waitForFunction(id => document.querySelector(`[data-upload-id="${id}"] [role=progressbar]`)?.getAttribute('aria-valuenow') === '8', observed);
+    snapshot.status = 'QUEUED'; snapshot.parts = finished.parts;
+    await observer.getByRole('button', {name:'Actualizar estados', exact:true}).click();
+    await remoteRow.getByText('Esperando validación', {exact:true}).waitFor();
+    if (await remoteRow.locator('input[type=file]').count()) throw new Error('File picker remained after transfer');
+    if (requests.some(request => request.id === observed)) throw new Error('Monitoring modified the transfer');
+  } finally {
+    await observerContext.close();
+    sessions.delete(observed);
+  }
 
   // S3 signed PUT and checksum acknowledgement, with no API credentials sent to object storage.
   nextMode = 'multipart'; await enqueue(ids[2], 's3-fixture.mp4'); await state(ids[2], 'QUEUED');

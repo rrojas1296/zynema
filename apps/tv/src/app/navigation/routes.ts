@@ -22,6 +22,7 @@ export type Stage =
   | "connect"
   | "login"
   | "password"
+  | "subscription"
   | "profiles";
 export interface Entry {
   route: Route;
