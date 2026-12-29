@@ -492,6 +492,7 @@
     "INSPECTION_FAILED": "O FFprobe não conseguiu inspecionar o arquivo como um vídeo válido.",
     "INCOMPATIBLE_VIDEO": "O navegador não consegue reproduzir o arquivo selecionado.",
     "STREAM_LIMIT": "A conta atingiu o limite de reproduções simultâneas.",
+    "PLAYBACK_INTERRUPTED": "A reprodução foi interrompida. Verifique sua conexão e abra o vídeo novamente.",
     "PLAYBACK_EXPIRED": "A sessão de reprodução expirou. Volte ao título e inicie novamente.",
     "FILE_CHANGED": "O arquivo mudou desde a inspeção.",
     "EMAIL_ALREADY_USED": "Já existe uma conta com este e-mail.",

@@ -492,6 +492,7 @@
     "INSPECTION_FAILED": "FFprobe could not inspect this file as a valid video.",
     "INCOMPATIBLE_VIDEO": "No selected file can be played by this browser.",
     "STREAM_LIMIT": "This account has reached its concurrent stream limit.",
+    "PLAYBACK_INTERRUPTED": "Playback was interrupted. Check your connection and reopen the video.",
     "PLAYBACK_EXPIRED": "The playback session expired. Return to the title and start again.",
     "FILE_CHANGED": "The file has changed since inspection.",
     "EMAIL_ALREADY_USED": "An account already uses this email address.",

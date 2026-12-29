@@ -20,6 +20,9 @@ interface ActiveSource extends PlaybackSource {
 
 type RefreshResult = "replaced" | "kept" | "failed" | "cancelled";
 
+const BUFFERING_RETRY_DELAY_MS = 8_000;
+const RETRY_RESET_PROGRESS_SECONDS = 5;
+
 export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>) {
   const { mutateAsync: authorize, error, isPending } = useFetchPlayback();
   const { mutateAsync: update } = useSaveWatchProgress();
@@ -38,8 +41,11 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   const recoveryBlocked = useRef(false);
   const recoveryFailures = useRef(0);
   const needsSource = useRef(false);
+  const lastMediaRetry = useRef<number | null>(null);
   const [source, setSource] = useState<ActiveSource | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
+  const [mediaFailure, setMediaFailure] = useState<Error | null>(null);
+  const [buffering, setBuffering] = useState(false);
 
   function setActive(value: ActiveSource | null) {
     active.current = value;
@@ -96,6 +102,8 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
       leaseTouched.current = Date.now();
       position.current = preserve && resumePosition !== undefined ? resumePosition : data.position;
       wantsToPlay.current = autoPlay;
+      lastMediaRetry.current = null;
+      setMediaFailure(null);
       setActive({
         ...data,
         target,
@@ -253,17 +261,29 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
     return refresh(true);
   }
 
-  async function recover() {
+  const recoverMedia = useEffectEvent(async (networkProblem: boolean) => {
     const entry = active.current;
-    if (
-      !entry ||
-      (!needsSource.current &&
-        entry.expiresAt > Date.now() + 45_000 &&
-        Date.now() - leaseTouched.current < 55_000)
-    )
-      return "not-needed" as const;
-    return renew(true);
-  }
+    const element = video.current;
+    if (!entry || !element || switching.current) return;
+    const mayBeExpired =
+      needsSource.current ||
+      entry.expiresAt <= Date.now() + 45_000 ||
+      Date.now() - leaseTouched.current >= 55_000;
+    if (!networkProblem && !mayBeExpired) {
+      setMediaFailure(new Error("INCOMPATIBLE_VIDEO"));
+      return;
+    }
+    // A fresh URL doesn't guarantee a healthy download. Retry once until video advances again.
+    if (lastMediaRetry.current !== null) {
+      setBuffering(false);
+      setMediaFailure(new Error("PLAYBACK_INTERRUPTED"));
+      return;
+    }
+    lastMediaRetry.current =
+      pendingPosition.current ?? (element.error ? position.current : element.currentTime);
+    const result = await renew(true);
+    if (result === "failed" && active.current === entry) setBuffering(false);
+  });
 
   const endOnUnmount = useEffectEvent((position: number | undefined) => {
     generation.current++;
@@ -284,27 +304,99 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   useEffect(() => {
     mounted.current = true;
     const element = video.current;
+    let stalledTimer: number | undefined;
+    let recoveringMedia = false;
+    const clearStallTimer = () => {
+      window.clearTimeout(stalledTimer);
+      stalledTimer = undefined;
+    };
+    const clearBuffering = () => {
+      clearStallTimer();
+      setBuffering(false);
+    };
+    const recover = async (networkProblem: boolean) => {
+      if (recoveringMedia) return;
+      recoveringMedia = true;
+      try {
+        await recoverMedia(networkProblem);
+      } finally {
+        recoveringMedia = false;
+      }
+    };
+    const waiting = () => {
+      const entry = active.current;
+      if (
+        !entry ||
+        !element ||
+        element.paused ||
+        element.ended ||
+        element.error ||
+        element.readyState >= element.HAVE_FUTURE_DATA
+      )
+        return;
+      setBuffering(true);
+      if (document.hidden || stalledTimer !== undefined) return;
+      stalledTimer = window.setTimeout(() => {
+        stalledTimer = undefined;
+        if (
+          active.current !== entry ||
+          document.hidden ||
+          element.paused ||
+          element.ended ||
+          element.error ||
+          element.readyState >= element.HAVE_FUTURE_DATA
+        )
+          return;
+        void recover(true);
+      }, BUFFERING_RETRY_DELAY_MS);
+    };
+    const failed = () => {
+      clearBuffering();
+      if (element?.error) void recover(element.error.code === element.error.MEDIA_ERR_NETWORK);
+    };
     const monitor = () => {
       if (
         element &&
         pendingPosition.current === null &&
         !element.error &&
         Number.isFinite(element.currentTime)
-      )
+      ) {
         position.current = element.currentTime;
+        if (
+          lastMediaRetry.current !== null &&
+          !element.paused &&
+          !element.seeking &&
+          element.readyState >= element.HAVE_FUTURE_DATA &&
+          element.currentTime >= lastMediaRetry.current + RETRY_RESET_PROGRESS_SECONDS
+        )
+          lastMediaRetry.current = null;
+      }
+    };
+    const resumed = () => {
+      clearBuffering();
+      setMediaFailure(null);
     };
     const playing = () => {
       wantsToPlay.current = true;
     };
     const paused = () => {
+      clearBuffering();
       if (!element?.error) wantsToPlay.current = false;
     };
     const foreground = () => {
-      if (!document.hidden) void tick();
+      if (!document.hidden) {
+        void tick();
+        waiting();
+      }
     };
     element?.addEventListener("timeupdate", monitor);
     element?.addEventListener("play", playing);
     element?.addEventListener("pause", paused);
+    element?.addEventListener("waiting", waiting);
+    element?.addEventListener("playing", resumed);
+    element?.addEventListener("ended", clearBuffering);
+    element?.addEventListener("emptied", clearBuffering);
+    element?.addEventListener("error", failed);
     document.addEventListener("visibilitychange", foreground);
     const timer = window.setInterval(() => void tick(), 20_000);
     return () => {
@@ -312,6 +404,12 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
       element?.removeEventListener("timeupdate", monitor);
       element?.removeEventListener("play", playing);
       element?.removeEventListener("pause", paused);
+      element?.removeEventListener("waiting", waiting);
+      element?.removeEventListener("playing", resumed);
+      element?.removeEventListener("ended", clearBuffering);
+      element?.removeEventListener("emptied", clearBuffering);
+      element?.removeEventListener("error", failed);
+      clearStallTimer();
       document.removeEventListener("visibilitychange", foreground);
       window.clearInterval(timer);
       endOnUnmount(position.current);
@@ -319,18 +417,26 @@ export function usePlayerSession(video: React.RefObject<HTMLVideoElement | null>
   }, [video]);
 
   const origin = useConnectionStore((state) => state.url);
+  const url = source && origin ? new URL(source.url, origin).href : undefined;
+  const previousUrl = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    // Two signatures issued in the same second can be identical; React won't reset src then.
+    if (url && url === previousUrl.current) video.current?.load();
+    previousUrl.current = url;
+  }, [source, url, video]);
+
   return {
     source,
-    url: source && origin ? new URL(source.url, origin).href : undefined,
+    url,
+    buffering,
     start,
     save,
     stop,
     renew,
-    recover,
     ready() {
       pendingPosition.current = null;
     },
-    error: failure ?? error,
+    error: failure ?? mediaFailure ?? error,
     isPending,
   };
 }

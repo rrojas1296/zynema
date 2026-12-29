@@ -68,6 +68,7 @@ Los tres conservan un stream sano y renuevan al reanudar/buscar si al enlace le 
 - Un rechazo definitivo de acceso o de límite de streams detiene los intentos periódicos hasta una nueva acción. Los fallos transitorios de red, 408, 429 o 5xx permiten reintentar en el siguiente intervalo, con un máximo de **3 fallos consecutivos**, sin un bucle inmediato. Esto también aplica a la reautorización. Si había un error multimedia pendiente, el siguiente intento pide una fuente nueva, no solo extender el lease. Una autorización tardía después de salir se termina sin instalarla; salir también cancela cambios de contenido pendientes.
 - Mientras una fuente nueva espera metadata, los guardados usan la posición pendiente de restaurar, no el cero temporal del elemento multimedia.
 - Para un error multimedia que haya puesto el tiempo en cero, conserva la última posición válida observada. Un seek intencionado a cero sí se respeta.
+- Una descarga interrumpida no muestra el indicador mientras el navegador aún pueda reproducir el video. Si el video se queda sin datos durante 8 segundos en primer plano, o el navegador informa un error multimedia de red, intenta renovar la fuente aunque el enlace siga vigente. No vuelve a recargar automáticamente por el mismo bloqueo hasta que el video haya avanzado al menos 5 segundos; si el problema persiste muestra un aviso.
 
 ### Mobile
 
@@ -120,6 +121,19 @@ node --test apps/tv/tests/playback-session.test.mjs
 ```
 
 Se cubren límites y duración inválida, coincidencia entre validez anunciada y ticket local/firma S3, streams sanos tras caducar la URL, recuperación de lease con URL de larga duración, pausa/posición, seek a cero y concurrencia/salida en web. Los tests web usan un arnés de hooks determinista, no el scheduler real de React. Los tests TV usan el propietario real de sesión con un motor simulado; los móviles no cargan Expo Video nativo.
+
+### Prueba de buffering web en Chromium
+
+Con Vite en ejecución, generar un MP4 sintético y abrir `/connect` en `playwright-cli`:
+
+```sh
+ffmpeg -f lavfi -i 'testsrc2=s=160x90:r=10:d=90' -c:v libx264 -pix_fmt yuv420p \
+  -movflags +faststart -g 10 -an apps/web/public/player-fixture.mp4
+playwright-cli run-code --filename=apps/web/tests/player-buffering.playwright.txt
+rm apps/web/public/player-fixture.mp4
+```
+
+La prueba reproduce video real desde el segundo 50, simula las señales de interrupción del navegador y verifica el indicador y la recuperación con una sola solicitud de renovación. La API está simulada: no prueba el origen de una interrupción real de red o almacenamiento.
 
 ### Pruebas del cupo por cuenta
 

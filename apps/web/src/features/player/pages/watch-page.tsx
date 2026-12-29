@@ -62,7 +62,6 @@ export function WatchPage() {
   const video = useRef<HTMLVideoElement>(null);
   const session = usePlayerSession(video);
   const controls = usePlayerInteractions(container, video);
-  const [buffering, setBuffering] = useState(false);
   const [panel, setPanel] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -103,7 +102,13 @@ export function WatchPage() {
   );
   const back = mediaPath(type, mediaId);
   const show =
-    controls.paused || controls.visible || panel || speedMenuOpen || ended || !session.source;
+    controls.paused ||
+    controls.visible ||
+    panel ||
+    speedMenuOpen ||
+    ended ||
+    Boolean(browserError || session.error) ||
+    !session.source;
 
   async function changeEpisode(episode: Episode) {
     countdown.cancel();
@@ -190,23 +195,8 @@ export function WatchPage() {
         onPause={() => {
           if (!video.current?.ended) void session.save();
         }}
-        onWaiting={() => setBuffering(true)}
-        onSeeking={() => {
-          setBuffering(true);
-          void session.renew();
-        }}
-        onPlaying={() => setBuffering(false)}
-        onSeeked={() => setBuffering(false)}
-        onStalled={() => setBuffering(true)}
-        onError={() => {
-          setBuffering(false);
-          if (session.source)
-            void session.recover().then((result) => {
-              if (result === "not-needed") setBrowserError(new Error("INCOMPATIBLE_VIDEO"));
-            });
-        }}
+        onSeeking={() => void session.renew()}
         onEnded={() => {
-          setBuffering(false);
           void session.save(true);
           setEnded(true);
           if (next) countdown.begin();
@@ -268,7 +258,7 @@ export function WatchPage() {
           </div>
         </div>
       ) : null}
-      {buffering && session.source && !ended ? (
+      {session.buffering && session.source && !ended ? (
         <LoadingState className="pointer-events-none absolute inset-0 min-h-0" />
       ) : null}
       {ended ? (

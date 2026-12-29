@@ -1,0 +1,61 @@
+async page => {
+  // Run with playwright-cli on Vite's /connect (see docs/playback.md for the fixture).
+  const origin = new URL(page.url()).origin;
+  let renewals = 0;
+  const reply = (route, data) => route.fulfill({ json: { status: 200, message: 'OK', data } });
+  await page.route('**/api/**', route => reply(route, null));
+  await page.route('**/api/account/preferences', route => reply(route, { metadataLocale: 'es', autoplay: true }));
+  await page.route('**/api/movies/**', route => reply(route, { title: 'Fixture', seasons: [] }));
+  await page.route('**/api/playback/versions?**', route => reply(route, [{ id: 'fixture', height: 90, mimeType: 'video/mp4', codecString: 'avc1.64000A', tracks: [] }]));
+  const source = { url: '/player-fixture.mp4', expiresIn: 14400 };
+  await page.route('**/api/playback', route => reply(route, { ...source, sessionId: 'fixture', position: 50 }));
+  await page.route('**/api/playback/heartbeat', route => {
+    const { renew } = route.request().postDataJSON();
+    if (renew) renewals++;
+    // Deliberately return the same URL: the player still needs to reload it.
+    return reply(route, renew ? source : null);
+  });
+  await page.goto(`${origin}/connect`);
+  await page.locator('main').waitFor();
+  await page.evaluate(async () => {
+    const dependency = name => performance.getEntriesByType('resource').find(entry => entry.name.includes(`/node_modules/.vite/deps/${name}?v=`))?.name ?? `/node_modules/.vite/deps/${name}`;
+    const [{ default: React }, { default: ReactDOM }, router, { QueryClientProvider, QueryClient }, { useAuthStore }, { useConnectionStore }, { WatchPage }] = await Promise.all([
+      import(dependency('react.js')), import(dependency('react-dom_client.js')), import(dependency('react-router.js')),
+      import(dependency('@tanstack_react-query.js')), import('/src/stores/auth-store.ts'), import('/src/stores/connection-store.ts'),
+      import('/src/features/player/pages/watch-page.tsx'),
+    ]);
+    useConnectionStore.setState({ url: location.origin });
+    useAuthStore.setState({ profileId: 'profile' });
+    document.getElementById('root').style.display = 'none';
+    const host = document.body.appendChild(document.createElement('div'));
+    host.id = 'buffering-fixture';
+    const h = React.createElement;
+    const memory = router.createMemoryRouter([{ path: '/watch/:id', element: h(WatchPage) }], {
+      initialEntries: ['/watch/movie-593a480b-7367-4f83-8a8f-dc1027b4574e'],
+    });
+    ReactDOM.createRoot(host).render(h(QueryClientProvider, { client: new QueryClient() }, h(router.RouterProvider, { router: memory })));
+  });
+  await page.waitForFunction(() => document.querySelector('#buffering-fixture video')?.currentTime > 50.2, null, { timeout: 10_000 });
+  const video = page.locator('#buffering-fixture video');
+  const spinner = page.locator('#buffering-fixture [role=status]');
+  await video.evaluate(el => el.dispatchEvent(new Event('stalled')));
+  if (await spinner.isVisible()) throw new Error('Fetch stall showed the spinner while video was still playing');
+  await video.evaluate(el => {
+    Object.defineProperty(el, 'readyState', { configurable: true, get: () => el.HAVE_CURRENT_DATA });
+    el.dispatchEvent(new Event('waiting'));
+  });
+  await spinner.waitFor({ state: 'visible' });
+  await video.evaluate(el => {
+    el.addEventListener('loadstart', () => {
+      delete el.readyState;
+      el.dataset.reloaded = 'true';
+    }, { once: true });
+  });
+  await spinner.waitFor({ state: 'hidden', timeout: 15_000 });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#buffering-fixture video');
+    return el.dataset.reloaded === 'true' && !el.paused && el.currentTime > 58.2;
+  });
+  if (renewals !== 1) throw new Error(`Expected one automatic renewal, received ${renewals}`);
+  return { renewals, resumedAt: await video.evaluate(el => el.currentTime) };
+}

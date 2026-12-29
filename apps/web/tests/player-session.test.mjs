@@ -42,6 +42,7 @@ loader.deregister();
 const target = { kind: "movie", id: "movie", profileId: "profile" };
 const expired = { isAxiosError: true, response: { data: { message: "PLAYBACK_EXPIRED" } } };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+const networkError = { code: 2, MEDIA_ERR_NETWORK: 2 };
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => {
@@ -51,7 +52,7 @@ const deferred = () => {
 };
 
 function setup(t, expiresIn = 14400) {
-  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
   const slots = [];
   const effects = [];
   const listeners = new Map();
@@ -64,6 +65,8 @@ function setup(t, expiresIn = 14400) {
     paused: false,
     ended: false,
     error: null,
+    readyState: 4,
+    HAVE_FUTURE_DATA: 3,
     addEventListener: (name, fn) => listeners.set(name, fn),
     removeEventListener: (name) => listeners.delete(name),
   };
@@ -87,6 +90,8 @@ function setup(t, expiresIn = 14400) {
       return 1;
     },
     clearInterval() {},
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (id) => clearTimeout(id),
   };
   harness = {
     useRef(value) {
@@ -128,7 +133,7 @@ function setup(t, expiresIn = 14400) {
   const unmount = () => {
     if (mounted) {
       mounted = false;
-      cleanups.forEach((fn) => fn());
+      cleanups.forEach((fn) => fn?.());
     }
   };
   t.after(unmount);
@@ -269,13 +274,14 @@ test("seek to zero is preserved when renewing, including while paused", async (t
 
 test("media error recovers the last valid position after native time reset", async (t) => {
   const h = setup(t, 300);
-  const state = await h.start();
+  await h.start();
   h.move(250);
-  h.video.error = { code: 2 };
+  h.video.error = networkError;
   h.video.currentTime = 0;
   h.emit("timeupdate");
-  t.mock.timers.setTime(302000);
-  assert.equal(await state.recover(), "replaced");
+  h.emit("error");
+  await flush();
+  assert.equal(h.render().source.url, "/renewed");
   assert.equal(h.render().source.position, 250);
   await h.render().save();
   assert.equal(h.api.save.mock.calls.at(-1).arguments[0].position, 250);
@@ -348,45 +354,122 @@ test("transient heartbeat failure can recover on the next heartbeat", async (t) 
 
 test("recover reports a failed renewal rather than a replaced source", async (t) => {
   const h = setup(t, 300);
-  const state = await h.start();
-  t.mock.timers.setTime(302000);
+  await h.start();
   h.api.heartbeat.mock.mockImplementation(async () => {
     throw new Error("NETWORK");
   });
-  assert.equal(await state.recover(), "failed");
+  h.video.error = networkError;
+  h.emit("error");
+  await flush();
+  assert.equal(h.render().error.message, "NETWORK");
   assert.equal(h.render().source.url, "/first");
 });
 
 test("a media renewal requested during an ordinary heartbeat runs after it", async (t) => {
   const h = setup(t, 300);
-  const state = await h.start();
+  await h.start();
   const pending = deferred();
   h.api.heartbeat.mock.mockImplementationOnce(() => pending.promise);
-  t.mock.timers.setTime(302000);
   const ticking = h.tick();
-  const recovery = state.recover();
+  h.video.error = networkError;
+  h.emit("error");
   pending.resolve({ data: null });
   await ticking;
-  assert.equal(await recovery, "replaced");
+  assert.equal(h.render().source.url, "/renewed");
   assert.equal(h.api.heartbeat.mock.callCount(), 2);
   assert.equal(h.api.heartbeat.mock.calls[1].arguments[0].renew, true);
 });
 
 test("a failed media renewal is retried as a source renewal, not just a heartbeat", async (t) => {
   const h = setup(t, 300);
-  const state = await h.start();
+  await h.start();
   h.move(250);
-  h.video.error = { code: 2 };
+  h.video.error = networkError;
   h.video.currentTime = 0;
-  t.mock.timers.setTime(302000);
   h.api.heartbeat.mock.mockImplementationOnce(async () => {
     throw new Error("NETWORK");
   });
-  assert.equal(await state.recover(), "failed");
+  h.emit("error");
+  await flush();
+  assert.equal(h.render().error.message, "NETWORK");
   await h.tick();
   assert.equal(h.api.heartbeat.mock.calls[1].arguments[0].renew, true);
   assert.equal(h.render().source.url, "/renewed");
   assert.equal(h.render().source.position, 250);
+});
+
+test("a fetch stall with playable data does not show buffering or reload the video", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.move(50);
+  h.emit("stalled");
+  h.emit("waiting"); // A queued event can run after the browser already has data again.
+  t.mock.timers.tick(8_000);
+  await flush();
+  assert.equal(h.render().buffering, false);
+  assert.equal(h.api.heartbeat.mock.callCount(), 0);
+});
+
+test("a brief wait or user pause cancels automatic media recovery", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.video.readyState = 2;
+  h.emit("waiting");
+  assert.equal(h.render().buffering, true);
+  h.video.readyState = 4;
+  h.emit("playing");
+  t.mock.timers.tick(8_000);
+  assert.equal(h.render().buffering, false);
+  h.video.readyState = 2;
+  h.emit("waiting");
+  h.video.paused = true;
+  h.emit("pause");
+  t.mock.timers.tick(8_000);
+  await flush();
+  assert.equal(h.render().buffering, false);
+  assert.equal(h.api.heartbeat.mock.callCount(), 0);
+});
+
+test("sustained buffering renews at the local position and does not loop without progress", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.move(50);
+  h.video.readyState = 2;
+  h.emit("waiting");
+  t.mock.timers.tick(7_999);
+  assert.equal(h.api.heartbeat.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(h.api.heartbeat.mock.calls[0].arguments[0].renew, true);
+  assert.equal(h.render().source.position, 50);
+  assert.equal(h.render().source.autoPlay, true);
+  h.emit("emptied");
+  h.render().ready();
+  h.emit("waiting");
+  t.mock.timers.tick(8_000);
+  await flush();
+  assert.equal(h.api.heartbeat.mock.callCount(), 1);
+  assert.equal(h.render().buffering, false);
+  assert.equal(h.render().error.message, "PLAYBACK_INTERRUPTED");
+  h.video.readyState = 4;
+  h.emit("playing");
+  h.move(56);
+  assert.equal(h.render().error, undefined);
+  h.video.readyState = 2;
+  h.emit("waiting");
+  t.mock.timers.tick(8_000);
+  await flush();
+  assert.equal(h.api.heartbeat.mock.callCount(), 2);
+});
+
+test("does not keep retrying an incompatible file with a fresh link", async (t) => {
+  const h = setup(t);
+  await h.start();
+  h.video.error = { code: 4, MEDIA_ERR_NETWORK: 2 };
+  h.emit("error");
+  await flush();
+  assert.equal(h.render().error.message, "INCOMPATIBLE_VIDEO");
+  assert.equal(h.api.heartbeat.mock.callCount(), 0);
 });
 
 test("temporary reauthorization failure can retry on the next interval", async (t) => {
