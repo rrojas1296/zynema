@@ -161,8 +161,13 @@ export default function Player({
         const horizontal = key === "ArrowLeft" || key === "ArrowRight";
         const rewind = key === "MediaRewind" || code === 412;
         const forward = key === "MediaFastForward" || code === 417;
-        const confirm = key === "Enter" || key === " " || key === "MediaPlayPause" ||
-          key === "MediaPlay" || code === 10252 || code === 415;
+        const confirm =
+          key === "Enter" ||
+          key === " " ||
+          key === "MediaPlayPause" ||
+          key === "MediaPlay" ||
+          code === 10252 ||
+          code === 415;
         interact();
         if (menu) return;
         if (preview?.mode === "applying" && (back || horizontal || confirm)) {
@@ -188,8 +193,12 @@ export default function Player({
           quickSeek(rewind ? -10 : 10);
           return;
         }
-        if (ready && !ended && horizontal &&
-          (!show || preview?.mode === "select" || event.target === timeline.current)) {
+        if (
+          ready &&
+          !ended &&
+          horizontal &&
+          (!show || preview?.mode === "select" || event.target === timeline.current)
+        ) {
           event.preventDefault();
           event.stopPropagation();
           seeker.step(key === "ArrowLeft" ? -1 : 1, event.repeat, seekContext());
@@ -197,7 +206,10 @@ export default function Player({
         }
         if (preview?.mode === "select" && (key === "ArrowUp" || key === "ArrowDown"))
           seeker.cancel();
-        if (!show && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(key))
+        if (
+          !show &&
+          ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(key)
+        )
           event.preventDefault();
       }}
       onPointerDown={interact}
@@ -265,9 +277,11 @@ export default function Player({
           <div className="relative grid min-h-0 place-items-center px-4">
             {busy ? (
               <LoadingState
-                label={leaving
-                  ? t("Cambiando de episodio…", "Switching episodes…", "Trocando de episódio…")
-                  : t("Preparando reproducción…", "Preparing playback…", "Preparando reprodução…")}
+                label={
+                  leaving
+                    ? t("Cambiando de episodio…", "Switching episodes…", "Trocando de episódio…")
+                    : t("Preparando reproducción…", "Preparing playback…", "Preparando reprodução…")
+                }
               />
             ) : error ? (
               <div className={feedback}>
@@ -441,7 +455,11 @@ export default function Player({
                 <div
                   className="col-span-2 row-start-2 flex justify-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"
                   role="group"
-                  aria-label={t("Navegación de episodios", "Episode navigation", "Navegação de episódios")}
+                  aria-label={t(
+                    "Navegación de episodios",
+                    "Episode navigation",
+                    "Navegação de episódios",
+                  )}
                 >
                   <Button
                     variant="secondary"
@@ -474,7 +492,11 @@ export default function Player({
                 variant="secondary"
                 className={`${pill} col-start-2 row-start-1 size-12! justify-self-end px-0! sm:col-start-3`}
                 data-focus="player-options"
-                aria-label={t("Velocidad de reproducción", "Playback speed", "Velocidade de reprodução")}
+                aria-label={t(
+                  "Velocidad de reproducción",
+                  "Playback speed",
+                  "Velocidade de reprodução",
+                )}
                 title={t("Velocidad de reproducción", "Playback speed", "Velocidade de reprodução")}
                 aria-haspopup="dialog"
                 disabled={!ready}
@@ -514,11 +536,7 @@ export default function Player({
           icon={Gauge}
           close={() => setMenu(null)}
         >
-          <PlayerOptions
-            rate={player.rate}
-            ready={ready}
-            changeRate={player.changeRate}
-          />
+          <PlayerOptions rate={player.rate} ready={ready} changeRate={player.changeRate} />
         </PlayerPanel>
       ) : null}
     </div>

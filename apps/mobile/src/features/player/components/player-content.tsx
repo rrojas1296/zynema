@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Slider from "@react-native-community/slider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { VideoView } from "expo-video";
@@ -21,8 +20,9 @@ import { PlayerAction as Action } from "./player-action";
 import { PlayerFeedback } from "./player-feedback";
 import { PlayerEpisodeDialog } from "./player-episode-dialog";
 import { PlayerOptions, type PlayerOptionsSection } from "./player-options";
+import { PlayerTimeline } from "./player-timeline";
 import { Text } from "@/components/ui/text";
-import { mobileGradients, palettes } from "@/constants/design-tokens";
+import { mobileGradients } from "@/constants/design-tokens";
 import { useSettingsStore } from "@/stores/settings-store";
 import { usePreferences } from "@/features/settings/hooks/use-preferences";
 import { usePreferredTracks } from "../hooks/use-preferred-tracks";
@@ -37,7 +37,7 @@ import type {
   PlayerSeason,
   VideoVersion,
 } from "../types/playback.types";
-import { failureCode, formatTime, preferredVersion } from "../utils/playback";
+import { failureCode, preferredVersion } from "../utils/playback";
 
 const noSeasons: PlayerSeason[] = [];
 const styles = StyleSheet.create({
@@ -47,6 +47,18 @@ const styles = StyleSheet.create({
 function back() {
   if (router.canGoBack()) router.back();
   else router.replace("/");
+}
+
+function SkipIcon({ forward = false }: { forward?: boolean }) {
+  const Arrow = forward ? RotateCw : RotateCcw;
+  return (
+    <View pointerEvents="none" aria-hidden className="items-center justify-center">
+      <Arrow size={36} color="white" />
+      <Text allowFontScaling={false} className="absolute text-[11px] font-bold text-white">
+        {forward ? "+10" : "−10"}
+      </Text>
+    </View>
+  );
 }
 
 export function PlayerContent({
@@ -238,7 +250,8 @@ export function PlayerContent({
     !session;
   const show =
     visible || !state.playing || state.ended || Boolean(error) || Boolean(menu) || loading;
-  const position = preview ?? state.position;
+  const skipPreview = currentSource ? state.skipPreview : null;
+  const position = preview ?? skipPreview?.position ?? state.position;
 
   return (
     <View className="flex-1 bg-black">
@@ -348,16 +361,16 @@ export function PlayerContent({
                 <PlayerFeedback title={t("loading")} loading />
               </View>
             ) : (
-              <View className="flex-row items-center gap-2">
+              <View className="flex-row items-center justify-center gap-2">
                 <Action
                   label={t("backTen")}
-                  disabled={!ready}
+                  disabled={!ready || scrubbing}
                   onPress={() => {
                     wake();
-                    void session?.seek(state.position - 10);
+                    session?.skipBy(-10);
                   }}
                 >
-                  <RotateCcw size={24} color="white" />
+                  <SkipIcon />
                 </Action>
                 <Action
                   label={t(state.playing ? "pause" : "play")}
@@ -368,21 +381,32 @@ export function PlayerContent({
                   }}
                 >
                   {state.playing ? (
-                    <Pause size={28} color="white" />
+                    <Pause size={34} color="white" />
                   ) : (
-                    <Play size={28} color="white" />
+                    <Play size={34} color="white" />
                   )}
                 </Action>
                 <Action
                   label={t("forwardTen")}
-                  disabled={!ready}
+                  disabled={!ready || scrubbing}
                   onPress={() => {
                     wake();
-                    void session?.seek(state.position + 10);
+                    session?.skipBy(10);
                   }}
                 >
-                  <RotateCw size={24} color="white" />
+                  <SkipIcon forward />
                 </Action>
+                {skipPreview ? (
+                  <View
+                    pointerEvents="none"
+                    className="absolute top-full rounded bg-black/75 px-2 py-1"
+                  >
+                    <Text className="text-sm font-semibold tabular-nums text-white">
+                      {skipPreview.delta > 0 ? "+" : "−"}
+                      {Math.max(1, Math.round(Math.abs(skipPreview.delta)))} s
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             )}
           </View>
@@ -398,40 +422,27 @@ export function PlayerContent({
                 {t("progressFailed")}
               </Text>
             ) : null}
-            <View className="flex-row items-center gap-2">
-              <Slider
-                style={{ flex: 1, height: 48 }}
-                minimumValue={0}
-                maximumValue={state.duration || 1}
-                value={Math.min(position, state.duration || 1)}
-                disabled={!ready}
-                step={0.1}
-                minimumTrackTintColor={palettes.dark.emphasis}
-                maximumTrackTintColor="#666"
-                thumbTintColor="#fafafa"
-                accessibilityLabel={t("seek")}
-                accessibilityValue={{
-                  min: 0,
-                  max: state.duration || 1,
-                  now: position,
-                  text: `${formatTime(position)} / ${formatTime(state.duration)}`,
-                }}
-                onSlidingStart={() => {
-                  setScrubbing(true);
-                  wake();
-                }}
-                onValueChange={(value) => setPreview(value)}
-                onSlidingComplete={(value) => {
-                  setScrubbing(false);
-                  setPreview(null);
-                  wake();
-                  void session?.seek(value);
-                }}
-              />
-              <Text className="text-xs tabular-nums text-white">
-                {formatTime(position)} / {formatTime(state.duration)}
-              </Text>
-            </View>
+            <PlayerTimeline
+              label={t("seek")}
+              position={position}
+              playbackPosition={state.position}
+              duration={currentSource ? state.duration : 0}
+              buffered={currentSource ? state.buffered : 0}
+              disabled={!ready}
+              onSlidingStart={(value) => {
+                session?.cancelSkip();
+                setPreview(value);
+                setScrubbing(true);
+                wake();
+              }}
+              onValueChange={(value) => setPreview(value)}
+              onSlidingComplete={(value) => {
+                setScrubbing(false);
+                setPreview(null);
+                wake();
+                void session?.seek(value);
+              }}
+            />
             <View className="flex-row flex-wrap items-center justify-between gap-2">
               <View className="flex-row items-center gap-2">
                 {target.kind === "episode" ? (

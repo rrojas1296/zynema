@@ -32,19 +32,29 @@ const target = { profileId: "profile", kind: "movie", id: "movie" };
 const version = { id: "file", mimeType: "video/mp4", duration: 7_200 };
 const expired = new Error("PLAYBACK_EXPIRED");
 
-function setup(t) {
-  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+function setup(t, apis = ["Date"]) {
+  t.mock.timers.enable({ apis, now: 0 });
+  let currentTime = 0;
+  const setTime = t.mock.fn((value) => {
+    currentTime = value;
+  });
   const listeners = new Map();
   const emit = (name, event) => listeners.get(name)?.(event);
   const player = {
-    currentTime: 0,
+    get currentTime() {
+      return currentTime;
+    },
+    set currentTime(value) {
+      setTime(value);
+    },
+    bufferedPosition: 0,
     playing: false,
     addListener(name, listener) {
       listeners.set(name, listener);
       return { remove: () => listeners.delete(name) };
     },
     replaceAsync: t.mock.fn(async (source) => {
-      player.currentTime = 0;
+      currentTime = 0;
       emit("sourceLoad", {
         videoSource: source,
         duration: version.duration,
@@ -85,7 +95,7 @@ function setup(t) {
     player.currentTime = currentTime;
     emit("timeUpdate", { currentTime, bufferedPosition: currentTime + 5 });
   };
-  return { api, session, player, emit, moveTo, state: () => state };
+  return { api, session, player, emit, moveTo, setTime, state: () => state };
 }
 
 test("a healthy stream is not replaced when its URL expires", async (t) => {
@@ -179,8 +189,8 @@ test("returning after lease expiry reauthorizes even with hours left on the URL 
   assert.equal(player.playing, true);
 });
 
-test("a seek with an expiring URL renews before jumping to the requested position", async (t) => {
-  const { session, api, player } = setup(t);
+test("a seek with an expiring URL resumes the new source directly at its destination", async (t) => {
+  const { session, api, player, setTime } = setup(t);
   await session.start(target, version);
   t.mock.timers.setTime(295_000);
   api.heartbeat.mock.mockImplementationOnce(async () => ({
@@ -191,6 +201,126 @@ test("a seek with an expiring URL renews before jumping to the requested positio
   assert.equal(api.heartbeat.mock.calls[0].arguments[0].renew, true);
   assert.equal(player.replaceAsync.mock.callCount(), 2);
   assert.equal(player.currentTime, 800);
+  assert.deepEqual(
+    setTime.mock.calls.map(({ arguments: [value] }) => value),
+    [5, 800],
+  );
+});
+
+test("rapid skips preview the cumulative destination and perform one seek after the last press", async (t) => {
+  const { session, player, api, moveTo, setTime, state } = setup(t, ["Date", "setTimeout"]);
+  await session.start(target, version);
+  moveTo(50);
+  setTime.mock.resetCalls();
+  session.skipBy(10);
+  t.mock.timers.tick(200);
+  session.skipBy(10);
+  t.mock.timers.tick(200);
+  session.skipBy(10);
+  t.mock.timers.tick(299);
+  assert.deepEqual(state().skipPreview, { position: 80, delta: 30 });
+  assert.equal(state().position, 50);
+  assert.equal(state().buffered, 55);
+  assert.equal(setTime.mock.callCount(), 0);
+  assert.equal(api.heartbeat.mock.callCount(), 0);
+
+  t.mock.timers.tick(1);
+  await setImmediate();
+  assert.deepEqual(
+    setTime.mock.calls.map(({ arguments: [value] }) => value),
+    [80],
+  );
+  assert.equal(api.heartbeat.mock.callCount(), 1);
+  assert.equal(api.progress.mock.callCount(), 1);
+  assert.equal(player.currentTime, 80);
+  assert.equal(state().skipPreview, null);
+  assert.equal(state().buffered, 0);
+});
+
+test("a queued skip waits for a heartbeat already in flight", async (t) => {
+  const { session, api, player, setTime, state } = setup(t, ["Date", "setTimeout"]);
+  await session.start(target, version);
+  setTime.mock.resetCalls();
+  session.skipBy(10);
+  const heartbeat = Promise.withResolvers();
+  api.heartbeat.mock.mockImplementationOnce(() => heartbeat.promise);
+  const pending = session.tick();
+  t.mock.timers.tick(300);
+  assert.equal(setTime.mock.callCount(), 0);
+  assert.equal(state().skipPreview.position, 15);
+  heartbeat.resolve(null);
+  await pending;
+  await setImmediate();
+  assert.equal(setTime.mock.callCount(), 1);
+  assert.equal(player.currentTime, 15);
+  assert.equal(state().skipPreview, null);
+});
+
+test("opposite skips cancel and cumulative destinations are clamped to the timeline", async (t) => {
+  const { session, api, moveTo, setTime, state } = setup(t, ["Date", "setTimeout"]);
+  await session.start(target, version);
+  setTime.mock.resetCalls();
+  session.skipBy(10);
+  session.skipBy(-10);
+  assert.equal(state().skipPreview, null);
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(setTime.mock.callCount(), 0);
+  assert.equal(api.heartbeat.mock.callCount(), 0);
+
+  session.skipBy(10);
+  session.skipBy(10);
+  session.skipBy(-10);
+  assert.deepEqual(state().skipPreview, { position: 15, delta: 10 });
+  session.cancelSkip();
+  session.skipBy(-10);
+  session.skipBy(-10);
+  assert.deepEqual(state().skipPreview, { position: 0, delta: -5 });
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(state().position, 0);
+
+  moveTo(version.duration - 5);
+  session.skipBy(10);
+  session.skipBy(10);
+  assert.deepEqual(state().skipPreview, { position: version.duration, delta: 5 });
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(state().position, version.duration);
+});
+
+test("drag cancellation and source changes discard queued skips and stale buffer", async (t) => {
+  const { session, api, moveTo, state } = setup(t, ["Date", "setTimeout"]);
+  await session.start(target, version);
+  moveTo(50);
+  session.skipBy(10);
+  session.cancelSkip();
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(state().skipPreview, null);
+  assert.equal(state().buffered, 55);
+  assert.equal(api.heartbeat.mock.callCount(), 0);
+
+  session.skipBy(10);
+  await session.start(target, { ...version, id: "replacement" });
+  t.mock.timers.tick(300);
+  await setImmediate();
+  assert.equal(state().skipPreview, null);
+  assert.equal(state().position, 5);
+  assert.equal(state().buffered, 0);
+  assert.equal(api.heartbeat.mock.callCount(), 0);
+});
+
+test("paused playback polls for buffer changes and drops unknown buffer values", async (t) => {
+  const { session, player, state } = setup(t, ["Date", "setInterval"]);
+  await session.start(target, version, false, false);
+  player.bufferedPosition = 34;
+  t.mock.timers.tick(500);
+  assert.equal(state().position, 5);
+  assert.equal(state().buffered, 34);
+  player.bufferedPosition = -1;
+  t.mock.timers.tick(500);
+  assert.equal(state().buffered, 0);
 });
 
 test("a rejected reauthorization surfaces the error without retrying in a loop", async (t) => {

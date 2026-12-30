@@ -23,9 +23,10 @@ export function PlayerEpisodes({
     () => seasons.find((season) => season.episodes.some((episode) => episode.id === currentId))?.id,
   );
   const season = seasons.find((entry) => entry.id === seasonId) ?? seasons[0];
-  const seasonLabel = (number: number) => number === 0
-    ? t("Especiales", "Specials", "Especiais")
-    : `${t("Temporada", "Season", "Temporada")} ${number}`;
+  const seasonLabel = (number: number) =>
+    number === 0
+      ? t("Especiales", "Specials", "Especiais")
+      : `${t("Temporada", "Season", "Temporada")} ${number}`;
 
   return (
     <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[9.5rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]">
@@ -47,7 +48,10 @@ export function PlayerEpisodes({
           </Button>
         ))}
       </div>
-      <section className="flex min-h-0 min-w-0 flex-col" aria-label={t("Episodios de la temporada", "Season episodes", "Episódios da temporada")}>
+      <section
+        className="flex min-h-0 min-w-0 flex-col"
+        aria-label={t("Episodios de la temporada", "Season episodes", "Episódios da temporada")}
+      >
         {season?.episodes.length ? (
           <ul
             key={season.id}
@@ -78,7 +82,9 @@ export function PlayerEpisodes({
                         {t("Episodio", "Episode", "Episódio")} {episode.number}
                       </span>
                       {episode.title && (
-                        <span className="line-clamp-2 text-sm font-semibold wrap-anywhere">{episode.title}</span>
+                        <span className="line-clamp-2 text-sm font-semibold wrap-anywhere">
+                          {episode.title}
+                        </span>
                       )}
                       {active && (
                         <span className="flex items-center gap-1 text-xs text-ui-accent">

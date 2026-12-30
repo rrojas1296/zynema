@@ -3,6 +3,9 @@ import type { PlaybackServices } from "./playback-services";
 import type { PlaybackSource, PlaybackTarget, VideoVersion } from "../types/playback.types";
 import { failureCode, seconds, trackKey, videoSource } from "../utils/playback";
 
+const SKIP_DELAY_MS = 300;
+const BUFFER_UPDATE_MS = 500;
+
 interface Active extends PlaybackSource {
   target: PlaybackTarget;
   version: VideoVersion;
@@ -21,6 +24,7 @@ export interface PlayerState {
   position: number;
   duration: number;
   buffered: number;
+  skipPreview: { position: number; delta: number } | null;
   rate: number;
   audio: AudioTrack[];
   subtitles: SubtitleTrack[];
@@ -40,6 +44,7 @@ export const initialPlayerState: PlayerState = {
   position: 0,
   duration: 0,
   buffered: 0,
+  skipPreview: null,
   rate: 1,
   audio: [],
   subtitles: [],
@@ -60,10 +65,14 @@ export class PlayerSession {
   private wantsToPlay = false;
   private recoverSource = false;
   private progressQueue: Promise<void> = Promise.resolve();
-  private pendingResume: { uri: string; position: number; play: boolean } | null = null;
+  private pendingResume: { uri: string; position: number; play: boolean; seek: boolean } | null =
+    null;
   private subscriptions: { remove(): void }[] = [];
   private timer: ReturnType<typeof setInterval>;
+  private bufferTimer: ReturnType<typeof setInterval>;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
+  private skipTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingSkip: { origin: number; offset: number; position: number } | null = null;
   private audioChoice: { language: string; label: string; name?: string } | null = null;
   private subtitleChoice: { language: string; label: string; name?: string } | null = null;
 
@@ -74,7 +83,7 @@ export class PlayerSession {
     private publish: (value: PlayerState) => void,
     private invalidate: () => void,
   ) {
-    player.timeUpdateEventInterval = 0.5;
+    player.timeUpdateEventInterval = BUFFER_UPDATE_MS / 1000;
     player.staysActiveInBackground = false;
     player.loop = false;
     player.bufferOptions = { preferredForwardBufferDuration: 20, maxBufferBytes: 32 * 1024 * 1024 };
@@ -82,7 +91,7 @@ export class PlayerSession {
       player.addListener("timeUpdate", ({ currentTime, bufferedPosition }) => {
         if (!this.active || this.pendingResume || this.recoverSource || this.state.error) return;
         this.active.position = seconds(currentTime);
-        this.emit({ position: seconds(currentTime), buffered: Math.max(0, bufferedPosition) });
+        this.emit({ position: this.active.position, buffered: seconds(bufferedPosition) });
       }),
       player.addListener("playingChange", ({ isPlaying }) => {
         this.emit({ playing: isPlaying });
@@ -109,7 +118,10 @@ export class PlayerSession {
         this.clearLoadTimer();
         this.pendingResume = null;
         const duration = seconds(event.duration) || this.active.version.duration;
-        const position = Math.min(resume.position, Math.max(0, duration - 0.1));
+        const position = Math.min(
+          resume.position,
+          resume.seek ? duration : Math.max(0, duration - 0.1),
+        );
         this.active.position = position;
         player.currentTime = position;
         player.playbackRate = this.state.rate;
@@ -117,10 +129,12 @@ export class PlayerSession {
           ready: true,
           position,
           duration,
+          ...(resume.seek ? { ended: false, skipPreview: null } : {}),
           audio: event.availableAudioTracks,
           subtitles: event.availableSubtitleTracks,
         });
         this.restoreTracks();
+        if (resume.seek) void this.queueSave(this.active, false);
         if (resume.play && !this.background && !this.state.error) player.play();
       }),
       player.addListener("availableAudioTracksChange", ({ availableAudioTracks }) => {
@@ -145,6 +159,7 @@ export class PlayerSession {
         this.active.position = seconds(player.currentTime);
         this.active.completed = true;
         this.wantsToPlay = false;
+        this.cancelSkip();
         this.emit({
           ended: true,
           endSequence: this.state.endSequence + 1,
@@ -155,6 +170,19 @@ export class PlayerSession {
       }),
     ];
     this.timer = setInterval(() => void this.tick(), 20_000);
+    // Native time updates need not fire while paused, even as the buffer fills.
+    this.bufferTimer = setInterval(() => {
+      if (
+        !this.state.ready ||
+        this.state.playing ||
+        this.state.error ||
+        this.background ||
+        this.recoverSource
+      )
+        return;
+      const buffered = seconds(player.bufferedPosition);
+      if (buffered !== this.state.buffered) this.emit({ buffered });
+    }, BUFFER_UPDATE_MS);
   }
 
   private emit(patch: Partial<PlayerState>) {
@@ -171,7 +199,8 @@ export class PlayerSession {
     this.wantsToPlay = false;
     this.clearLoadTimer();
     this.pendingResume = null;
-    this.emit({ error, buffering: false, busy: false });
+    this.cancelSkip();
+    this.emit({ error, buffering: false, buffered: 0, busy: false });
     this.player.pause();
   }
 
@@ -218,6 +247,7 @@ export class PlayerSession {
   async start(target: PlaybackTarget, version: VideoVersion, preserve = false, autoplay?: boolean) {
     if (this.disposed || this.state.busy || this.heartbeatBusy) return false;
     const generation = ++this.generation;
+    this.cancelSkip();
     this.snapshot();
     const previous = this.active;
     const same = previous?.target.id === target.id && previous.target.kind === target.kind;
@@ -253,6 +283,7 @@ export class PlayerSession {
         ended: false,
         duration: version.duration,
         position: this.active.position,
+        buffered: 0,
         audio: [],
         subtitles: [],
         audioId: null,
@@ -268,18 +299,19 @@ export class PlayerSession {
     }
   }
 
-  private async load(entry: Active, play: boolean) {
+  private async load(entry: Active, play: boolean, seekTo?: number) {
     const source = videoSource(entry.url, this.serverUrl, entry.version.mimeType);
     // videoSource always returns an object; do not fetch/blob/cache the media in JS.
     const uri = typeof source === "object" && source ? source.uri : undefined;
     if (!uri) throw new Error("INVALID_PLAYBACK_URL");
     this.clearLoadTimer();
-    const resume = { uri, position: entry.position, play };
+    if (seekTo === undefined) this.cancelSkip();
+    const resume = { uri, position: seekTo ?? entry.position, play, seek: seekTo !== undefined };
     this.pendingResume = resume;
     this.loadTimer = setTimeout(() => {
       if (this.pendingResume === resume) this.fail(new Error("PLAYBACK_LOAD_TIMEOUT"));
     }, 30_000);
-    this.emit({ ready: false, buffering: true });
+    this.emit({ ready: false, buffering: true, buffered: 0 });
     await this.player.replaceAsync(source);
   }
 
@@ -288,7 +320,7 @@ export class PlayerSession {
     this.loadTimer = null;
   }
 
-  async tick(forceRenew = false) {
+  async tick(forceRenew = false, seekTo?: number) {
     const entry = this.active;
     if (
       this.disposed ||
@@ -332,13 +364,15 @@ export class PlayerSession {
         this.snapshot();
         this.recoverSource = false;
         const play = this.wantsToPlay && !this.state.ended && !this.background;
+        if (seekTo !== undefined) entry.completed = false;
         this.player.pause();
         Object.assign(entry, source, { expiresAt: Date.now() + source.expiresIn * 1000 });
-        await this.load(entry, play);
+        await this.load(entry, play, seekTo);
       } else if (renew) {
         throw new Error("INVALID_PLAYBACK_SOURCE");
       }
-      if (isCurrent() && !this.recoverSource) await this.save();
+      if (seekTo === undefined && isCurrent() && !this.recoverSource) await this.save();
+      return Boolean(source);
     } catch (error) {
       if (generation === this.generation) this.fail(error);
     } finally {
@@ -347,6 +381,7 @@ export class PlayerSession {
         this.emit({ busy: false });
         // A native range request can fail while an ordinary heartbeat is in flight.
         if (this.recoverSource) void this.tick();
+        else this.flushSkip();
       }
     }
   }
@@ -383,25 +418,73 @@ export class PlayerSession {
     else this.player.play();
   }
 
+  skipBy(delta: number) {
+    if (
+      !this.active ||
+      !this.state.ready ||
+      this.state.busy ||
+      this.state.ended ||
+      this.state.error ||
+      this.background ||
+      !this.state.duration
+    )
+      return;
+    const origin =
+      this.pendingSkip?.origin ?? Math.min(seconds(this.player.currentTime), this.state.duration);
+    const offset = (this.pendingSkip?.offset ?? 0) + delta;
+    const position = Math.min(seconds(origin + offset), this.state.duration);
+    this.pendingSkip = { origin, offset, position };
+    if (this.skipTimer !== null) clearTimeout(this.skipTimer);
+    this.skipTimer = setTimeout(() => {
+      this.skipTimer = null;
+      this.flushSkip();
+    }, SKIP_DELAY_MS);
+    this.emit({ skipPreview: position === origin ? null : { position, delta: position - origin } });
+  }
+
+  cancelSkip() {
+    if (this.skipTimer !== null) clearTimeout(this.skipTimer);
+    this.skipTimer = null;
+    this.pendingSkip = null;
+    if (this.state.skipPreview) this.emit({ skipPreview: null });
+  }
+
+  private flushSkip() {
+    const skip = this.pendingSkip;
+    if (!skip || this.skipTimer !== null || this.state.busy) return;
+    this.pendingSkip = null;
+    if (skip.position !== skip.origin) void this.commitSeek(skip.position);
+  }
+
   async seek(position: number) {
-    if (!this.active || !this.state.ready || this.state.busy || this.state.error) return;
-    const value = Math.min(seconds(position), this.state.duration);
+    this.cancelSkip();
+    await this.commitSeek(position);
+  }
+
+  private async commitSeek(position: number) {
     const entry = this.active;
+    if (!entry || !this.state.ready || this.state.busy || this.state.error || this.background)
+      return;
+    const value = Math.min(seconds(position), this.state.duration);
     const generation = this.generation;
-    await this.tick(entry.expiresAt <= Date.now() + 45_000);
+    const replaced = await this.tick(entry.expiresAt <= Date.now() + 45_000, value);
     if (
       this.disposed ||
       this.active !== entry ||
       generation !== this.generation ||
-      this.state.error
+      this.state.error ||
+      this.background
     )
       return;
+    // On renewal, sourceLoad owns both the final seek and its progress update.
+    if (replaced) return;
+    const buffered =
+      value >= this.state.position && value <= this.state.buffered ? this.state.buffered : 0;
     entry.position = value;
     entry.completed = false;
-    if (this.pendingResume) this.pendingResume.position = value;
-    else this.player.currentTime = value;
-    this.emit({ position: value, ended: false });
-    if (!this.pendingResume) await this.save();
+    this.player.currentTime = value;
+    this.emit({ position: value, buffered, ended: false, skipPreview: null });
+    await this.queueSave(entry);
   }
 
   setRate(rate: number) {
@@ -450,6 +533,7 @@ export class PlayerSession {
     if (this.disposed) return;
     this.background = background;
     if (background) {
+      this.cancelSkip();
       this.wantsToPlay = false;
       if (this.pendingResume) this.pendingResume.play = false;
       this.player.pause();
@@ -461,6 +545,7 @@ export class PlayerSession {
     ++this.generation;
     this.heartbeatBusy = false;
     this.clearLoadTimer();
+    this.cancelSkip();
     const entry = this.active;
     if (!this.disposed) this.snapshot();
     this.recoverSource = false;
@@ -468,7 +553,7 @@ export class PlayerSession {
     this.active = null;
     this.pendingResume = null;
     if (!this.disposed) this.player.pause();
-    this.emit({ active: null, ready: false, playing: false, busy: false });
+    this.emit({ active: null, ready: false, playing: false, busy: false, buffered: 0 });
     if (entry) {
       await this.queueSave(entry);
       await this.api.end(entry.sessionId).catch((warning: unknown) => this.emit({ warning }));
@@ -484,6 +569,7 @@ export class PlayerSession {
     this.player.pause();
     this.clearLoadTimer();
     clearInterval(this.timer);
+    clearInterval(this.bufferTimer);
     this.subscriptions.forEach((subscription) => subscription.remove());
     this.subscriptions = [];
     void this.stop();
